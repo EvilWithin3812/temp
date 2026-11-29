@@ -1,6 +1,6 @@
 # Product
 
-**Bennett Circle**: a mobile-first app only for verified Bennett University students. Campus
+**Bennett Circle**: a mobile-first app only for people with a Bennett account (students, staff and faculty). Campus
 conversation, rides, buying and selling, sports and lost & found, all in one place.
 
 ## Screens
@@ -13,12 +13,14 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - Notifications drop down from the Feed bell.
   - Chats live inside Plans.
 - **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
+  - Welcome copy: "Bennett accounts only." Students, staff and faculty can join.
   - Only Bennett accounts (`@bennett.edu.in`) are accepted. Personal Microsoft accounts and any
     other organisation are rejected.
   - There is no email-code sign-in. The mockup in `design/screens/PSignIn.dc.html` still shows
     "Email me a code instead"; ignore those screens.
   - Then **confirm details**: the name (from Microsoft), course and year
-    from the enrollment number, and whether rides show "Kabir" or "Kabir M.".
+    from the enrollment number, and whether rides show "Kabir" or "Kabir M.". Staff see no
+    course or batch.
 - **Feed:** a large "Campus" title, a topic picker, search and the bell.
   - Each post card shows: topic · time · text · optional photo or poll · author · replies · upvote.
   - The ••• menu: Save, Show less, Block, Report.
@@ -87,7 +89,10 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 | Rides, matches, plans, chat | First name | Choose the profile fields shown | First name and allowed fields |
 
 - **The email is never shown, to anyone.**
+- **Staff and faculty always post anonymously** (they have no enrollment number).
 - **Faculty** can't look up authors.
+- **Sessions last 30 days**, then sign in with Microsoft again. **You** has "Sign out" and
+  "Sign out from all devices".
 - **Moderators** act on reports without seeing identity.
 - **Blocking** is silent, and the blocked person stays unknown to you.
 - **In the data:** identity lives separately from content. Content uses a random `author_id`.
@@ -96,7 +101,9 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 
 ## Open questions
 
-- The real student email format.
+- If a student's Microsoft `oid` ever changes, the enrollment-unique rule blocks them. Policy needed.
+- Can staff use Buy & Sell? It always shows an enrollment number and staff have none.
+- Lost & Found still lets staff turn anonymous off (to fix with the feed work).
 - Keep the Feed's "Marketplace" topic now that Buy & Sell exists?
 - Explore and ride detail still show a meeting point, and the Sports cards show venue and level,
   although the create sheets no longer collect them.

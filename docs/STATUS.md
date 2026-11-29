@@ -4,6 +4,18 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-11-29 (auth backend)**
+- Done: auth backend (`apps/api`) and the web app wired to it. 60 API tests, 150 web tests, 6 shared.
+- Decided: anyone with a Bennett account can join (students, staff, faculty). Staff have no
+  enrollment, course or year and always post anonymously. Sessions are a fixed 30 days.
+- Decided: we store `oid`, name, enrollment, programme code, batch year and a masked email. Never the
+  raw email, `tid`, `sub` or any Microsoft token. See `docs/TECH.md` → Auth.
+- Next: Ansh creates the client secret and tries real sign-in on localhost; then the feed backend.
+- Open questions (still open): the contract questions from the frontend entry below (ride
+  `seatsTotal`, `isOrganizer`/`isMine`, ride close/cancel endpoints, grey tokens).
+- Notes for Nitesh: Ansh owns `auth` and `accounts`. `Me` now has `kind` and nullable
+  enrollment/course/year. Don't build auth endpoints.
+
 **2026-11-29 (sign-in + localhost)**
 - Done: frontend merged to `main` by Nitesh (https://github.com/EvilWithin3812/temp/pull/5).
 - Done: email-code sign-in removed from the UI, the `CircleApi` contract and the mock. Continue with
