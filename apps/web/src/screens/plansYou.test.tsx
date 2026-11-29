@@ -36,6 +36,8 @@ describe('You', () => {
     expect(await screen.findByText('e••••••@bennett.edu.in')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('e23bbau0107@');
     expect(screen.getByText(/with photo · BBA \(Hons\) · 4th year/)).toBeInTheDocument();
+    expect(screen.getByText('Verified Bennett student')).toBeInTheDocument();
+    expect(screen.queryByText(/simulated/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Course' }));
     expect(await screen.findByText(/with photo · 4th year/)).toBeInTheDocument();
   });
@@ -43,6 +45,7 @@ describe('You', () => {
   it('shows staff as Bennett staff, with no enrollment number', async () => {
     renderApp({ path: '/you', api: mockApiWithAuth({ getMe: async () => staffMe }) });
     expect(await screen.findByText('Bennett staff')).toBeInTheDocument();
+    expect(screen.getByText('Verified Bennett staff')).toBeInTheDocument();
     expect(screen.queryByText(/Buy & Sell/)).not.toBeInTheDocument();
   });
 

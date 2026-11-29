@@ -34,7 +34,7 @@ export function YouScreen() {
         <div className={s.avatar} role="img" aria-label="Profile photo">{initials}</div>
         <h1 className={s.name}>{me.fullName}</h1>
         <div className={s.sub}>{me.kind === 'staff' ? 'Bennett staff' : [me.course, me.year && ordinalYear(me.year)].filter(Boolean).join(' · ')}</div>
-        <div className={s.verified}><VerifiedCheck size={18} /> Verified student · simulated</div>
+        <div className={s.verified}><VerifiedCheck size={18} /> {me.kind === 'staff' ? 'Verified Bennett staff' : 'Verified Bennett student'}</div>
       </section>
 
       <h2 className={s.label}>Plan members see</h2>
