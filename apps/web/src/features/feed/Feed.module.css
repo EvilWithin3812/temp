@@ -1,0 +1,34 @@
+/* Feed screen · design/screens/PFeed.dc.html */
+.header { position: relative; }
+.actions { display: flex; align-items: center; }
+.titleBlock { padding: 24px 0 20px; }
+.topicButton {
+  margin-top: 8px; min-height: var(--touch); display: inline-flex; align-items: center; gap: 6px;
+  font-size: 15px; color: var(--muted);
+}
+.search {
+  margin-top: 12px; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px;
+  border-radius: 16px; background: var(--card); border: 1px solid var(--hairline); color: var(--muted);
+}
+.search:focus-within { border-color: var(--cobalt); }
+.searchInput { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px; color: var(--ink); }
+.searchInput:focus-visible { outline: none; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.error { padding: 48px 24px; text-align: center; color: var(--muted); font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* Notifications dropdown */
+.scrim { position: fixed; inset: 0; z-index: 40; width: 100%; background: rgba(18, 18, 18, 0.08); }
+.panel {
+  position: absolute; z-index: 41; top: 60px; right: 0; left: 24px; background: var(--card);
+  border-radius: var(--radius-card); padding: 8px; box-shadow: 0 20px 48px rgba(18, 18, 18, 0.14); outline: none;
+}
+.panelTitle { margin: 0; padding: 10px 12px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.notes { list-style: none; margin: 0; padding: 0; }
+.note { display: flex; gap: 12px; padding: 12px; border-radius: 14px; min-height: var(--touch); }
+.note:hover { background: var(--paper); }
+.noteDot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--hairline); }
+.unread { background: var(--cobalt); }
+.noteText { display: flex; flex-direction: column; gap: 2px; }
+.noteTitle { font-size: 14px; font-weight: 600; line-height: 19px; }
+.noteBody { font-size: 13px; line-height: 18px; color: var(--muted); }
+.noteEmpty { padding: 16px 12px; font-size: 14px; color: var(--muted); }

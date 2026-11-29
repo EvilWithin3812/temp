@@ -1,0 +1,10 @@
+.tag { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.reply { gap: 7px; }
+.name { font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reply .name { font-weight: 600; color: var(--ink); }
+.ghost { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed #b5b3ad; }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.op {
+  flex: none; font-size: 11px; font-weight: 700; line-height: 16px; padding: 1px 7px; border-radius: 6px;
+  background: var(--ink); color: #fff;
+}
