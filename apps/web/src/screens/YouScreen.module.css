@@ -1,0 +1,29 @@
+.hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 56px 8px 0; }
+.avatar {
+  width: 96px; height: 96px; border-radius: 50%; background: #e3e1dc; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-size: 32px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink-2);
+}
+.name { margin: 18px 0 0; font-family: var(--font-display); font-size: 30px; line-height: 34px; font-weight: 600; letter-spacing: -0.03em; }
+.sub { margin-top: 6px; font-size: 15px; color: var(--muted); }
+.verified {
+  margin-top: 14px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 8px;
+  border-radius: var(--radius-pill); background: var(--cobalt-soft); color: var(--cobalt-text); font-size: 13px; font-weight: 600;
+}
+.label { margin: 32px 0 12px; padding: 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.group { background: var(--card); border-radius: var(--radius-card-lg); overflow: hidden; }
+.switchRow { padding: 6px 16px 6px 20px; }
+.switchRow + .switchRow { border-top: 1px solid var(--hairline-soft); }
+.preview { padding: 14px 20px 16px; background: #fafaf8; border-top: 1px solid var(--hairline-soft); font-size: 13px; color: var(--muted); }
+.previewName { font-weight: 600; color: var(--ink); }
+.info { padding: 14px 20px; display: flex; flex-direction: column; gap: 2px; }
+.info + .info { border-top: 1px solid var(--hairline-soft); }
+.infoMain { font-size: 15px; }
+.infoHint { font-size: 13px; line-height: 18px; color: var(--muted); }
+.row { width: 100%; min-height: 52px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; text-align: left; }
+.row + .row { border-top: 1px solid var(--hairline-soft); }
+.rowValue { color: var(--muted); }
+.danger { color: var(--danger); }
+.posts { list-style: none; margin: 0; padding: 0; }
+.post { border-top: 1px solid var(--hairline-soft); }
+.postLink { display: block; padding: 14px 20px; font-size: 14px; line-height: 20px; }
+.postMeta { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
