@@ -1,4 +1,4 @@
-/** Pure filters behind Explore's chip rows. Each takes `now` so results are testable. */
+/** Pure filters behind Explore's filter menus. Each takes `now` so results are testable. */
 
 export const WHEN_FILTERS = [
   { value: 'any', label: 'Any time' },

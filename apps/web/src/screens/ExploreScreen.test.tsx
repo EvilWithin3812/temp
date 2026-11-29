@@ -60,7 +60,10 @@ describe('Explore', () => {
     it('filters by destination', async () => {
       const { user } = renderApp({ path: '/explore/rides' });
       await screen.findByRole('list', { name: 'Rides' });
-      await user.click(within(screen.getByRole('radiogroup', { name: 'Destination' })).getByRole('radio', { name: 'Airport' }));
+      await user.click(screen.getByRole('button', { name: 'Destination: Anywhere' }));
+      await user.click(within(screen.getByRole('dialog', { name: 'Destination' })).getByRole('button', { name: 'Airport' }));
+      expect(screen.queryByRole('dialog', { name: 'Destination' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Destination: Airport' })).toBeInTheDocument();
       const items = within(screen.getByRole('list', { name: 'Rides' })).getAllByRole('listitem');
       expect(items).toHaveLength(1);
       expect(items[0]).toHaveAccessibleName(/IGI Airport/);
@@ -73,6 +76,25 @@ describe('Explore', () => {
   });
 
   describe('Buy & Sell', () => {
+    it('saves a listing with the heart button', async () => {
+      const { user } = renderApp({ path: '/explore/sell' });
+      const item = await card('Keychron K2 keyboard, brown switches');
+      const save = within(item).getByRole('button', { name: 'Save Keychron K2 keyboard, brown switches' });
+      expect(save).toHaveAttribute('aria-pressed', 'false');
+      await user.click(save);
+      expect(save).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('filters by category from the dropdown', async () => {
+      const { user } = renderApp({ path: '/explore/sell' });
+      await screen.findByRole('list', { name: 'Listings' });
+      await user.click(screen.getByRole('button', { name: 'Category: Any category' }));
+      await user.click(within(screen.getByRole('dialog', { name: 'Category' })).getByRole('button', { name: 'Books' }));
+      const items = within(screen.getByRole('list', { name: 'Listings' })).getAllByRole('listitem');
+      expect(items.length).toBeGreaterThan(0);
+      expect(screen.queryByRole('listitem', { name: 'Keychron K2 keyboard, brown switches' })).not.toBeInTheDocument();
+    });
+
     it("shows each seller's enrollment number with the verified check", async () => {
       renderApp({ path: '/explore/sell' });
       const item = await card('Keychron K2 keyboard, brown switches');

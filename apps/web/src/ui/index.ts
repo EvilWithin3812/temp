@@ -3,6 +3,7 @@ export { Button, type ButtonVariant } from './Button';
 export { Card } from './Card';
 export { Chip, ChipGroup } from './Chip';
 export { TextAreaField, TextField } from './Field';
+export { FilterBar, FilterMenu } from './FilterMenu';
 export { Icon, type IconName } from './Icon';
 export { IconButton } from './IconButton';
 export { BigTitle, EmptyState, Logo, Screen, SectionLabel, Stack, TopBar } from './Screen';

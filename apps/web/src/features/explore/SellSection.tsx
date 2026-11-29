@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LISTING_CATEGORIES, type Listing } from '@circle/shared';
-import { Card, ChipGroup, useToast, VerifiedCheck } from '../../ui';
+import { Card, FilterBar, FilterMenu, Icon, useToast, VerifiedCheck } from '../../ui';
 import { cx } from '../../lib/cx';
 import { rupees, timeAgo } from '../../lib/format';
 import { categoryLabel } from '../create/sellDraft';
@@ -20,6 +20,8 @@ const isShown = (l: Listing) => l.status === 'active' || l.status === 'sold';
 /** Buy & Sell: two-column grid. Never anonymous: every card shows the seller's enrollment number. */
 export function SellSection() {
   const [category, setCategory] = useState<CategoryFilter>('all');
+  // Saved listings live only for this visit until the API has a save endpoint.
+  const [saved, setSaved] = useState<ReadonlySet<string>>(() => new Set());
   const listings = useListings();
   const toast = useToast();
   const visible = (listings.data ?? []).filter((l) => isShown(l) && (category === 'all' || l.category === category));
@@ -27,7 +29,9 @@ export function SellSection() {
   return (
     <>
       <div className={s.filters}>
-        <ChipGroup label="Category" options={CATEGORY_FILTERS} value={category} onChange={setCategory} scroll />
+        <FilterBar>
+          <FilterMenu label="Category" options={CATEGORY_FILTERS} value={category} onChange={setCategory} />
+        </FilterBar>
       </div>
       <ListState
         isPending={listings.isPending}
@@ -38,7 +42,22 @@ export function SellSection() {
       >
         <ul className={s.grid} aria-label="Listings">
           {visible.map((l) => (
-            <ListingCard key={l.id} listing={l} onMessage={() => toast('Simulated: a chat with the seller opens here.')} />
+            <ListingCard
+              key={l.id}
+              listing={l}
+              saved={saved.has(l.id)}
+              onToggleSave={() => {
+                const next = new Set(saved);
+                if (next.delete(l.id)) {
+                  toast('Removed from saved');
+                } else {
+                  next.add(l.id);
+                  toast('Saved');
+                }
+                setSaved(next);
+              }}
+              onMessage={() => toast('Simulated: a chat with the seller opens here.')}
+            />
           ))}
         </ul>
       </ListState>
@@ -47,13 +66,23 @@ export function SellSection() {
   );
 }
 
-function ListingCard({ listing, onMessage }: { listing: Listing; onMessage: () => void }) {
+interface ListingCardProps {
+  listing: Listing;
+  saved: boolean;
+  onToggleSave: () => void;
+  onMessage: () => void;
+}
+
+function ListingCard({ listing, saved, onToggleSave, onMessage }: ListingCardProps) {
   const sold = listing.status === 'sold';
   return (
     <Card as="li" className={cx(s.listing, sold && s.listingSold)} aria-label={listing.title}>
       <div className={s.photoWrap}>
         <span className={s.photo} role="img" aria-label={`Photo of ${listing.title.toLowerCase()}`} />
         {sold && <span className={s.soldBadge}>SOLD</span>}
+        <button type="button" className={s.saveButton} aria-pressed={saved} aria-label={`Save ${listing.title}`} onClick={onToggleSave}>
+          <Icon name="heart" size={16} strokeWidth={2} fill={saved ? 'currentColor' : 'none'} />
+        </button>
       </div>
       <div className={s.listingBody}>
         <span className={s.price}>{rupees(listing.pricePaise)}</span>

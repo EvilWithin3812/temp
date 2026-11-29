@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Ride } from '@circle/shared';
-import { Card, ChipGroup } from '../../ui';
+import { Card, FilterBar, FilterMenu } from '../../ui';
 import { cx } from '../../lib/cx';
 import { planChatPath, useJoinRideAndOpenChat, usePlanFor } from './chat';
 import { DESTINATION_FILTERS, matchesDestination, matchesWhen, WHEN_FILTERS, type DestinationFilter, type WhenFilter } from './filters';
@@ -26,8 +26,10 @@ export function RidesSection() {
   return (
     <>
       <div className={s.filters}>
-        <ChipGroup label="Destination" options={DESTINATION_FILTERS} value={destination} onChange={setDestination} scroll />
-        <ChipGroup label="When" options={WHEN_FILTERS} value={when} onChange={setWhen} scroll />
+        <FilterBar>
+          <FilterMenu label="Destination" options={DESTINATION_FILTERS} value={destination} onChange={setDestination} />
+          <FilterMenu label="When" options={WHEN_FILTERS} value={when} onChange={setWhen} />
+        </FilterBar>
       </div>
       <ListState
         isPending={rides.isPending}
