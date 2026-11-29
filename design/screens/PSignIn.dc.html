@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+input::placeholder{color:#A3A19B}
+button:focus-visible,a:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #F6F5F2; color: #121212; font-family: Inter, system-ui, sans-serif; padding: 28px 28px 32px;">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; height: 44px;">
+    <sc-if value="{{ canBack }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ back }}" aria-label="Back" style="width: 40px; height: 40px; margin-left: -8px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </button>
+    </sc-if>
+    <sc-if value="{{ noBack }}" hint-placeholder-val="{{ true }}">
+      <span style="font-family: 'Inter Tight', Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.03em;">circle<span style="color: #2B44FF;">.</span></span>
+    </sc-if>
+    <span style="font-size: 11px; color: #6B6A66;">Prototype · sign-in simulated</span>
+  </div>
+
+  <sc-if value="{{ isWelcome }}" hint-placeholder-val="{{ true }}">
+    <div style="flex: 1; display: flex; flex-direction: column;">
+      <h1 style="margin: 88px 0 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 48px; line-height: 50px; font-weight: 600; letter-spacing: -0.045em;">Where campus<br>actually talks.</h1>
+      <p style="margin: 20px 0 0; font-size: 17px; line-height: 25px; color: #4A4945;">Talk about campus, share rides, find a game, return what's lost. Verified students only.</p>
+      <span style="flex: 1;"></span>
+
+      <button onClick="{{ openMs }}" style="height: 56px; border-radius: 999px; background: #121212; color: #FFFFFF; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 12px;">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="0" y="0" width="8.5" height="8.5" fill="#F25022"></rect><rect x="9.5" y="0" width="8.5" height="8.5" fill="#7FBA00"></rect><rect x="0" y="9.5" width="8.5" height="8.5" fill="#00A4EF"></rect><rect x="9.5" y="9.5" width="8.5" height="8.5" fill="#FFB900"></rect></svg>
+        Continue with Microsoft
+      </button>
+      <p style="margin: 12px 0 0; text-align: center; font-size: 13px; line-height: 18px; color: #4A4945;">Use your university account, <span style="font-weight: 600; color: #121212;">@bennett.edu.in</span></p>
+
+      <div style="display: flex; align-items: center; gap: 12px; margin: 22px 0 6px;">
+        <span style="flex: 1; height: 1px; background: #E3E1DC;"></span>
+        <span style="font-size: 12px; color: #6B6A66;">trouble signing in?</span>
+        <span style="flex: 1; height: 1px; background: #E3E1DC;"></span>
+      </div>
+      <button onClick="{{ goEmail }}" style="height: 44px; font-size: 15px; font-weight: 600; color: #1F33D6;">Email me a code instead</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isEmail }}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column;">
+      <h1 style="margin: 40px 0 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 36px; line-height: 40px; font-weight: 600; letter-spacing: -0.035em;">Get a code<br>by email</h1>
+      <p style="margin: 12px 0 0; font-size: 16px; line-height: 23px; color: #4A4945;">We'll send a 6-digit code to your university inbox.</p>
+      <label for="pemail" style="margin-top: 36px; font-size: 13px; color: #6B6A66;">University email</label>
+      <div style="margin-top: 8px; height: 56px; display: flex; align-items: center; background: #FFFFFF; border-radius: 18px; padding: 0 18px; border: 1.5px solid {{ border }};">
+        <input id="pemail" value="{{ user }}" onChange="{{ onUser }}" placeholder="e23bbau0107" autocomplete="username" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px;">
+        <span style="font-size: 16px; color: #6B6A66;">@bennett.edu.in</span>
+      </div>
+      <sc-if value="{{ badEmail }}" hint-placeholder-val="{{ false }}">
+        <span role="alert" style="margin-top: 8px; font-size: 13px; color: #C62828;">Enter the part before @bennett.edu.in</span>
+      </sc-if>
+      <span style="flex: 1;"></span>
+      <button onClick="{{ sendCode }}" style="height: 56px; border-radius: 999px; background: {{ ctaBg }}; color: {{ ctaFg }}; font-size: 16px; font-weight: 600;">Send code</button>
+      <p style="margin: 14px 0 0; text-align: center; font-size: 12px; line-height: 17px; color: #6B6A66;">Your email only proves you're a student. It's never shown to anyone.</p>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isCode }}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column;">
+      <h1 style="margin: 40px 0 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 36px; line-height: 40px; font-weight: 600; letter-spacing: -0.035em;">Enter the code</h1>
+      <p style="margin: 12px 0 0; font-size: 16px; line-height: 23px; color: #4A4945;">Sent to {{ masked }}. Not there? Check Junk.</p>
+      <label for="pcode" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Verification code</label>
+      <div style="position: relative; margin-top: 32px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px;">
+        <sc-for list="{{ boxes }}" as="b" hint-placeholder-count="6">
+          <span style="height: 60px; border-radius: 16px; background: #FFFFFF; border: 1.5px solid {{ b.bd }}; display: flex; align-items: center; justify-content: center; font-family: 'Inter Tight', Inter, sans-serif; font-size: 26px; font-weight: 600;" aria-hidden="true">{{ b.d }}</span>
+        </sc-for>
+        <input id="pcode" value="{{ code }}" onChange="{{ onCode }}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="position: absolute; inset: 0; opacity: 0; width: 100%; font-size: 16px;">
+      </div>
+      <div style="margin-top: 14px; display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 13px; color: #6B6A66;">Simulated: any 6 digits work</span>
+        <button onClick="{{ resend }}" disabled="{{ resendOff }}" style="height: 32px; font-size: 13px; font-weight: 600; color: {{ resendC }};">{{ resendLabel }}</button>
+      </div>
+      <span style="flex: 1;"></span>
+      <button onClick="{{ verify }}" style="height: 56px; border-radius: 999px; background: {{ verifyBg }}; color: {{ verifyFg }}; font-size: 16px; font-weight: 600;">Verify</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isConfirm }}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column;">
+      <h1 style="margin: 40px 0 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 36px; line-height: 40px; font-weight: 600; letter-spacing: -0.035em;">You're in.<br>Check your details.</h1>
+
+      <div style="margin-top: 28px; background: #FFFFFF; border-radius: 22px; padding: 20px;">
+        <div style="display: flex; align-items: center; gap: 14px;">
+          <span style="width: 52px; height: 52px; border-radius: 50%; background: #E3E1DC; display: flex; align-items: center; justify-content: center; font-family: 'Inter Tight', Inter, sans-serif; font-size: 18px; font-weight: 600;" aria-hidden="true">{{ initials }}</span>
+          <div style="flex: 1; min-width: 0;">
+            <sc-if value="{{ viaMs }}" hint-placeholder-val="{{ true }}">
+              <div style="font-size: 18px; font-weight: 600;">Kabir Malhotra</div>
+              <div style="margin-top: 4px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #1F33D6;">
+                <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2B44FF"></circle><path d="M7 12.5l3.3 3.2L17 9" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                Verified by your university account
+              </div>
+            </sc-if>
+            <sc-if value="{{ viaCode }}" hint-placeholder-val="{{ false }}">
+              <label for="pname" style="font-size: 12px; color: #6B6A66;">What should plan members call you?</label>
+              <input id="pname" value="{{ name }}" onChange="{{ onName }}" placeholder="Your first name" style="margin-top: 4px; width: 100%; height: 40px; border: 0; border-bottom: 1.5px solid #E3E1DC; outline: none; font-size: 17px; font-weight: 600; background: transparent;">
+            </sc-if>
+          </div>
+        </div>
+        <dl style="margin: 18px 0 0; display: flex; flex-direction: column;">
+          <div style="display: flex; justify-content: space-between; padding: 12px 0; border-top: 1px solid #F0EEEA; font-size: 14px;"><dt style="color: #6B6A66;">Course</dt><dd style="margin: 0; font-weight: 600;">BBA (Hons)</dd></div>
+          <div style="display: flex; justify-content: space-between; padding: 12px 0; border-top: 1px solid #F0EEEA; font-size: 14px;"><dt style="color: #6B6A66;">Batch</dt><dd style="margin: 0; font-weight: 600;">2023 · 4th year</dd></div>
+          <div style="display: flex; justify-content: space-between; padding: 12px 0 0; border-top: 1px solid #F0EEEA; font-size: 14px;"><dt style="color: #6B6A66;">Account</dt><dd style="margin: 0; font-weight: 600;">{{ account }}</dd></div>
+        </dl>
+      </div>
+
+      <div style="margin-top: 20px; font-size: 13px; color: #6B6A66;">In rides and hangouts, show me as</div>
+      <div role="radiogroup" aria-label="Show me as" style="margin-top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 999px; background: #ECEAE5;">
+        <button role="radio" aria-checked="{{ firstStr }}" onClick="{{ pickFirst }}" style="height: 40px; border-radius: 999px; font-size: 14px; font-weight: 600; background: {{ firstBg }}; color: {{ firstFg }};">{{ opt1 }}</button>
+        <button role="radio" aria-checked="{{ initStr }}" onClick="{{ pickInit }}" style="height: 40px; border-radius: 999px; font-size: 14px; font-weight: 600; background: {{ initBg }}; color: {{ initFg }};">{{ opt2 }}</button>
+      </div>
+
+      <span style="flex: 1;"></span>
+      <a href="PFeed.dc.html" style="height: 56px; border-radius: 999px; background: #2B44FF; color: #FFFFFF; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center;">Enter Circle</a>
+      <p style="margin: 14px 0 0; text-align: center; font-size: 12px; line-height: 17px; color: #6B6A66;">Your posts stay anonymous by default. Your email is never shown.</p>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ msOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(18,18,18,0.32); display: flex; flex-direction: column; justify-content: flex-end;">
+      <button onClick="{{ closeMs }}" aria-label="Close" style="flex: 1;"></button>
+      <div role="dialog" aria-label="Pick an account" style="background: #FFFFFF; border-radius: 28px 28px 0 0; padding: 24px 20px 32px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><rect x="0" y="0" width="8.5" height="8.5" fill="#F25022"></rect><rect x="9.5" y="0" width="8.5" height="8.5" fill="#7FBA00"></rect><rect x="0" y="9.5" width="8.5" height="8.5" fill="#00A4EF"></rect><rect x="9.5" y="9.5" width="8.5" height="8.5" fill="#FFB900"></rect></svg>
+          <span style="font-size: 13px; color: #6B6A66;">Microsoft sign-in · simulated</span>
+        </div>
+        <div style="margin-top: 14px; font-family: 'Inter Tight', Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.02em;">Pick an account</div>
+        <sc-if value="{{ msError }}" hint-placeholder-val="{{ false }}">
+          <div role="alert" style="margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: #FDECEA; color: #8E1B1B; font-size: 14px; line-height: 19px;">That's a personal account. Use your <span style="font-weight: 600;">@bennett.edu.in</span> account to join.</div>
+        </sc-if>
+        <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+          <button onClick="{{ pickBennett }}" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid #E8E6E1; text-align: left;">
+            <span style="width: 40px; height: 40px; border-radius: 50%; background: #E3E1DC; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600;" aria-hidden="true">KM</span>
+            <span style="flex: 1; display: flex; flex-direction: column;"><span style="font-size: 15px; font-weight: 600;">Kabir Malhotra</span><span style="font-size: 13px; color: #6B6A66;">e23bbau0107@bennett.edu.in</span></span>
+          </button>
+          <button onClick="{{ pickPersonal }}" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid #E8E6E1; text-align: left;">
+            <span style="width: 40px; height: 40px; border-radius: 50%; background: #F0EEEA; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600;" aria-hidden="true">K</span>
+            <span style="flex: 1; display: flex; flex-direction: column;"><span style="font-size: 15px; font-weight: 600;">Kabir</span><span style="font-size: 13px; color: #6B6A66;">kabir.m@outlook.com</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { step: 'welcome', via: 'ms', ms: false, msError: false, user: '', code: '', tried: false, cooldown: 0, name: '', show: 'first' };
+
+  componentWillUnmount() { clearInterval(this._iv); }
+
+  startCooldown() {
+    clearInterval(this._iv);
+    this.setState({ cooldown: 30 });
+    this._iv = setInterval(() => {
+      const c = this.state.cooldown - 1;
+      this.setState({ cooldown: Math.max(0, c) });
+      if (c <= 0) clearInterval(this._iv);
+    }, 1000);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const valid = /^[a-z0-9._-]{2,}$/i.test(s.user.trim());
+    const d = s.code.replace(/\D/g, '').slice(0, 6);
+    const u = s.user.trim() || 'e23bbau0107';
+    const masked = u.slice(0, 3) + '•••' + u.slice(-2) + '@bennett.edu.in';
+    const viaMs = s.via === 'ms';
+    const first = viaMs ? 'Kabir' : (s.name.trim() || 'Your name');
+    const seg = (on) => ({ bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#121212' : '#6B6A66' });
+    const a = seg(s.show === 'first'), b = seg(s.show === 'init');
+    return {
+      isWelcome: s.step === 'welcome', isEmail: s.step === 'email', isCode: s.step === 'code', isConfirm: s.step === 'confirm',
+      canBack: s.step !== 'welcome', noBack: s.step === 'welcome',
+      back: () => this.setState({ step: s.step === 'code' ? 'email' : 'welcome', code: '' }),
+
+      msOpen: s.ms, msError: s.msError,
+      openMs: () => this.setState({ ms: true, msError: false }),
+      closeMs: () => this.setState({ ms: false }),
+      pickBennett: () => this.setState({ ms: false, via: 'ms', step: 'confirm' }),
+      pickPersonal: () => this.setState({ msError: true }),
+
+      goEmail: () => this.setState({ step: 'email' }),
+      user: s.user, onUser: (e) => this.setState({ user: e.target.value.replace(/@.*/, '') }),
+      badEmail: s.tried && !valid, border: s.tried && !valid ? '#C62828' : 'transparent',
+      ctaBg: valid ? '#2B44FF' : '#E8E6E1', ctaFg: valid ? '#FFFFFF' : '#6B6A66',
+      sendCode: () => { if (valid) { this.setState({ step: 'code', tried: false }); this.startCooldown(); } else this.setState({ tried: true }); },
+
+      masked, code: d,
+      onCode: (e) => this.setState({ code: e.target.value.replace(/\D/g, '').slice(0, 6) }),
+      boxes: [0, 1, 2, 3, 4, 5].map(i => ({ d: d[i] || '', bd: i === d.length ? '#2B44FF' : 'transparent' })),
+      resendOff: s.cooldown > 0, resendC: s.cooldown > 0 ? '#6B6A66' : '#1F33D6',
+      resendLabel: s.cooldown > 0 ? 'Resend in 0:' + String(s.cooldown).padStart(2, '0') : 'Resend code',
+      resend: () => { if (s.cooldown === 0) this.startCooldown(); },
+      verifyBg: d.length === 6 ? '#2B44FF' : '#E8E6E1', verifyFg: d.length === 6 ? '#FFFFFF' : '#6B6A66',
+      verify: () => { if (d.length === 6) this.setState({ step: 'confirm', via: 'code' }); },
+
+      viaMs, viaCode: !viaMs,
+      initials: viaMs ? 'KM' : (first[0] || '?').toUpperCase(),
+      name: s.name, onName: (e) => this.setState({ name: e.target.value }),
+      account: viaMs ? 'Microsoft · university' : 'Email code',
+      opt1: first, opt2: viaMs ? 'Kabir M.' : first.charAt(0) + '.',
+      firstStr: s.show === 'first' ? 'true' : 'false', initStr: s.show === 'init' ? 'true' : 'false',
+      firstBg: a.bg, firstFg: a.fg, initBg: b.bg, initFg: b.fg,
+      pickFirst: () => this.setState({ show: 'first' }), pickInit: () => this.setState({ show: 'init' })
+    };
+  }
+}
+</script>
+</body>
+</html>

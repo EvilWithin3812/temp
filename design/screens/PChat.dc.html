@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+input::placeholder{color:#8A8984}
+button:focus-visible,a:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #F6F5F2; color: #121212; font-family: Inter, system-ui, sans-serif;">
+
+  <header style="flex: none; height: 72px; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; padding: 0 16px;">
+    <a href="PPlans.dc.html" aria-label="Back to Plans" style="width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <a href="PTrip.dc.html" style="display: flex; flex-direction: column; align-items: center;">
+      <span style="font-size: 15px; font-weight: 600;">IGI Airport · Sat 5:30</span>
+      <span style="font-size: 12px; color: #6B6A66;">3 going · group chat simulated</span>
+    </a>
+    <button onClick="{{ toggleMute }}" aria-pressed="{{ mutedStr }}" aria-label="{{ muteAria }}" style="width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 5 2 6.5 2 6.5h-15s2-1.5 2-6.5z"></path><path d="M10.2 19.5a2 2 0 0 0 3.6 0"></path><path d="M3.5 3.5l17 17" stroke="{{ slash }}"></path></svg>
+    </button>
+  </header>
+
+  <main class="ns" style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 4px;">
+    <sc-for list="{{ msgs }}" as="m" hint-placeholder-count="6">
+      <sc-if value="{{ m.system }}" hint-placeholder-val="{{ false }}">
+        <div style="align-self: center; margin: 14px 0 10px; font-size: 12px; color: #6B6A66;">{{ m.text }}</div>
+      </sc-if>
+      <sc-if value="{{ m.theirs }}" hint-placeholder-val="{{ true }}">
+        <div style="max-width: 80%; margin-top: {{ m.gap }}px; display: flex; flex-direction: column; gap: 4px;">
+          <sc-if value="{{ m.showName }}" hint-placeholder-val="{{ true }}">
+            <span style="font-size: 12px; font-weight: 500; color: #6B6A66; padding-left: 4px;">{{ m.name }}</span>
+          </sc-if>
+          <div style="padding: 11px 15px; border-radius: 20px; background: #FFFFFF; font-size: 15px; line-height: 21px;">{{ m.text }}</div>
+        </div>
+      </sc-if>
+      <sc-if value="{{ m.mine }}" hint-placeholder-val="{{ false }}">
+        <div style="align-self: flex-end; max-width: 78%; margin-top: {{ m.gap }}px; padding: 11px 15px; border-radius: 20px; background: #2B44FF; color: #FFFFFF; font-size: 15px; line-height: 21px;">{{ m.text }}</div>
+      </sc-if>
+    </sc-for>
+  </main>
+
+  <footer style="flex: none; padding: 8px 16px 22px;">
+    <label style="height: 52px; border-radius: 999px; background: #FFFFFF; display: flex; align-items: center; padding: 0 6px 0 20px; gap: 8px; box-shadow: 0 1px 2px rgba(18,18,18,0.05);">
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Message</span>
+      <input value="{{ draft }}" onChange="{{ onDraft }}" onKeyDown="{{ onKey }}" placeholder="Message" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px;">
+      <button onClick="{{ send }}" aria-label="Send" style="width: 40px; height: 40px; border-radius: 50%; background: {{ sendBg }}; display: flex; align-items: center; justify-content: center; flex: none;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg>
+      </button>
+    </label>
+  </footer>
+
+  <sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; left: 24px; right: 24px; top: 84px; padding: 14px 18px; border-radius: 18px; background: #121212; color: #FFFFFF; font-size: 14px; line-height: 19px;">{{ toast }}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { muted: false, draft: '', mine: [], toast: '' };
+
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2400);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const raw = [
+      { sys: 'Wednesday' },
+      { by: 'Aarav', text: 'Booking an Uber XL around 5:20. Main gate, by the security cabin.' },
+      { by: 'Meera', text: 'Perfect, my flight is 9:40.' },
+      { by: 'Meera', text: 'One cabin bag and a backpack okay?' },
+      { by: 'Aarav', text: 'Yep, just no big suitcases.' },
+      { sys: 'You joined · now' },
+      { by: 'Aarav', text: 'Welcome! Around ₹850 total, we\'ll split after.' }
+    ].concat(s.mine.map(t => ({ me: true, text: t })));
+    let prev = null;
+    const msgs = raw.map(m => {
+      if (m.sys) { prev = null; return { system: true, text: m.sys }; }
+      if (m.me) { const g = prev === 'me' ? 2 : 12; prev = 'me'; return { mine: true, text: m.text, gap: g }; }
+      const first = prev !== m.by; prev = m.by;
+      return { theirs: true, text: m.text, name: m.by, showName: first, gap: first ? 12 : 2 };
+    });
+    const has = s.draft.trim().length > 0;
+    const send = () => { if (has) this.setState({ mine: s.mine.concat([s.draft.trim()]), draft: '' }); };
+    return {
+      msgs, draft: s.draft,
+      onDraft: (e) => this.setState({ draft: e.target.value }),
+      onKey: (e) => { if (e.key === 'Enter') send(); },
+      send, sendBg: has ? '#2B44FF' : '#CFCDC7',
+      mutedStr: s.muted ? 'true' : 'false', muteAria: s.muted ? 'Unmute' : 'Mute',
+      slash: s.muted ? '#121212' : 'transparent',
+      toggleMute: () => { this.setState({ muted: !s.muted }); this.flash(s.muted ? 'Notifications on' : 'Muted. Changes and cancellations still reach you.'); },
+      toastOn: !!s.toast, toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

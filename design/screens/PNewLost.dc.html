@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lost or found · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+input::placeholder,textarea::placeholder{color:#8A8984}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #2C2B29; color: #121212; font-family: Inter, system-ui, sans-serif;">
+  <div style="flex: none; height: 40px;"></div>
+  <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; background: #FFFFFF; border-radius: 28px 28px 0 0; overflow: hidden;">
+    <div style="flex: none; display: flex; justify-content: center; padding-top: 8px;"><span style="width: 36px; height: 5px; border-radius: 3px; background: #DDDBD5;"></span></div>
+    <header style="flex: none; height: 52px; display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; padding: 0 20px;">
+      <a href="PExplore.dc.html" style="height: 44px; display: flex; align-items: center; font-size: 15px; color: #6B6A66;">Cancel</a>
+      <h1 style="margin: 0; text-align: center; font-family: 'Inter Tight', Inter, sans-serif; font-size: 17px; font-weight: 600;">Lost &amp; Found</h1>
+      <span></span>
+    </header>
+
+    <main class="ns" style="flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 24px;">
+      <div role="radiogroup" aria-label="Lost or found" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+        <button role="radio" aria-checked="{{ lostStr }}" onClick="{{ setLost }}" style="padding: 16px; border-radius: 20px; text-align: left; display: flex; flex-direction: column; gap: 4px; background: {{ lostBg }}; color: {{ lostFg }};">
+          <span style="font-family: 'Inter Tight', Inter, sans-serif; font-size: 18px; font-weight: 600;">I lost something</span>
+          <span style="font-size: 12px; line-height: 16px; opacity: 0.8;">Ask campus to keep an eye out</span>
+        </button>
+        <button role="radio" aria-checked="{{ foundStr }}" onClick="{{ setFound }}" style="padding: 16px; border-radius: 20px; text-align: left; display: flex; flex-direction: column; gap: 4px; background: {{ foundBg }}; color: {{ foundFg }};">
+          <span style="font-family: 'Inter Tight', Inter, sans-serif; font-size: 18px; font-weight: 600;">I found something</span>
+          <span style="font-size: 12px; line-height: 16px; opacity: 0.8;">Help it get back home</span>
+        </button>
+      </div>
+
+      <label for="ltitle" style="display: block; margin-top: 22px; font-size: 13px; font-weight: 600; color: #6B6A66;">{{ whatLabel }}</label>
+      <input id="ltitle" value="{{ title }}" onChange="{{ onTitle }}" placeholder="{{ titleHint }}" style="margin-top: 8px; width: 100%; height: 52px; border: 0; outline: none; border-radius: 16px; background: #F6F5F2; padding: 0 16px; font-size: 16px; font-weight: 500;">
+
+      <div style="margin-top: 22px; font-size: 13px; font-weight: 600; color: #6B6A66;">{{ whereLabel }}</div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
+        <sc-for list="{{ places }}" as="c" hint-placeholder-count="6">
+          <button onClick="{{ c.pick }}" aria-pressed="{{ c.pressed }}" style="height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 500; background: {{ c.bg }}; color: {{ c.fg }};">{{ c.label }}</button>
+        </sc-for>
+      </div>
+
+      <div style="margin-top: 22px; font-size: 13px; font-weight: 600; color: #6B6A66;">When</div>
+      <div style="display: flex; gap: 6px; margin-top: 8px;">
+        <sc-for list="{{ whens }}" as="c" hint-placeholder-count="3">
+          <button onClick="{{ c.pick }}" aria-pressed="{{ c.pressed }}" style="flex: 1; height: 40px; border-radius: 14px; font-size: 14px; font-weight: 500; background: {{ c.bg }}; color: {{ c.fg }};">{{ c.label }}</button>
+        </sc-for>
+      </div>
+
+      <div style="margin-top: 22px; display: flex; align-items: center; gap: 12px;">
+        <button onClick="{{ togglePhoto }}" aria-label="{{ photoAria }}" style="flex: none; width: 72px; height: 72px; border-radius: 16px; border: {{ photoBd }}; background: {{ photoBg }}; display: flex; align-items: center; justify-content: center;">
+          <sc-if value="{{ noPhoto }}" hint-placeholder-val="{{ true }}">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3E3D3A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+          </sc-if>
+        </button>
+        <span style="display: flex; flex-direction: column; gap: 2px;">
+          <span style="font-size: 15px; font-weight: 600;">{{ photoTitle }}</span>
+          <span style="font-size: 12px; line-height: 16px; color: #6B6A66;">{{ photoSub }}</span>
+        </span>
+      </div>
+
+      <sc-if value="{{ isFound }}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top: 22px; padding: 16px; border-radius: 18px; background: #F6F5F2;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+              <span id="checkLbl" style="font-size: 15px; font-weight: 600;">Ask a check question</span>
+              <span style="font-size: 12px; line-height: 16px; color: #6B6A66;">Only the real owner should know the answer</span>
+            </span>
+            <button role="switch" aria-checked="{{ checkStr }}" aria-labelledby="checkLbl" onClick="{{ toggleCheck }}" style="flex: none; width: 44px; height: 26px; border-radius: 999px; background: {{ checkTrack }}; position: relative;">
+              <span style="position: absolute; top: 3px; left: {{ checkKnob }}px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.25);"></span>
+            </button>
+          </div>
+          <sc-if value="{{ check }}" hint-placeholder-val="{{ true }}">
+            <label for="lq" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Check question</label>
+            <input id="lq" placeholder="What sticker is on the back?" style="margin-top: 12px; width: 100%; height: 46px; border: 0; outline: none; border-radius: 12px; background: #FFFFFF; padding: 0 14px; font-size: 15px;">
+            <div style="margin-top: 8px; font-size: 12px; line-height: 16px; color: #6B6A66;">Leave that detail out of your post. Claims go to you privately.</div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <div style="margin-top: 16px; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: #F6F5F2;">
+        <span style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+          <span id="lAnonLbl" style="font-size: 15px; font-weight: 600;">Post anonymously</span>
+          <span style="font-size: 12px; color: #6B6A66;">{{ anonSub }}</span>
+        </span>
+        <button role="switch" aria-checked="{{ anonStr }}" aria-labelledby="lAnonLbl" onClick="{{ toggleAnon }}" style="flex: none; width: 44px; height: 26px; border-radius: 999px; background: {{ anonTrack }}; position: relative;">
+          <span style="position: absolute; top: 3px; left: {{ anonKnob }}px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.25);"></span>
+        </button>
+      </div>
+    </main>
+
+    <footer style="flex: none; padding: 14px 20px 22px; border-top: 1px solid #F0EEEA;">
+      <div style="font-size: 13px; color: #3E3D3A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ summary }}</div>
+      <sc-if value="{{ ok }}" hint-placeholder-val="{{ false }}">
+        <a href="PExplore.dc.html" style="margin-top: 10px; height: 54px; border-radius: 999px; background: #2B44FF; color: #FFFFFF; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center;">{{ cta }}</a>
+      </sc-if>
+      <sc-if value="{{ notOk }}" hint-placeholder-val="{{ true }}">
+        <button disabled="{{ yes }}" style="margin-top: 10px; width: 100%; height: 54px; border-radius: 999px; background: #E8E6E1; color: #6B6A66; font-size: 16px; font-weight: 600; cursor: default;">Say what it is</button>
+      </sc-if>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { found: true, title: '', cat: 'Electronics', place: 'Library', when: 'Today', photo: false, check: true, anon: true };
+
+  renderVals() {
+    const s = this.state;
+    const chip = (on) => ({ bg: on ? '#121212' : '#F3F2EF', fg: on ? '#FFFFFF' : '#121212' });
+    const list = (arr, key) => arr.map(v => { const c = chip(s[key] === v); return { label: v, bg: c.bg, fg: c.fg, pressed: s[key] === v ? 'true' : 'false', pick: () => this.setState({ [key]: v }) }; });
+    const big = (on) => ({ bg: on ? '#121212' : '#F3F2EF', fg: on ? '#FFFFFF' : '#121212' });
+    const L = big(!s.found), F = big(s.found);
+    const sw = (on) => ({ track: on ? '#121212' : '#DDDBD5', knob: on ? 21 : 3, str: on ? 'true' : 'false' });
+    const c = sw(s.check), a = sw(s.anon);
+    const title = s.title.trim();
+    return {
+      yes: true,
+      lostStr: s.found ? 'false' : 'true', foundStr: s.found ? 'true' : 'false',
+      lostBg: L.bg, lostFg: L.fg, foundBg: F.bg, foundFg: F.fg,
+      setLost: () => this.setState({ found: false }), setFound: () => this.setState({ found: true }),
+      whatLabel: s.found ? 'What did you find?' : 'What did you lose?',
+      titleHint: s.found ? 'Black earbuds case' : 'Blue steel water bottle',
+      title: s.title, onTitle: (e) => this.setState({ title: e.target.value }),
+      whereLabel: s.found ? 'Where did you find it?' : 'Where did you last have it?',
+      places: list(['Library', 'Mess', 'Block A', 'Block B', 'Block C', 'Sports complex', 'Hostel circle'], 'place'),
+      whens: list(['Today', 'Yesterday', 'This week'], 'when'),
+      noPhoto: !s.photo,
+      photoBg: s.photo ? '#E3E1DC' : '#FFFFFF', photoBd: s.photo ? '0' : '1.5px dashed #CFCDC7',
+      photoAria: s.photo ? 'Remove photo' : 'Add a photo',
+      photoTitle: s.photo ? 'Photo added' : 'Add a photo',
+      photoSub: s.photo ? 'Tap to remove' : (s.found ? 'Optional. Blur anything personal like names on IDs.' : 'Optional. An old photo helps people recognise it.'),
+      togglePhoto: () => this.setState({ photo: !s.photo }),
+      isFound: s.found,
+      check: s.check, checkStr: c.str, checkTrack: c.track, checkKnob: c.knob,
+      toggleCheck: () => this.setState({ check: !s.check }),
+      anonStr: a.str, anonTrack: a.track, anonKnob: a.knob,
+      anonSub: s.anon ? 'People reply to the post. Nobody sees who you are.' : 'Your enrollment number shows on the post.',
+      toggleAnon: () => this.setState({ anon: !s.anon }),
+      summary: title ? (s.found ? 'Found: ' : 'Lost: ') + title + ' · ' + s.place + ' · ' + s.when.toLowerCase() : 'Describe the item to continue',
+      cta: s.found ? 'Post found item' : 'Post lost item',
+      ok: !!title, notOk: !title
+    };
+  }
+}
+</script>
+</body>
+</html>

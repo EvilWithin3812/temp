@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Floating nav</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 96px; position: relative; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 22px; pointer-events: none; font-family: Inter, system-ui, sans-serif; color: #121212;">
+
+  <sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 844px; pointer-events: auto; z-index: 1;">
+      <button onClick="{{ close }}" aria-label="Close create menu" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; cursor: pointer; background: rgba(18,18,18,0.34); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);"></button>
+      <div role="menu" aria-label="Create" style="position: absolute; left: 16px; right: 16px; bottom: 100px; background: #FFFFFF; border-radius: 30px; padding: 20px 16px 16px; box-shadow: 0 24px 60px rgba(18,18,18,0.22); box-sizing: border-box;">
+        <div style="padding: 0 6px 14px; font-family: 'Inter Tight', Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.02em;">Create</div>
+
+        <a href="PCompose.dc.html" role="menuitem" style="display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 22px; background: #121212; color: #FFFFFF; text-decoration: none;">
+          <span style="width: 40px; height: 40px; border-radius: 50%; background: #2B44FF; display: flex; align-items: center; justify-content: center; flex: none;" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"></path><path d="M13.5 6.5l4 4"></path></svg>
+          </span>
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+            <span style="font-size: 16px; font-weight: 600;">Post</span>
+            <span style="font-size: 13px; color: #C9C9C9;">Say something or start a poll</span>
+          </span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        </a>
+
+        <div style="margin-top: 10px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+          <a href="PNewRide.dc.html" role="menuitem" style="padding: 16px; border-radius: 22px; background: #F6F5F2; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: #121212;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15.5l1.6-5.2A2 2 0 0 1 8.5 9h7a2 2 0 0 1 1.9 1.3l1.6 5.2"></path><rect x="3.5" y="15" width="17" height="4" rx="1.5"></rect><path d="M6.5 19v1.5M17.5 19v1.5"></path></svg>
+            <span style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 15px; font-weight: 600;">Ride</span>
+              <span style="font-size: 12px; line-height: 16px; color: #6B6A66;">Share a cab</span>
+            </span>
+          </a>
+          <a href="PNewSell.dc.html" role="menuitem" style="padding: 16px; border-radius: 22px; background: #F6F5F2; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: #121212;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5V5a1.5 1.5 0 0 1 1.5-1.5h7.5l8 8-9 9z"></path><circle cx="8" cy="8" r="1.4"></circle></svg>
+            <span style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 15px; font-weight: 600;">Sell</span>
+              <span style="font-size: 12px; line-height: 16px; color: #6B6A66;">List something</span>
+            </span>
+          </a>
+          <a href="PNewLost.dc.html" role="menuitem" style="padding: 16px; border-radius: 22px; background: #F6F5F2; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: #121212;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4-4"></path><path d="M11 8.5v3M11 13.8v.01"></path></svg>
+            <span style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 15px; font-weight: 600;">Lost / Found</span>
+              <span style="font-size: 12px; line-height: 16px; color: #6B6A66;">Report an item</span>
+            </span>
+          </a>
+          <a href="PNewMatch.dc.html" role="menuitem" style="padding: 16px; border-radius: 22px; background: #F6F5F2; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: #121212;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M5.2 7c2.6 1.5 4 3.4 4 5s-1.4 3.5-4 5M18.8 7c-2.6 1.5-4 3.4-4 5s1.4 3.5 4 5"></path></svg>
+            <span style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 15px; font-weight: 600;">Find players</span>
+              <span style="font-size: 12px; line-height: 16px; color: #6B6A66;">Start a match</span>
+            </span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <nav aria-label="Main" style="position: relative; z-index: 2; pointer-events: auto; height: 60px; padding: 0 8px; border-radius: 999px; background: #121212; display: flex; align-items: center; gap: 2px; box-shadow: 0 12px 32px rgba(18,18,18,0.22);">
+    <a href="PFeed.dc.html" aria-label="Feed" aria-current="{{ feedCur }}" style="width: 52px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; opacity: {{ dim }};">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{ feedC }}" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+      <span style="width: 4px; height: 4px; border-radius: 50%; background: {{ feedDot }};"></span>
+    </a>
+    <a href="PExplore.dc.html" aria-label="Explore" aria-current="{{ exploreCur }}" style="width: 52px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; opacity: {{ dim }};">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{ exploreC }}" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M15.2 8.8l-1.9 4.5-4.5 1.9 1.9-4.5z"></path></svg>
+      <span style="width: 4px; height: 4px; border-radius: 50%; background: {{ exploreDot }};"></span>
+    </a>
+    <button onClick="{{ toggle }}" aria-label="{{ plusAria }}" aria-expanded="{{ openStr }}" aria-haspopup="menu" style="width: 48px; height: 48px; margin: 0 6px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: {{ plusBg }}; display: flex; align-items: center; justify-content: center;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{ plusC }}" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="transform: rotate({{ rot }}deg); transition: transform 0.2s ease;"><path d="M12 5v14M5 12h14"></path></svg>
+    </button>
+    <a href="PPlans.dc.html" aria-label="Plans, 4 unread" aria-current="{{ plansCur }}" style="width: 52px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; position: relative; text-decoration: none; opacity: {{ dim }};">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{ plansC }}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="3"></rect><path d="M4 10h16M9 3.5v3M15 3.5v3"></path></svg>
+      <span style="width: 4px; height: 4px; border-radius: 50%; background: {{ plansDot }};"></span>
+      <span style="position: absolute; top: 4px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: #5C70FF; border: 2px solid #121212;"></span>
+    </a>
+    <a href="PProfile.dc.html" aria-label="You" aria-current="{{ youCur }}" style="width: 52px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; opacity: {{ dim }};">
+      <span style="width: 24px; height: 24px; border-radius: 50%; background: #3A3A3A; border: 1.5px solid {{ youC }}; color: #FFFFFF; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-sizing: border-box;" aria-hidden="true">KM</span>
+      <span style="width: 4px; height: 4px; border-radius: 50%; background: {{ youDot }};"></span>
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["feed","explore","plans","you"],"default":"feed"},"$preview":{"width":390,"height":96}}'>
+class Component extends DCLogic {
+  state = { open: false };
+
+  renderVals() {
+    const a = this.props.active ?? 'feed';
+    const open = this.state.open;
+    const v = {
+      open, openStr: open ? 'true' : 'false',
+      toggle: () => this.setState({ open: !open }),
+      close: () => this.setState({ open: false }),
+      plusBg: open ? '#2B44FF' : '#FFFFFF', plusC: open ? '#FFFFFF' : '#121212',
+      rot: open ? 45 : 0, plusAria: open ? 'Close create menu' : 'Create',
+      dim: open ? 0.4 : 1
+    };
+    ['feed', 'explore', 'plans', 'you'].forEach(k => {
+      const on = a === k;
+      v[k + 'C'] = on ? '#FFFFFF' : '#9A9A9A';
+      v[k + 'Dot'] = on ? '#FFFFFF' : 'transparent';
+      v[k + 'Cur'] = on ? 'page' : 'false';
+    });
+    return v;
+  }
+}
+</script>
+</body>
+</html>

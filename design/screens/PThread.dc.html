@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thread · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+textarea::placeholder{color:#8A8984}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #F6F5F2; color: #121212; font-family: Inter, system-ui, sans-serif;">
+
+  <header style="flex: none; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px;">
+    <a href="PFeed.dc.html" aria-label="Back to feed" style="width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <button onClick="{{ toggleSort }}" style="height: 36px; padding: 0 14px; border-radius: 999px; background: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px;">{{ sortLabel }}
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M7 14l5 5 5-5"></path></svg>
+    </button>
+  </header>
+
+  <main class="ns" style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 24px;">
+    <article style="background: #FFFFFF; border-radius: 24px; padding: 20px 20px 16px 22px;">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6B6A66;">
+        <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase;">Campus feedback</span>
+        <span style="width: 3px; height: 3px; border-radius: 50%; background: #B5B3AD;"></span>
+        <span>8h</span>
+      </div>
+      <h1 style="margin: 10px 0 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 22px; line-height: 29px; font-weight: 600; letter-spacing: -0.015em;">Shaded benches between the sports complex and the academic blocks, please. That 1 PM walk is brutal.</h1>
+      <div style="display: flex; align-items: center; gap: 8px; margin-top: 16px;">
+        <span style="flex: 1; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: #3E3D3A;">
+          <span style="font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #121212; color: #FFFFFF;">OP</span>Anonymous
+        </span>
+        <span style="font-size: 13px; color: #6B6A66;">{{ countLabel }}</span>
+        <button onClick="{{ toggleUp }}" aria-pressed="{{ upPressed }}" aria-label="Upvote post" style="height: 36px; padding: 0 14px 0 11px; border-radius: 999px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; background: {{ upBg }}; color: {{ upFg }}; border: 1px solid {{ upBd }};">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="{{ upFg }}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg>
+          {{ upCount }}
+        </button>
+      </div>
+    </article>
+
+    <div style="margin: 22px 6px 4px; font-size: 13px; color: #6B6A66;">Anonymous people get a label that stays the same in this thread only.</div>
+
+    <sc-for list="{{ replies }}" as="r" hint-placeholder-count="4">
+      <div style="padding: 16px 6px 6px; border-top: 1px solid #E8E6E1; background: {{ r.hl }}; border-radius: {{ r.radius }};">
+        <div style="display: flex; align-items: center; gap: 7px; font-size: 13px;">
+          <sc-if value="{{ r.isOp }}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #121212; color: #FFFFFF;">OP</span>
+          </sc-if>
+          <sc-if value="{{ r.isAnon }}" hint-placeholder-val="{{ true }}">
+            <span style="width: 9px; height: 9px; border-radius: 50%; background: {{ r.dot }};" aria-hidden="true"></span>
+          </sc-if>
+          <sc-if value="{{ r.isNamed }}" hint-placeholder-val="{{ false }}">
+            <svg width="14" height="14" viewBox="0 0 24 24" role="img" aria-label="Verified student"><circle cx="12" cy="12" r="11" fill="#2B44FF"></circle><path d="M7 12.5l3.3 3.2L17 9" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </sc-if>
+          <span style="font-weight: 600;">{{ r.label }}</span>
+          <sc-if value="{{ r.you }}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #EEF0FF; color: #1F33D6;">You</span>
+          </sc-if>
+          <span style="color: #6B6A66;">· {{ r.time }}</span>
+        </div>
+        <p style="margin: 6px 0 0; font-size: 16px; line-height: 24px;">{{ r.text }}</p>
+        <div style="display: flex; align-items: center; gap: 4px; margin: 6px 0 0 -4px;">
+          <button onClick="{{ r.toggleUp }}" aria-pressed="{{ r.upPressed }}" aria-label="Upvote reply" style="height: 32px; padding: 0 10px 0 8px; border-radius: 999px; display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: {{ r.upC }}; background: {{ r.upBg }};">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="{{ r.upC }}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg>
+            {{ r.up }}
+          </button>
+          <button onClick="{{ r.reply }}" style="height: 32px; padding: 0 10px; font-size: 13px; font-weight: 600; color: #3E3D3A;">Reply</button>
+          <button onClick="{{ r.report }}" aria-label="Report reply" style="margin-left: auto; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#8A8984" aria-hidden="true"><circle cx="6" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="18" cy="12" r="1.5"></circle></svg>
+          </button>
+        </div>
+
+        <sc-for list="{{ r.kids }}" as="k" hint-placeholder-count="1">
+          <div style="margin: 6px 0 0 22px; padding: 10px 12px 4px; border-radius: 16px; background: {{ k.bg }};">
+            <div style="display: flex; align-items: center; gap: 7px; font-size: 13px;">
+              <sc-if value="{{ k.isOp }}" hint-placeholder-val="{{ false }}">
+                <span style="font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #121212; color: #FFFFFF;">OP</span>
+              </sc-if>
+              <sc-if value="{{ k.isAnon }}" hint-placeholder-val="{{ true }}">
+                <span style="width: 9px; height: 9px; border-radius: 50%; background: {{ k.dot }};" aria-hidden="true"></span>
+              </sc-if>
+              <sc-if value="{{ k.isNamed }}" hint-placeholder-val="{{ false }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" role="img" aria-label="Verified student"><circle cx="12" cy="12" r="11" fill="#2B44FF"></circle><path d="M7 12.5l3.3 3.2L17 9" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </sc-if>
+              <span style="font-weight: 600;">{{ k.label }}</span>
+              <sc-if value="{{ k.you }}" hint-placeholder-val="{{ false }}">
+                <span style="font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #EEF0FF; color: #1F33D6;">You</span>
+              </sc-if>
+              <span style="color: #6B6A66;">· {{ k.time }}</span>
+            </div>
+            <p style="margin: 4px 0 0; font-size: 15px; line-height: 22px;">{{ k.text }}</p>
+            <div style="display: flex; align-items: center; gap: 4px; margin-left: -4px;">
+              <button onClick="{{ k.toggleUp }}" aria-pressed="{{ k.upPressed }}" aria-label="Upvote reply" style="height: 30px; padding: 0 10px 0 8px; border-radius: 999px; display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: {{ k.upC }};">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="{{ k.upC }}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg>
+                {{ k.up }}
+              </button>
+              <button onClick="{{ r.reply }}" style="height: 30px; padding: 0 10px; font-size: 13px; font-weight: 600; color: #3E3D3A;">Reply</button>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </main>
+
+  <footer style="flex: none; background: #FFFFFF; border-radius: 26px 26px 0 0; box-shadow: 0 -8px 28px rgba(18,18,18,0.06); padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 10px;">
+    <sc-if value="{{ hasTarget }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3E3D3A;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6A66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v6a4 4 0 0 0 4 4h10M15 11l4 4-4 4"></path></svg>
+        <span style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Replying to <span style="font-weight: 600;">{{ targetLabel }}</span></span>
+        <button onClick="{{ clearTarget }}" aria-label="Cancel replying to this person" style="width: 28px; height: 28px; border-radius: 50%; background: #F3F2EF; display: flex; align-items: center; justify-content: center;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#3E3D3A" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+        </button>
+      </div>
+    </sc-if>
+
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span style="width: 28px; height: 28px; flex: none; border-radius: 50%; background: {{ idBg }}; display: flex; align-items: center; justify-content: center;" aria-hidden="true">
+        <sc-if value="{{ anon }}" hint-placeholder-val="{{ true }}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3E3D3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"></path><path d="M10.6 6.1A9.6 9.6 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-2.7 3.3M6.6 6.6C4.3 8.2 3 12 3 12s4 6 9 6a8.8 8.8 0 0 0 4.4-1.2"></path></svg>
+        </sc-if>
+        <sc-if value="{{ named }}" hint-placeholder-val="{{ false }}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+        </sc-if>
+      </span>
+      <span style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+        <span id="anonLbl" style="font-size: 14px; font-weight: 600;">{{ idTitle }}</span>
+        <span style="font-size: 12px; color: {{ idSubC }};">{{ idSub }}</span>
+      </span>
+      <button role="switch" aria-checked="{{ anonStr }}" aria-labelledby="anonLbl" onClick="{{ toggleAnon }}" style="flex: none; width: 44px; height: 26px; border-radius: 999px; background: {{ track }}; position: relative;">
+        <span style="position: absolute; top: 3px; left: {{ knob }}px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.25);"></span>
+      </button>
+    </div>
+
+    <div style="display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 16px; border-radius: 22px; background: #F3F2EF;">
+      <label for="replyBox" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Write a reply</label>
+      <textarea id="replyBox" value="{{ draft }}" onChange="{{ onDraft }}" placeholder="{{ placeholder }}" rows="{{ rows }}" style="flex: 1; min-width: 0; border: 0; outline: none; resize: none; background: transparent; font-size: 16px; line-height: 22px; padding: 7px 0;"></textarea>
+      <button onClick="{{ send }}" aria-label="Send reply" style="width: 36px; height: 36px; flex: none; border-radius: 50%; background: {{ sendBg }}; display: flex; align-items: center; justify-content: center;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg>
+      </button>
+    </div>
+  </footer>
+
+  <sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; left: 24px; right: 24px; top: 72px; padding: 14px 18px; border-radius: 18px; background: #121212; color: #FFFFFF; font-size: 14px; line-height: 19px;">{{ toast }}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { up: false, rup: {}, sort: 'top', anon: true, draft: '', target: null, mine: [], toast: '' };
+
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2400);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const ME = 'E23BBAU0107';
+    const DOTS = { 'Anon 1': '#2B44FF', 'Anon 2': '#E07A2E', 'Anon 3': '#2E9C6A', 'Anon 4': '#8A5CF6' };
+    const BASE = [
+      { id: 'r1', who: 'Anon 1', time: '2h', up: 54, text: 'Yes please. Even a few trees would help, the walk back from labs is the worst.',
+        kids: [{ id: 'r1a', who: 'OP', time: '1h', up: 22, text: 'Exactly. Putting this in the student council form too.' }] },
+      { id: 'r2', who: 'named', enroll: 'E21ECEU0213', time: '1h', up: 41, text: 'There\'s a campus feedback form on the portal. If enough of us submit it, it comes up in the monthly meeting.', kids: [] },
+      { id: 'r3', who: 'Anon 2', time: '40m', up: 18, text: 'Add water coolers to that list.',
+        kids: [{ id: 'r3a', who: 'Anon 1', time: '20m', up: 6, text: 'The one near the courts is always empty.' }] },
+      { id: 'r4', who: 'Anon 3', time: '5m', up: 3, text: 'Benches, shade and charging points. Dream setup.', kids: [] }
+    ];
+    // merge my replies
+    const tree = BASE.map(r => ({ ...r, kids: r.kids.concat(s.mine.filter(m => m.parent === r.id)) }))
+      .concat(s.mine.filter(m => !m.parent));
+    const ordered = s.sort === 'top' ? tree.slice().sort((a, b) => b.up - a.up) : tree.slice().sort((a, b) => (b.order || 0) - (a.order || 0));
+
+    const labelOf = (x) => x.who === 'named' ? x.enroll : (x.who === 'OP' ? 'Anonymous' : x.who);
+    const node = (x, isKid) => {
+      const on = !!s.rup[x.id];
+      return {
+        label: labelOf(x), time: x.time, text: x.text,
+        isOp: x.who === 'OP', isNamed: x.who === 'named', isAnon: x.who !== 'OP' && x.who !== 'named',
+        dot: DOTS[x.who] || '#B5B3AD', you: !!x.you,
+        up: x.up + (on ? 1 : 0), upPressed: on ? 'true' : 'false', upC: on ? '#1F33D6' : '#3E3D3A', upBg: on ? '#EEF0FF' : 'transparent',
+        bg: x.you ? '#EEF0FF' : '#FFFFFF',
+        toggleUp: () => this.setState({ rup: { ...s.rup, [x.id]: !on } })
+      };
+    };
+    const replies = ordered.map(r => ({
+      ...node(r, false),
+      hl: r.you ? '#EEF0FF' : 'transparent', radius: r.you ? '16px' : '0',
+      kids: (r.kids || []).map(k => node(k, true)),
+      reply: () => this.setState({ target: { id: r.id, label: labelOf(r) } }),
+      report: () => this.flash('Reported. Moderators won\'t see who wrote it.')
+    }));
+
+    const has = s.draft.trim().length > 0;
+    const myAlias = 'Anon 4';
+    const total = 31 + s.mine.length;
+    return {
+      upCount: 212 + (s.up ? 1 : 0), upPressed: s.up ? 'true' : 'false',
+      upBg: s.up ? '#2B44FF' : '#FFFFFF', upFg: s.up ? '#FFFFFF' : '#121212', upBd: s.up ? '#2B44FF' : '#E8E6E1',
+      toggleUp: () => this.setState({ up: !s.up }),
+      countLabel: total + ' replies',
+      sortLabel: s.sort === 'top' ? 'Top' : 'Newest',
+      toggleSort: () => this.setState({ sort: s.sort === 'top' ? 'new' : 'top' }),
+      replies,
+
+      hasTarget: !!s.target, targetLabel: s.target ? s.target.label : '',
+      clearTarget: () => this.setState({ target: null }),
+
+      anon: s.anon, named: !s.anon, anonStr: s.anon ? 'true' : 'false',
+      idBg: s.anon ? '#F0EEEA' : '#2B44FF',
+      idTitle: s.anon ? 'Anonymous' : 'Showing ' + ME,
+      idSub: s.anon ? 'You appear as ' + myAlias + ' in this thread' : 'Your enrollment number is visible on this reply',
+      idSubC: s.anon ? '#6B6A66' : '#1F33D6',
+      track: s.anon ? '#121212' : '#DDDBD5', knob: s.anon ? 21 : 3,
+      toggleAnon: () => this.setState({ anon: !s.anon }),
+
+      draft: s.draft, onDraft: (e) => this.setState({ draft: e.target.value }),
+      rows: s.draft.length > 34 ? 3 : 1,
+      placeholder: s.target ? 'Reply to ' + s.target.label + '…' : 'Add a reply…',
+      sendBg: has ? '#2B44FF' : '#CFCDC7',
+      send: () => {
+        if (!has) return;
+        const r = { id: 'm' + s.mine.length, who: s.anon ? myAlias : 'named', enroll: ME, you: true, time: 'now', up: 0,
+          text: s.draft.trim(), parent: s.target ? s.target.id : null, kids: [], order: 1000 + s.mine.length };
+        this.setState({ mine: s.mine.concat([r]), draft: '', target: null, sort: r.parent ? s.sort : 'new' });
+        this.flash(s.anon ? 'Replied as ' + myAlias + '. Only you know it\'s you.' : 'Replied as ' + ME + '.');
+      },
+      toastOn: !!s.toast, toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

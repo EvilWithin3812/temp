@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Find players · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+input::placeholder{color:#8A8984}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #2C2B29; color: #121212; font-family: Inter, system-ui, sans-serif;">
+  <div style="flex: none; height: 40px;"></div>
+  <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; background: #FFFFFF; border-radius: 28px 28px 0 0; overflow: hidden;">
+    <div style="flex: none; display: flex; justify-content: center; padding-top: 8px;"><span style="width: 36px; height: 5px; border-radius: 3px; background: #DDDBD5;"></span></div>
+    <header style="flex: none; height: 52px; display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; padding: 0 20px;">
+      <a href="PExplore.dc.html" style="height: 44px; display: flex; align-items: center; font-size: 15px; color: #6B6A66;">Cancel</a>
+      <h1 style="margin: 0; text-align: center; font-family: 'Inter Tight', Inter, sans-serif; font-size: 17px; font-weight: 600;">Find players</h1>
+      <span></span>
+    </header>
+
+    <main class="ns" style="flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 24px;">
+      <div style="font-size: 13px; font-weight: 600; color: #6B6A66;">Sport</div>
+      <button onClick="{{ openPicker }}" aria-haspopup="listbox" aria-expanded="{{ pickerStr }}" style="margin-top: 8px; width: 100%; height: 60px; padding: 0 16px 0 18px; border-radius: 18px; background: #F6F5F2; display: flex; align-items: center; justify-content: space-between; text-align: left;">
+        <span style="font-family: 'Inter Tight', Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.02em;">{{ sport }}</span>
+        <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6B6A66;">Change
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </span>
+      </button>
+
+      <div style="margin-top: 24px; font-size: 13px; font-weight: 600; color: #6B6A66;">When</div>
+      <div style="display: flex; gap: 6px; margin-top: 8px;">
+        <sc-for list="{{ days }}" as="c" hint-placeholder-count="4">
+          <button onClick="{{ c.pick }}" aria-pressed="{{ c.pressed }}" style="flex: 1; height: 40px; border-radius: 14px; font-size: 14px; font-weight: 500; background: {{ c.bg }}; color: {{ c.fg }};">{{ c.label }}</button>
+        </sc-for>
+      </div>
+      <div style="margin-top: 8px; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 16px; background: #F6F5F2;">
+        <span style="flex: 1; font-family: 'Inter Tight', Inter, sans-serif; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">{{ timeText }}</span>
+        <button onClick="{{ earlier }}" aria-label="Earlier" style="width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg>
+        </button>
+        <button onClick="{{ later }}" aria-label="Later" style="width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        </button>
+      </div>
+
+      <div style="margin-top: 24px; padding: 16px 18px; border-radius: 20px; background: #F6F5F2; display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span style="flex: 1; font-size: 15px; font-weight: 600;">Players in total</span>
+          <button onClick="{{ totDown }}" aria-label="Fewer players" style="width: 36px; height: 36px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+          <span style="width: 28px; text-align: center; font-family: 'Inter Tight', Inter, sans-serif; font-size: 20px; font-weight: 600;">{{ total }}</span>
+          <button onClick="{{ totUp }}" aria-label="More players" style="width: 36px; height: 36px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span style="flex: 1; display: flex; flex-direction: column;"><span style="font-size: 15px; font-weight: 600;">Already have</span><span style="font-size: 12px; color: #6B6A66;">Including you</span></span>
+          <button onClick="{{ haveDown }}" aria-label="Fewer already in" style="width: 36px; height: 36px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+          <span style="width: 28px; text-align: center; font-family: 'Inter Tight', Inter, sans-serif; font-size: 20px; font-weight: 600;">{{ have }}</span>
+          <button onClick="{{ haveUp }}" aria-label="More already in" style="width: 36px; height: 36px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid #E8E6E1;">
+          <span style="display: flex; gap: 4px; flex-wrap: wrap; flex: 1;" role="img" aria-label="{{ slotAria }}">
+            <sc-for list="{{ slots }}" as="d" hint-placeholder-count="4">
+              <span style="width: 12px; height: 12px; border-radius: 50%; background: {{ d.bg }}; border: 1.5px solid #121212;"></span>
+            </sc-for>
+          </span>
+          <span style="font-family: 'Inter Tight', Inter, sans-serif; font-size: 18px; font-weight: 600; color: #1F33D6;">{{ needText }}</span>
+        </div>
+      </div>
+    </main>
+
+    <footer style="flex: none; padding: 14px 20px 22px; border-top: 1px solid #F0EEEA;">
+      <div style="font-size: 13px; color: #3E3D3A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ summary }}</div>
+      <a href="PExplore.dc.html" style="margin-top: 10px; height: 54px; border-radius: 999px; background: #2B44FF; color: #FFFFFF; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center;">Post match</a>
+    </footer>
+  </div>
+
+  <sc-if value="{{ picker }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(18,18,18,0.32); display: flex; flex-direction: column; justify-content: flex-end;">
+      <button onClick="{{ closePicker }}" aria-label="Close sport list" style="flex: 1; min-height: 120px;"></button>
+      <div role="dialog" aria-label="Choose a sport" style="background: #FFFFFF; border-radius: 28px 28px 0 0; padding: 10px 12px 24px; max-height: 640px; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: center; padding-bottom: 8px;"><span style="width: 36px; height: 5px; border-radius: 3px; background: #DDDBD5;"></span></div>
+        <div style="padding: 4px 12px 8px; font-family: 'Inter Tight', Inter, sans-serif; font-size: 20px; font-weight: 600; letter-spacing: -0.02em;">Choose a sport</div>
+        <label style="margin: 0 8px 8px; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 14px; background: #F3F2EF;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6A66" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4-4"></path></svg>
+          <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Search sports</span>
+          <input value="{{ q }}" onChange="{{ onQ }}" placeholder="Search sports" style="flex: 1; border: 0; outline: none; background: transparent; font-size: 15px;">
+        </label>
+        <div role="listbox" aria-label="Sports" class="ns" style="overflow-y: auto; min-height: 0;">
+          <sc-for list="{{ options }}" as="o" hint-placeholder-count="12">
+            <button role="option" aria-selected="{{ o.sel }}" onClick="{{ o.pick }}" style="width: 100%; height: 52px; padding: 0 12px; border-radius: 14px; display: flex; align-items: center; gap: 12px; text-align: left; background: {{ o.bg }};">
+              <span style="flex: 1; font-size: 16px; font-weight: {{ o.weight }};">{{ o.label }}</span>
+              <span style="font-size: 13px; color: #6B6A66;">{{ o.hint }}</span>
+              <span style="width: 18px; display: flex; justify-content: center;">
+                <sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B44FF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                </sc-if>
+              </span>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { sport: 'Badminton', day: 'Today', mins: 1140, total: 4, have: 2, picker: false, q: '' };
+
+  renderVals() {
+    const s = this.state;
+    const chip = (on) => ({ bg: on ? '#121212' : '#F3F2EF', fg: on ? '#FFFFFF' : '#121212' });
+    const SPORTS = [
+      ['Badminton', 4], ['Football', 10], ['Cricket', 12], ['Basketball', 6], ['Volleyball', 12], ['Table tennis', 2],
+      ['Lawn tennis', 4], ['Padel', 4], ['Squash', 2], ['Pickleball', 4], ['Swimming', 4], ['Pool', 2]
+    ];
+    const fmt = (m) => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return (h % 12 || 12) + ':' + String(mm).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+    const need = Math.max(0, s.total - s.have);
+    const slots = []; for (let i = 0; i < s.total; i++) slots.push({ bg: i < s.have ? '#121212' : '#FFFFFF' });
+    const q = s.q.trim().toLowerCase();
+    return {
+      sport: s.sport,
+      picker: s.picker, pickerStr: s.picker ? 'true' : 'false',
+      openPicker: () => this.setState({ picker: true, q: '' }),
+      closePicker: () => this.setState({ picker: false }),
+      q: s.q, onQ: (e) => this.setState({ q: e.target.value }),
+      options: SPORTS.filter(([n]) => !q || n.toLowerCase().includes(q)).map(([label, tot]) => {
+        const on = s.sport === label;
+        return { label, on, sel: on ? 'true' : 'false', bg: on ? '#EEF0FF' : 'transparent', weight: on ? 600 : 400,
+          hint: tot === 2 ? '1 vs 1' : tot + ' players',
+          pick: () => this.setState({ sport: label, total: tot, have: Math.min(s.have, tot), picker: false }) };
+      }),
+      days: ['Today', 'Tomorrow', 'Sat', 'Sun'].map(v => { const c = chip(s.day === v); return { label: v, bg: c.bg, fg: c.fg, pressed: s.day === v ? 'true' : 'false', pick: () => this.setState({ day: v }) }; }),
+      timeText: fmt(s.mins),
+      earlier: () => this.setState({ mins: s.mins - 30 }), later: () => this.setState({ mins: s.mins + 30 }),
+      total: s.total, have: s.have,
+      totDown: () => { const t = Math.max(2, s.total - 1); this.setState({ total: t, have: Math.min(s.have, t) }); },
+      totUp: () => this.setState({ total: Math.min(22, s.total + 1) }),
+      haveDown: () => this.setState({ have: Math.max(1, s.have - 1) }),
+      haveUp: () => this.setState({ have: Math.min(s.total, s.have + 1) }),
+      slots, slotAria: s.have + ' of ' + s.total + ' players',
+      needText: need === 0 ? 'Full' : 'Need ' + need,
+      summary: s.sport + ' · ' + s.day + ' ' + fmt(s.mins) + ' · ' + (need ? 'need ' + need : 'full')
+    };
+  }
+}
+</script>
+</body>
+</html>

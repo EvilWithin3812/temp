@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Explore · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+button:focus-visible,a:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #F6F5F2; color: #121212; font-family: Inter, system-ui, sans-serif;">
+
+  <header style="flex: none; padding: 60px 24px 0;">
+    <div style="display: flex; align-items: flex-end; justify-content: space-between;">
+      <h1 style="margin: 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.035em;">Explore</h1>
+      <button onClick="{{ create }}" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #DDDBD5; background: #FFFFFF; font-size: 13px; font-weight: 600;">{{ createLabel }}</button>
+    </div>
+    <nav aria-label="Explore sections" class="ns" style="display: flex; gap: 20px; overflow-x: auto; margin-top: 24px;">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+        <button onClick="{{ t.pick }}" aria-pressed="{{ t.pressed }}" style="flex: none; height: 40px; font-family: 'Inter Tight', Inter, sans-serif; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: {{ t.fg }};">{{ t.label }}</button>
+      </sc-for>
+    </nav>
+    <div style="display: flex; gap: 16px; margin-top: 8px; padding-bottom: 16px;">
+      <sc-if value="{{ hasDest }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ cycleFilter }}" style="height: 32px; display: flex; align-items: center; gap: 4px; font-size: 14px; color: #3E3D3A;">{{ filterLabel }}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3E3D3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+      </sc-if>
+      <sc-if value="{{ hasWhen }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ cycleWhen }}" style="height: 32px; display: flex; align-items: center; gap: 4px; font-size: 14px; color: #3E3D3A;">{{ whenLabel }}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3E3D3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+      </sc-if>
+    </div>
+  </header>
+
+  <main class="ns" style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 120px; display: flex; flex-direction: column; gap: 10px;">
+    <sc-if value="{{ isRides }}" hint-placeholder-val="{{ true }}">
+      <sc-for list="{{ rides }}" as="r" hint-placeholder-count="3">
+        <div style="flex: none; background: #FFFFFF; border-radius: 22px; padding: 18px 18px 16px 20px; display: flex; gap: 18px;">
+          <a href="PTrip.dc.html" style="width: 64px; flex: none; display: flex; flex-direction: column;">
+            <span style="font-family: 'Inter Tight', Inter, sans-serif; font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.03em;">{{ r.time }}</span>
+            <span style="font-size: 12px; color: #6B6A66;">{{ r.ampm }} · {{ r.day }}</span>
+          </a>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+            <a href="PTrip.dc.html" style="display: flex; flex-direction: column; gap: 3px;">
+              <span style="font-size: 16px; font-weight: 600; letter-spacing: -0.01em;">{{ r.to }}</span>
+              <span style="font-size: 13px; color: #6B6A66;">from {{ r.meet }}</span>
+            </a>
+            <div style="display: flex; align-items: center; gap: 10px; margin-top: 14px;">
+              <span style="display: flex; gap: 4px;" role="img" aria-label="{{ r.seatAria }}">
+                <sc-for list="{{ r.seats }}" as="s" hint-placeholder-count="4">
+                  <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ s.bg }};"></span>
+                </sc-for>
+              </span>
+              <span style="flex: 1; font-size: 12px; color: #6B6A66;">{{ r.left }}</span>
+              <sc-if value="{{ r.open }}" hint-placeholder-val="{{ true }}">
+                <a href="PChat.dc.html" style="height: 34px; padding: 0 16px; border-radius: 999px; background: #2B44FF; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center;">Join</a>
+              </sc-if>
+              <sc-if value="{{ r.full }}" hint-placeholder-val="{{ false }}">
+                <span style="height: 34px; padding: 0 14px; border-radius: 999px; background: #F3F2EF; color: #6B6A66; font-size: 13px; font-weight: 600; display: flex; align-items: center;">Full</span>
+              </sc-if>
+            </div>
+          </div>
+        </div>
+      </sc-for>
+      <p style="margin: 6px 8px 0; font-size: 12px; line-height: 17px; color: #6B6A66; text-align: center;">You book the cab and split the fare. We never handle payments.</p>
+    </sc-if>
+
+    <sc-if value="{{ isSell }}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+        <sc-for list="{{ listings }}" as="l" hint-placeholder-count="4">
+          <div style="background: #FFFFFF; border-radius: 22px; padding: 8px 8px 12px; display: flex; flex-direction: column; gap: 10px; opacity: {{ l.op }};">
+            <div style="position: relative;">
+              <span role="img" aria-label="{{ l.alt }}" style="display: block; height: 132px; border-radius: 16px; background: #EFEDE8;"></span>
+              <sc-if value="{{ l.sold }}" hint-placeholder-val="{{ false }}">
+                <span style="position: absolute; left: 8px; top: 8px; height: 24px; padding: 0 9px; border-radius: 999px; background: #121212; color: #FFFFFF; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; display: flex; align-items: center;">SOLD</span>
+              </sc-if>
+              <button onClick="{{ l.toggleSave }}" aria-pressed="{{ l.savedStr }}" aria-label="Save listing" style="position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.92); display: flex; align-items: center; justify-content: center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="{{ l.heartFill }}" stroke="{{ l.heartC }}" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"></path></svg>
+              </button>
+            </div>
+            <div style="padding: 0 6px; display: flex; flex-direction: column; gap: 3px;">
+              <span style="font-family: 'Inter Tight', Inter, sans-serif; font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -0.02em;">{{ l.price }}</span>
+              <span style="font-size: 14px; line-height: 19px; font-weight: 600; height: 38px; overflow: hidden;">{{ l.title }}</span>
+              <span style="font-size: 12px; color: #6B6A66;">{{ l.cond }} · {{ l.time }}</span>
+              <span style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #3E3D3A;"><svg width="12" height="12" viewBox="0 0 24 24" role="img" aria-label="Verified student"><circle cx="12" cy="12" r="11" fill="#2B44FF"></circle><path d="M7 12.5l3.3 3.2L17 9" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>{{ l.seller }}</span>
+            </div>
+            <sc-if value="{{ l.open }}" hint-placeholder-val="{{ true }}">
+              <a href="PChat.dc.html" style="margin: 0 2px; height: 36px; border-radius: 999px; background: #EEF0FF; color: #1F33D6; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center;">Message seller</a>
+            </sc-if>
+            <sc-if value="{{ l.sold }}" hint-placeholder-val="{{ false }}">
+              <span style="margin: 0 2px; height: 36px; border-radius: 999px; background: #F3F2EF; color: #6B6A66; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center;">Sold</span>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <p style="margin: 6px 8px 0; font-size: 12px; line-height: 17px; color: #6B6A66; text-align: center;">Meet on campus and pay in person. Bennett Circle doesn't handle payments or delivery.</p>
+    </sc-if>
+
+    <sc-if value="{{ isSport }}" hint-placeholder-val="{{ false }}">
+      <sc-for list="{{ matches }}" as="m" hint-placeholder-count="3">
+        <div style="flex: none; background: #FFFFFF; border-radius: 22px; padding: 18px 18px 18px 20px; display: flex; align-items: center; gap: 16px;">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;">
+            <span style="font-size: 16px; font-weight: 600; letter-spacing: -0.01em;">{{ m.title }}</span>
+            <span style="font-size: 13px; color: #6B6A66;">{{ m.venue }} · {{ m.time }}</span>
+            <span style="font-size: 13px; color: #3E3D3A;">{{ m.level }} · <span style="font-weight: 600; color: #1F33D6;">{{ m.need }}</span></span>
+          </div>
+          <sc-if value="{{ m.canJoin }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ m.join }}" style="height: 34px; padding: 0 16px; border-radius: 999px; background: #2B44FF; color: #FFFFFF; font-size: 13px; font-weight: 600; flex: none;">I'm in</button>
+          </sc-if>
+          <sc-if value="{{ m.joined }}" hint-placeholder-val="{{ false }}">
+            <a href="PChat.dc.html" style="height: 34px; padding: 0 16px; border-radius: 999px; background: #EEF0FF; color: #1F33D6; font-size: 13px; font-weight: 600; flex: none; display: flex; align-items: center;">In · chat</a>
+          </sc-if>
+        </div>
+      </sc-for>
+      <button onClick="{{ simulate }}" style="flex: none; margin-top: 4px; padding: 16px 20px; border-radius: 22px; border: 1px dashed #CFCDC7; display: flex; align-items: center; justify-content: space-between; text-align: left;">
+        <span style="display: flex; flex-direction: column; gap: 3px;">
+          <span style="font-size: 15px; font-weight: 600;">Reserve a court</span>
+          <span style="font-size: 12px; color: #6B6A66;">Simulation · nothing is actually booked</span>
+        </span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+      </button>
+    </sc-if>
+
+    <sc-if value="{{ isLost }}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+        <sc-for list="{{ items }}" as="it" hint-placeholder-count="4">
+          <button onClick="{{ it.open }}" style="background: #FFFFFF; border-radius: 22px; padding: 8px 8px 14px; display: flex; flex-direction: column; gap: 10px; text-align: left;">
+            <span role="img" aria-label="{{ it.alt }}" style="height: 120px; border-radius: 16px; background: #EFEDE8;"></span>
+            <span style="padding: 0 6px; display: flex; flex-direction: column; gap: 3px;">
+              <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: {{ it.kindC }};">{{ it.kind }}</span>
+              <span style="font-size: 14px; font-weight: 600; line-height: 19px;">{{ it.title }}</span>
+              <span style="font-size: 12px; color: #6B6A66;">{{ it.where }}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+  </main>
+
+  <sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; left: 24px; right: 24px; bottom: 104px; padding: 14px 18px; border-radius: 18px; background: #121212; color: #FFFFFF; font-size: 14px; line-height: 19px;">{{ toast }}</div>
+  </sc-if>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0;">
+    <dc-import name="PNav" active="explore" hint-size="390px,96px"></dc-import>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { cat: 'rides', dest: 0, when: 0, joined: {}, toast: '' };
+
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const CATS = [['rides', 'Rides'], ['sell', 'Buy & Sell'], ['sport', 'Sports'], ['lost', 'Lost & Found']];
+    const SELLF = [['all', 'Any category'], ['Electronics', 'Electronics'], ['Books', 'Books'], ['Hostel', 'Hostel stuff'], ['Cycles', 'Cycles']];
+    const DEST = [['all', 'Anywhere'], ['airport', 'Airport'], ['metro', 'Metro'], ['delhi', 'Delhi'], ['noida', 'Noida']];
+    const LOSTF = [['all', 'Lost and found'], ['LOST', 'Lost only'], ['FOUND', 'Found only']];
+    const SPORTF = [['all', 'Any sport'], ['badminton', 'Badminton'], ['football', 'Football'], ['cricket', 'Cricket']];
+    const WHEN = [['any', 'Any time'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['weekend', 'This weekend']];
+    const fl = s.cat === 'rides' ? DEST : (s.cat === 'lost' ? LOSTF : (s.cat === 'sport' ? SPORTF : SELLF));
+    const f = fl ? fl[s.dest % fl.length][0] : 'all';
+    const w = WHEN[s.when][0];
+    const okW = (x) => w === 'any' || x.day === w;
+    const joinIt = (id, msg) => () => { this.setState({ joined: { ...s.joined, [id]: true } }); this.flash(msg); };
+
+    const RIDES = [
+      { to: 'IGI Airport, T3', dest: 'airport', day: 'weekend', time: '5:30', ampm: 'AM', dday: 'Sat 5', meet: 'Main gate', seats: 4, taken: 2 },
+      { to: 'Knowledge Park II Metro', dest: 'metro', day: 'today', time: '4:45', ampm: 'PM', dday: 'Today', meet: 'Gate 2', seats: 4, taken: 3 },
+      { to: 'DLF Mall of India', dest: 'noida', day: 'today', time: '6:00', ampm: 'PM', dday: 'Today', meet: 'Hostel circle', seats: 4, taken: 1 },
+      { to: 'New Delhi Railway Stn', dest: 'delhi', day: 'weekend', time: '9:00', ampm: 'PM', dday: 'Fri 4', meet: 'Main gate', seats: 3, taken: 3 }
+    ];
+    const rides = RIDES.filter(r => (f === 'all' || r.dest === f) && okW(r)).map(r => {
+      const left = r.seats - r.taken;
+      const seats = [];
+      for (let i = 0; i < r.seats; i++) seats.push({ bg: i < r.taken ? '#121212' : '#E3E1DC' });
+      return { ...r, day: r.dday, seats, seatAria: r.taken + ' of ' + r.seats + ' seats taken',
+        left: left <= 0 ? 'No seats left' : left + (left === 1 ? ' seat left' : ' seats left'), open: left > 0, full: left <= 0 };
+    });
+
+    const SELL = [
+      { id: 's1', cat: 'Electronics', title: 'Keychron K2 keyboard, brown switches', price: '₹3,200', cond: 'Like new', pickup: 'Hostel circle', seller: 'E22CSEU0451', time: '2h' },
+      { id: 's2', cat: 'Books', title: 'DBMS + OS textbooks, set of two', price: '₹450', cond: 'Good', pickup: 'Library', seller: 'E24BBAU0332', time: '5h' },
+      { id: 's3', cat: 'Cycles', title: 'Hercules cycle with lock', price: '₹2,800', cond: 'Used', pickup: 'Main gate', seller: 'E23MECU0118', time: '1d' },
+      { id: 's4', cat: 'Electronics', title: 'Casio fx-991EX calculator', price: '₹900', cond: 'Like new', pickup: 'Block C', seller: 'E25CSEU0907', time: '1d' },
+      { id: 's5', cat: 'Hostel', title: 'Study lamp + extension board', price: '₹350', cond: 'Good', pickup: 'Hostel circle', seller: 'E23BBAU0107', time: '2d' },
+      { id: 's6', cat: 'Hostel', title: 'Mini fridge, 50 L', price: '₹4,500', cond: 'Used', pickup: 'Hostel circle', seller: 'E21ECEU0213', time: '3d', sold: true }
+    ];
+    const listings = SELL.filter(x => f === 'all' || x.cat === f).map(x => {
+      const sv = !!s.joined[x.id];
+      return { ...x, alt: 'Photo of ' + x.title.toLowerCase(), sold: !!x.sold, open: !x.sold, op: x.sold ? 0.6 : 1,
+        savedStr: sv ? 'true' : 'false', heartFill: sv ? '#2B44FF' : 'none', heartC: sv ? '#2B44FF' : '#121212',
+        toggleSave: () => { this.setState({ joined: { ...s.joined, [x.id]: !sv } }); if (!sv) this.flash('Saved. We\'ll tell you if the price drops.'); } };
+    });
+
+    const MATCH = [
+      { id: 'm1', sport: 'badminton', title: 'Badminton doubles', venue: 'Indoor court 2', time: 'Today 7 PM', day: 'today', level: 'Intermediate', need: 1 },
+      { id: 'm2', sport: 'football', title: '5-a-side football', venue: 'Main ground', time: 'Tomorrow 6:30 AM', day: 'tomorrow', level: 'Any level', need: 3 },
+      { id: 'm3', sport: 'cricket', title: 'Box cricket, 6 overs', venue: 'Nets', time: 'Sat 4 PM', day: 'weekend', level: 'Casual', need: 4 }
+    ];
+    const matches = MATCH.filter(m => (f === 'all' || m.sport === f) && okW(m)).map(m => {
+      const mine = !!s.joined[m.id];
+      const need = m.need - (mine ? 1 : 0);
+      return { title: m.title, venue: m.venue, time: m.time, level: m.level, need: need > 0 ? 'need ' + need : 'full',
+        canJoin: !mine && need > 0, joined: mine, join: joinIt(m.id, 'You\'re on the list. Match chat is in Plans.') };
+    });
+
+    const ITEMS = [
+      { kind: 'FOUND', title: 'Black earbuds case', where: 'Library stairs · 2h' },
+      { kind: 'LOST', title: 'Blue steel bottle', where: 'Block C · yesterday' },
+      { kind: 'FOUND', title: 'Student ID, CSE 2026', where: 'Mess counter · 5h' },
+      { kind: 'LOST', title: 'Grey hoodie', where: 'Cricket nets · 2d' }
+    ];
+    const items = ITEMS.filter(i => f === 'all' || i.kind === f).map(i => ({ ...i, alt: 'Photo of ' + i.title.toLowerCase(),
+      kindC: i.kind === 'FOUND' ? '#1F33D6' : '#6B6A66', open: () => this.flash('Opens the item thread, where you reply to claim it.') }));
+
+    const CREATE = { rides: 'New ride', sell: 'Sell something', sport: 'Find players', lost: 'Post item' };
+    return {
+      tabs: CATS.map(([k, label]) => ({ label, pressed: s.cat === k ? 'true' : 'false', fg: s.cat === k ? '#121212' : '#8A8984',
+        pick: () => this.setState({ cat: k, dest: 0 }) })),
+      isRides: s.cat === 'rides', isSell: s.cat === 'sell', isSport: s.cat === 'sport', isLost: s.cat === 'lost',
+      hasWhen: s.cat === 'rides' || s.cat === 'sport',
+      hasDest: !!fl, filterLabel: fl ? fl[s.dest % fl.length][1] : '',
+      cycleFilter: () => this.setState({ dest: s.dest + 1 }),
+      whenLabel: WHEN[s.when][1], cycleWhen: () => this.setState({ when: (s.when + 1) % WHEN.length }),
+      rides, listings, matches, items,
+      createLabel: '+ ' + CREATE[s.cat],
+      create: () => this.flash('Prototype: the create form opens here.'),
+      simulate: () => this.flash('Simulated: Indoor court 2 held for today, 7–8 PM.'),
+      toastOn: !!s.toast, toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>
