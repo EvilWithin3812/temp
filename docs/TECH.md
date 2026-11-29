@@ -27,14 +27,14 @@ code or config until that's written here.
 
 ## Auth
 
-- **Primary:** Continue with Microsoft, locked to Bennett's Microsoft directory
+- **Only method:** Continue with Microsoft, locked to Bennett's Microsoft directory
   (tenant ID `2c5bdaf4-8ff2-4bd9-bd54-7c50ab219590`).
   - **Accept a token only if:** the signature is valid, `iss` =
     `https://login.microsoftonline.com/2c5bdaf4-8ff2-4bd9-bd54-7c50ab219590/v2.0`, `tid` = the
     tenant ID above, and `preferred_username` ends in `@bennett.edu.in`.
-- **Fallback:** a 6-digit email code to `@bennett.edu.in`.
-  - Store only a hash of the code. It expires after 10 minutes and allows 5 attempts.
-  - 30-second resend cooldown and rate limits. Same response whether the account exists or not.
+  - Reject everything else (personal Microsoft accounts, other tenants, other domains).
+- **No other sign-in method.** No email codes, no passwords.
+- Rate-limit sign-in attempts.
 - **Identity data stays separate from content** (see Privacy in `PRODUCT.md`).
 
 ## State machines
@@ -44,7 +44,6 @@ Each one changes only through its owning module. Store the state as a single `st
 | Entity | States → transitions |
 |---|---|
 | Account | `unverified → active ⇄ reverify_due → suspended`; any → `deactivated` |
-| Email code | `code_sent → verified` · `→ expired` (10 min) · `→ locked` (5 wrong tries) |
 | Post | `published ⇄ reported → hidden ⇄ published`; any → `removed` |
 | Poll / vote | poll `open → closed` · per student `not_voted → voted` (once; results shown after voting) |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (organizer), → `completed` (time passed) |
@@ -63,7 +62,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | 1 | Design **B · Premium minimal** only |
 | 2 | Node + TypeScript (Fastify) over Spring |
 | 3 | Postgres first; Redis for ephemeral data; NoSQL only if needed |
-| 4 | Sign-in: Microsoft (Bennett directory) + email-code fallback |
+| 4 | Sign-in: Microsoft only, Bennett directory and `@bennett.edu.in` only (email-code fallback dropped) |
 | 5 | Anonymous by default; identity separated from content |
 | 6 | Buy & Sell is never anonymous (shows enrollment number) |
 | 7 | Hangouts removed; Explore = Rides, Buy & Sell, Sports, Lost & Found |
