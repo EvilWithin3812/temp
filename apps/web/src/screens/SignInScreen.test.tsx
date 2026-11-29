@@ -1,7 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Me, PendingDetails } from '@circle/shared';
-import { getDevUser } from '../api';
+import type { PendingDetails } from '@circle/shared';
 import { navigateAway } from '../lib/browser';
 import { mockApiWithAuth, staffPending } from '../test/fixtures';
 import { renderApp } from '../test/render';
@@ -94,57 +93,18 @@ describe('Sign in', () => {
   });
 });
 
-describe('Sign in · dev "Testing as" (live API in AUTH_MODE=dev)', () => {
-  const kabir: Me = {
-    kind: 'student', firstName: 'Kabir', fullName: 'Kabir Malhotra', enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4,
-    maskedEmail: 'e••••••@bennett.edu.in',
-    visibility: { photo: true, course: true, year: true, interests: false }, blockedCount: 0,
-  };
-  /** Like the dev API: no session, but X-Dev-User (the picked dev user) makes `/auth/session` active. */
-  const devApi = () =>
-    mockApiWithAuth({ microsoft: { kind: 'redirect', url: START_URL }, getMe: async () => (getDevUser() === kabir.enrollment ? kabir : null) }, { signedIn: false });
-  const stubDevAccounts = (res: Response) => {
-    const fetchMock = vi.fn<typeof fetch>(async () => res);
-    vi.stubGlobal('fetch', fetchMock);
-    return fetchMock;
-  };
-
+describe('Sign in · no dev picker', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
-    sessionStorage.clear();
   });
 
-  it('shows the picker under Continue with Microsoft and signs straight in on a pick', async () => {
+  it('never shows the dev "Testing as" picker, even when the local API offers dev accounts', async () => {
     vi.stubEnv('VITE_API_URL', '/api');
-    const fetchMock = stubDevAccounts(new Response(JSON.stringify([{ enrollment: 'E23BBAU0107', name: 'Kabir' }]), { status: 200 }));
-    const { user, router } = renderApp({ path: '/sign-in', api: devApi() });
-
-    expect(await screen.findByRole('heading', { name: 'Dev only · test as a seeded student' })).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/dev/accounts');
-    await user.click(screen.getByRole('button', { name: /Kabir/ }));
-
-    await screen.findByRole('heading', { name: 'Campus' });
-    expect(router.state.location.pathname).toBe('/');
-    expect(getDevUser()).toBe('E23BBAU0107');
-  });
-
-  it('renders nothing extra when /dev/accounts 404s (real or off mode)', async () => {
-    vi.stubEnv('VITE_API_URL', '/api');
-    const fetchMock = stubDevAccounts(new Response(JSON.stringify({ error: { code: 'not_found', message: 'Not found' } }), { status: 404 }));
-    renderApp({ path: '/sign-in', api: devApi() });
-
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response(JSON.stringify([{ enrollment: 'E23BBAU0107', name: 'Kabir' }]), { status: 200 })));
+    renderApp({ path: '/sign-in', api: redirectApi() });
     expect(await screen.findByRole('button', { name: 'Continue with Microsoft' })).toBeInTheDocument();
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
-    expect(screen.queryByText(/Dev only/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Loading dev accounts/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Couldn't reach the local API/)).not.toBeInTheDocument();
-  });
-
-  it('is absent on the mock (no VITE_API_URL)', async () => {
-    renderApp({ path: '/sign-in', signedIn: false });
-    expect(await screen.findByRole('button', { name: 'Continue with Microsoft' })).toBeInTheDocument();
-    expect(screen.queryByText(/Dev only/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/dev only|seeded student|Testing as/i)).not.toBeInTheDocument();
   });
 });
