@@ -16,8 +16,8 @@ export const planName = (me: Me) => (me.rideNameStyle === 'first' ? me.firstName
 export function visibilityPreview(me: Me): string {
   const bits: string[] = [];
   if (me.visibility.photo) bits.push('with photo');
-  if (me.visibility.course) bits.push(me.course);
-  if (me.visibility.year) bits.push(ordinalYear(me.year));
+  if (me.visibility.course && me.course) bits.push(me.course);
+  if (me.visibility.year && me.year) bits.push(ordinalYear(me.year));
   if (me.visibility.interests) bits.push('your interests');
   return bits.length ? bits.join(' · ') : 'first name only';
 }

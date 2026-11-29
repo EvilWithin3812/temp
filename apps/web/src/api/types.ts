@@ -1,25 +1,23 @@
 import type {
-  ChatMessage, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, Listing, LostItem, Match, Me, Notification, Plan, Post,
+  ChatMessage, ConfirmDetailsInput, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
+  CreateReplyInput, CreateRideInput, Listing, LostItem, Match, Me, Notification, PendingDetails, Plan, Post,
   Reply, Ride, TopicId, Visibility,
 } from '@circle/shared';
 
-/** Details shown on "Check your details." after sign-in, before the account is active. */
-export interface PendingDetails {
-  fullName: string | null; // null when it couldn't be verified via Microsoft → student types it
-  enrollment: string;
-  course: string;
-  year: number;
-}
+export type { ConfirmDetailsInput, PendingDetails } from '@circle/shared';
 
+/** Result of the simulated Microsoft account picker (mock only). */
 export type SignInResult =
   | { ok: true; details: PendingDetails }
   | { ok: false; reason: 'personal_account' };
 
-export interface ConfirmDetailsInput {
-  fullName: string;
-  rideNameStyle: Me['rideNameStyle'];
-}
+/**
+ * How "Continue with Microsoft" works. HTTP: a full-page redirect to the API, which sends the
+ * browser back to `/` or `/sign-in` (`?error=…` on failure). Mock: an in-app simulated picker.
+ */
+export type MicrosoftSignIn =
+  | { kind: 'redirect'; url: string }
+  | { kind: 'simulated'; pick(account: string): Promise<SignInResult> };
 
 export type FeedQuery = { topic: TopicId | 'all'; q?: string };
 export type ReplySort = 'top' | 'newest';
@@ -31,11 +29,15 @@ export type PostAction = 'save' | 'show_less' | 'block' | 'report';
  */
 export interface CircleApi {
   auth: {
+    /** The active account, or null (signed out, or details not confirmed yet). */
     getMe(): Promise<Me | null>;
-    /** Simulated Microsoft account picker → verifies the account is in Bennett's directory. */
-    signInWithMicrosoft(account: string): Promise<SignInResult>;
+    /** Signed in with Microsoft but "Check your details." not confirmed yet; otherwise null. */
+    getPendingDetails(): Promise<PendingDetails | null>;
+    microsoft: MicrosoftSignIn;
     confirmDetails(input: ConfirmDetailsInput): Promise<Me>;
     signOut(): Promise<void>;
+    /** Ends every session of this account, on every device. */
+    signOutEverywhere(): Promise<void>;
   };
   feed: {
     list(query: FeedQuery): Promise<Post[]>;
@@ -89,9 +91,11 @@ export interface CircleApi {
   };
 }
 
+export type ApiErrorCode = 'not_found' | 'forbidden' | 'invalid' | 'unavailable' | 'conflict' | 'unauthorized' | 'rate_limited';
+
 export class ApiError extends Error {
   constructor(
-    public readonly code: 'not_found' | 'forbidden' | 'invalid' | 'unavailable' | 'conflict',
+    public readonly code: ApiErrorCode,
     message: string,
   ) {
     super(message);

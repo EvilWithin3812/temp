@@ -1,5 +1,7 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createMockApi } from '../api/mock';
+import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 describe('Plans', () => {
@@ -36,6 +38,22 @@ describe('You', () => {
     expect(screen.getByText(/with photo · BBA \(Hons\) · 4th year/)).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Course' }));
     expect(await screen.findByText(/with photo · 4th year/)).toBeInTheDocument();
+  });
+
+  it('shows staff as Bennett staff, with no enrollment number', async () => {
+    renderApp({ path: '/you', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+    expect(await screen.findByText('Bennett staff')).toBeInTheDocument();
+    expect(screen.queryByText(/Buy & Sell/)).not.toBeInTheDocument();
+  });
+
+  it('signs out from all devices', async () => {
+    const api = createMockApi({ signedIn: true });
+    const signOutEverywhere = vi.spyOn(api.auth, 'signOutEverywhere');
+    const { user, router } = renderApp({ path: '/you', api });
+    await user.click(await screen.findByRole('button', { name: 'Sign out from all devices' }));
+    await screen.findByRole('heading', { level: 1, name: /Where campus/ });
+    expect(signOutEverywhere).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe('/sign-in');
   });
 
   it('signs out', async () => {

@@ -14,7 +14,8 @@ interface ConfirmDetailsStepProps {
 
 /**
  * "Check your details." The name comes from Microsoft when it could be verified; otherwise the
- * student types it. Course and batch come from the enrollment record. No email is shown here.
+ * student types it. Course and batch come from the enrollment record; staff and faculty have
+ * neither, so those rows are left out. No email is shown here.
  */
 export function ConfirmDetailsStep({ details, entering, error, onConfirm }: ConfirmDetailsStepProps) {
   const verifiedName = details.fullName;
@@ -67,8 +68,10 @@ export function ConfirmDetailsStep({ details, entering, error, onConfirm }: Conf
           </div>
         </div>
         <dl className={s.facts}>
-          <div className={s.fact}><dt>Course</dt><dd>{details.course}</dd></div>
-          <div className={s.fact}><dt>Batch</dt><dd>{batchLabel(details.enrollment, details.year)}</dd></div>
+          {details.course && <div className={s.fact}><dt>Course</dt><dd>{details.course}</dd></div>}
+          {details.enrollment && details.year && (
+            <div className={s.fact}><dt>Batch</dt><dd>{batchLabel(details.enrollment, details.year)}</dd></div>
+          )}
           <div className={s.fact}><dt>Account</dt><dd>Microsoft · university</dd></div>
         </dl>
       </div>

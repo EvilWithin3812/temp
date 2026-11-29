@@ -3,6 +3,7 @@ import type { FeedQuery, ReplySort } from '../api';
 /** Every React Query key in one place, so invalidation stays consistent. */
 export const qk = {
   me: ['me'] as const,
+  pendingDetails: ['pendingDetails'] as const,
   feed: (q?: FeedQuery) => (q ? (['feed', q] as const) : (['feed'] as const)),
   post: (id: string) => ['post', id] as const,
   replies: (id: string, sort?: ReplySort) => (sort ? (['replies', id, sort] as const) : (['replies', id] as const)),

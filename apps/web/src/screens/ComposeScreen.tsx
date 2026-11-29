@@ -24,7 +24,8 @@ export function ComposeScreen() {
   const textId = useId();
   const infoId = useId();
 
-  const enrollment = me.data?.enrollment ?? 'Enrollment number';
+  // Staff and faculty have no enrollment number, so they always post anonymously.
+  const enrollment = me.data?.enrollment ?? null;
   const check = checkDraft(draft);
   const length = draft.text.length;
   const leave = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
@@ -72,15 +73,17 @@ export function ComposeScreen() {
 
         <div className={s.main}>
           <h1 className="visually-hidden">New post</h1>
-          <Segmented
-            label="Post as"
-            options={[
-              { value: 'anon', label: 'Anonymous' },
-              { value: 'named', label: enrollment },
-            ]}
-            value={draft.anonymous ? 'anon' : 'named'}
-            onChange={(v) => update({ anonymous: v === 'anon' })}
-          />
+          {enrollment && (
+            <Segmented
+              label="Post as"
+              options={[
+                { value: 'anon', label: 'Anonymous' },
+                { value: 'named', label: enrollment },
+              ]}
+              value={draft.anonymous ? 'anon' : 'named'}
+              onChange={(v) => update({ anonymous: v === 'anon' })}
+            />
+          )}
           <div className={s.reader}>
             <span>{draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your enrollment number with a check.'}</span>
             <button type="button" className={s.infoToggle} aria-expanded={infoOpen} aria-controls={infoId} onClick={() => setInfoOpen(!infoOpen)}>

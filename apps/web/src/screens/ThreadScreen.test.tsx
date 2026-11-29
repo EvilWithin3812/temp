@@ -1,10 +1,17 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 const topLevel = () => within(screen.getByRole('list', { name: 'Replies' })).getAllByRole('listitem').filter((li) => li.parentElement === screen.getByRole('list', { name: 'Replies' }));
 
 describe('Thread', () => {
+  it('lets staff reply only anonymously', async () => {
+    renderApp({ path: '/post/p5', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+    expect(await screen.findByRole('textbox', { name: 'Write a reply' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Anonymous/ })).not.toBeInTheDocument();
+  });
+
   it('shows the post, OP / Anon / enrollment labels and nested replies', async () => {
     renderApp({ path: '/post/p5' });
     expect(await screen.findByRole('heading', { level: 1, name: /Shaded benches/ })).toBeInTheDocument();
