@@ -1,0 +1,10 @@
+.list { display: flex; flex-direction: column; padding-bottom: 8px; }
+.item {
+  min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 0 4px; font-size: 16px; text-align: left; border-bottom: 1px solid var(--hairline-soft);
+}
+.item:last-child { border-bottom: 0; }
+.danger { color: var(--danger); }
+.selected { font-weight: 600; }
+.hint { font-size: 12px; color: var(--muted); }
+.text { display: flex; flex-direction: column; }

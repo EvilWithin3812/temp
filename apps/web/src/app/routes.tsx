@@ -1,0 +1,35 @@
+import type { RouteObject } from 'react-router';
+import { AppLayout, SignedOutOnly } from './AppLayout';
+import { ChatScreen } from '../screens/ChatScreen';
+import { ComposeScreen } from '../screens/ComposeScreen';
+import { ExploreScreen } from '../screens/ExploreScreen';
+import { FeedScreen } from '../screens/FeedScreen';
+import { PlansScreen } from '../screens/PlansScreen';
+import { RideDetailScreen } from '../screens/RideDetailScreen';
+import { SignInScreen } from '../screens/SignInScreen';
+import { ThreadScreen } from '../screens/ThreadScreen';
+import { YouScreen } from '../screens/YouScreen';
+
+/** All routes. Screen components live in `screens/`, one per route. */
+export const routes: RouteObject[] = [
+  { path: '/sign-in', element: <SignedOutOnly><SignInScreen /></SignedOutOnly> },
+  {
+    element: <AppLayout withNav />,
+    children: [
+      { path: '/', element: <FeedScreen /> },
+      { path: '/explore/:section?', element: <ExploreScreen /> },
+      { path: '/plans', element: <PlansScreen /> },
+      { path: '/you', element: <YouScreen /> },
+    ],
+  },
+  {
+    element: <AppLayout withNav={false} />,
+    children: [
+      { path: '/compose', element: <ComposeScreen /> },
+      { path: '/post/:postId', element: <ThreadScreen /> },
+      { path: '/rides/:rideId', element: <RideDetailScreen /> },
+      { path: '/plans/:planId', element: <ChatScreen /> },
+    ],
+  },
+  { path: '*', element: <AppLayout withNav /> },
+];
