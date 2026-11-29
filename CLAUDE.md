@@ -98,14 +98,15 @@ check each other's link before anything is merged to `main`.
 
 **How the `ansh` link works today (temporary):**
 - It's a Cloudflare **Worker** (static assets) on Ansh's Cloudflare account, connected to Ansh's
-  fork `theanshsonkar/temp`, production branch `ansh`. Ansh's Cloudflare can't see
+  copy `theanshsonkar/temp`, production branch `ansh`. Ansh's Cloudflare can't see
   `EvilWithin3812/temp` because only the repo owner can grant the Cloudflare GitHub app.
 - Build command: `npm run build` · build variables: `VITE_USE_MOCKS=true`, `NODE_VERSION=22.12.0`.
 - Deploy command (set in the Cloudflare dashboard, not in the repo): removes `apps/web/dist/_redirects`
   (Workers reject it), writes a `wrangler.jsonc` with `assets.not_found_handling =
   "single-page-application"`, then runs `npx wrangler deploy`.
-- **To update it** after pushing to `ansh` here: on GitHub open the fork, branch `ansh`, click
-  **Sync fork**. Cloudflare rebuilds on its own in about a minute.
+- **To update it** after pushing to `ansh` here: `theanshsonkar/temp` is a separate copy, not a
+  GitHub fork, so there's no Sync button. A Claude session with that repo attached pushes the
+  latest `ansh` into it, and Cloudflare rebuilds on its own in about a minute.
 - Lasting fix: move the repo into a GitHub organization both owners control, then connect that
   repo directly so every push updates the link.
 

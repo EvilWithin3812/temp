@@ -5,10 +5,10 @@ Each developer's Claude updates **only its own section** at the end of a session
 ## Ansh (`ansh`)
 
 **2026-11-29 (preview + sign-in)**
-- Done: frontend moved from the fork into this repo on `ansh` (main merged in). PR:
-  https://github.com/EvilWithin3812/temp/pull/5
+- Done: frontend moved from Ansh's copy into this repo; merged to `main` by Nitesh
+  (https://github.com/EvilWithin3812/temp/pull/5).
 - Done: **live preview** at https://circle.theanshsonkar.workers.dev (Cloudflare Worker on Ansh's
-  account, built from the fork's `ansh` branch). How it's set up and how to refresh it: `CLAUDE.md` §6.
+  account, built from Ansh's copy `theanshsonkar/temp`, branch `ansh`). How it's set up and how to refresh it: `CLAUDE.md` §6.
 - Done: email-code sign-in removed from the UI, the `CircleApi` contract and the mock. Continue with
   Microsoft is the only way in. 132 tests.
 - Next: shared GitHub organization so the preview builds from this repo; settle the contract
