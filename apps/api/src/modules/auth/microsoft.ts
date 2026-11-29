@@ -77,8 +77,15 @@ export function createMicrosoftClient(opts: {
       } catch {
         throw new MicrosoftRejected('token_unreachable');
       }
-      if (!res.ok) throw new MicrosoftRejected('token_exchange');
-      const body = (await res.json().catch(() => null)) as { id_token?: unknown } | null;
+      const body = (await res.json().catch(() => null)) as { id_token?: unknown; error?: unknown; error_codes?: unknown } | null;
+      if (!res.ok) {
+        // Microsoft's error name and AADSTS number (e.g. invalid_client, 7000215) are fixed codes,
+        // never identity, and are what tells a bad client secret apart from an expired code.
+        const name = typeof body?.error === 'string' && /^[a-z_]{1,64}$/.test(body.error) ? body.error : 'unknown';
+        const first = Array.isArray(body?.error_codes) ? body.error_codes[0] : undefined;
+        const aadsts = typeof first === 'number' && Number.isInteger(first) ? first : 0;
+        throw new MicrosoftRejected(`token_exchange:${name}:${aadsts}`);
+      }
       if (typeof body?.id_token !== 'string') throw new MicrosoftRejected('token_missing_id_token');
       return body.id_token;
     },
