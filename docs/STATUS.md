@@ -4,6 +4,18 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-11-29 (preview + sign-in)**
+- Done: frontend moved from the fork into this repo on `ansh` (main merged in). PR:
+  https://github.com/EvilWithin3812/temp/pull/5
+- Done: **live preview** at https://circle.theanshsonkar.workers.dev (Cloudflare Worker on Ansh's
+  account, built from the fork's `ansh` branch). How it's set up and how to refresh it: `CLAUDE.md` §6.
+- Done: email-code sign-in removed from the UI, the `CircleApi` contract and the mock. Continue with
+  Microsoft is the only way in. 132 tests.
+- Next: shared GitHub organization so the preview builds from this repo; settle the contract
+  questions below; then the backend (`auth`, `feed` first).
+- Notes for Nitesh: the auth contract is now `getMe`, `signInWithMicrosoft`, `confirmDetails`,
+  `signOut` only. Don't build any email-code endpoints.
+
 **2026-11-29 (frontend)**
 - Done: frontend on mock data, every screen clickable.
   - Workspaces `apps/web` (Vite + React + TS) and `packages/shared` (Zod schemas). CI runs lint,
@@ -12,8 +24,6 @@ Each developer's Claude updates **only its own section** at the end of a session
   - Screens: Sign in, Feed, Thread, Compose, Explore (4 sections), Ride detail, the 4 create
     sheets, Plans, plan chat, You. 138 tests, including privacy checks (no email in content,
     anon labels per thread, Buy & Sell always shows the enrollment number).
-- Next: connect the Cloudflare Pages preview (build `npm run build`, output `apps/web/dist`,
-  `VITE_USE_MOCKS=true`); then start the backend (`auth`, `feed` first).
 - Open questions:
   - Ride `seatsTotal` counts the organizer, so "Seats for others" maxes at 5. Allow 6 (schema `max(7)`)?
   - Add `isOrganizer`/`isMine` to `Ride` and `isMine` to `Reply` (for organizer actions and a "You" badge).
