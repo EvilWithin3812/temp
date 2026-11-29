@@ -1,0 +1,65 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { renderApp } from '../test/render';
+
+describe('Compose', () => {
+  it('names what is missing on the Post button until the post is valid', async () => {
+    const { user } = renderApp({ path: '/compose' });
+    expect(await screen.findByRole('button', { name: 'Write something' })).toBeDisabled();
+
+    await user.type(screen.getByLabelText('Post text'), 'Which mess has the best paneer?');
+    expect(screen.getByRole('button', { name: 'Pick a topic' })).toBeDisabled();
+    expect(screen.getByText('469')).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Topic' })).getByRole('radio', { name: 'Food' }));
+    await user.click(screen.getByRole('button', { name: 'Create a poll' }));
+    expect(screen.getByRole('button', { name: 'Add 2 more options' })).toBeDisabled();
+    expect(screen.getByText('Ends in 1 day · votes are private')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: 'Option 1' }), 'North mess');
+    await user.click(screen.getByRole('button', { name: 'Add option' }));
+    await user.click(screen.getByRole('button', { name: 'Add option' }));
+    expect(screen.getByRole('button', { name: 'Add option' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Remove option 4' }));
+    expect(screen.queryByRole('textbox', { name: 'Option 4' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add 1 more option' })).toBeDisabled();
+    await user.type(screen.getByRole('textbox', { name: 'Option 3' }), 'South mess');
+    expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+
+  it('shows the enrollment number only as the named option', async () => {
+    const { user } = renderApp({ path: '/compose' });
+    const postAs = await screen.findByRole('radiogroup', { name: 'Post as' });
+    expect(within(postAs).getByRole('radio', { name: 'Anonymous' })).toHaveAttribute('aria-checked', 'true');
+    expect(await within(postAs).findByRole('radio', { name: 'E23BBAU0107' })).toBeInTheDocument();
+    expect(screen.getByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
+    await user.click(within(postAs).getByRole('radio', { name: 'E23BBAU0107' }));
+    expect(screen.getByText('Readers see your enrollment number with a check.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'What stays private' }));
+    expect(screen.getByText('Your sign-in email is never shown, to anyone')).toBeInTheDocument();
+  });
+
+  it('creates a post with a photo and returns to the feed', async () => {
+    const { user, router } = renderApp({ path: '/compose' });
+    await user.type(await screen.findByLabelText('Post text'), 'Found a blue umbrella outside the library.');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Topic' })).getByRole('radio', { name: 'Lost & Found' }));
+    await user.click(screen.getByRole('button', { name: 'Add photo' }));
+    expect(screen.getByRole('button', { name: 'Add photo' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('group', { name: 'Attached photo' })).toHaveTextContent('Photo attached');
+
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+
+    expect(await screen.findByText('Posted')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+    const card = await screen.findByRole('article', { name: /blue umbrella/ });
+    expect(within(card).getByText('Anonymous')).toBeInTheDocument();
+    expect(within(card).getByRole('img', { name: 'Photo: Photo attached' })).toBeInTheDocument();
+    expect(within(card).queryByText('E23BBAU0107')).not.toBeInTheDocument();
+  });
+
+  it('Cancel leaves without posting', async () => {
+    const { user, router } = renderApp({ path: '/compose' });
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(router.state.location.pathname).toBe('/');
+  });
+});

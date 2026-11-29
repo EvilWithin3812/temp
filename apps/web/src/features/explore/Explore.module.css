@@ -1,0 +1,97 @@
+/* Explore (design B: PExplore). */
+.header { padding-top: 28px; }
+.titleRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.titleRow h1 { margin: 0; }
+.create {
+  flex: none; min-height: var(--touch); padding: 0 16px; border-radius: var(--radius-pill);
+  border: 1px solid #dddbd5; background: var(--card); font-size: 13px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.tabs { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; margin: 24px calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter); }
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  flex: none; min-height: var(--touch); display: flex; align-items: center;
+  font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: var(--faint);
+}
+.tab[aria-current='page'] { color: var(--ink); }
+.filters { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 16px; }
+
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.footNote { margin: 16px 8px 0; font-size: 12px; line-height: 17px; color: var(--muted); text-align: center; }
+.meta { font-size: 13px; color: var(--muted); }
+.small { font-size: 12px; color: var(--muted); }
+
+/* Pills for actions and states inside cards. All ≥44px tall. */
+.pill {
+  position: relative; z-index: 1; flex: none; min-height: var(--touch); padding: 0 16px; border-radius: var(--radius-pill);
+  font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
+}
+.pillPrimary { background: var(--cobalt); color: #fff; }
+.pillPrimary:disabled { background: var(--hairline); color: var(--muted); cursor: default; }
+.pillSoft { background: var(--cobalt-soft); color: var(--cobalt-text); }
+.pillMuted { background: var(--chip); color: var(--muted); }
+
+/* Stretched link: the whole card opens the detail, while its buttons stay on top. */
+.stretched { color: inherit; }
+.stretched::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.stretched:focus-visible { outline: none; }
+.stretched:focus-visible::after { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+
+/* Rides */
+.rideCard { position: relative; display: flex; gap: 18px; padding: 18px 18px 16px 20px; }
+.rideTime { width: 64px; flex: none; display: flex; flex-direction: column; }
+.bigTime { font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.03em; }
+.rideBody { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rideTo { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.rideSub { margin-top: 3px; }
+.rideFoot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.rideLeft { flex: 1; font-size: 12px; color: var(--muted); }
+.seatDots { display: flex; gap: 4px; }
+.seatDot { width: 8px; height: 8px; border-radius: 50%; background: #e3e1dc; }
+.seatDotLg { width: 10px; height: 10px; }
+.seatDotTaken { background: var(--ink); }
+
+/* Buy & Sell */
+.listing { display: flex; flex-direction: column; gap: 10px; padding: 8px 8px 12px; }
+.photoWrap { position: relative; }
+.photo { display: block; height: 132px; border-radius: 16px; background: #efede8; }
+.listingSold .photo { opacity: 0.6; }
+.soldBadge {
+  position: absolute; left: 8px; top: 8px; height: 24px; padding: 0 9px; border-radius: var(--radius-pill);
+  background: var(--ink); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; display: flex; align-items: center;
+}
+.listingBody { padding: 0 6px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.price { font-family: var(--font-display); font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.listingSold .price { color: var(--muted); }
+.listingTitle {
+  font-size: 14px; line-height: 19px; font-weight: 600; min-height: 38px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.seller { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.listing .pill { margin: 0 2px; }
+
+/* Sports */
+.matchCard { display: flex; align-items: center; gap: 16px; padding: 18px 18px 18px 20px; }
+.matchBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.matchTitle { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.matchLevel { font-size: 13px; color: var(--ink-2); }
+.need { font-weight: 600; color: var(--cobalt-text); }
+.simulate {
+  width: 100%; margin-top: 14px; padding: 16px 20px; border-radius: var(--radius-card); border: 1px dashed #cfcdc7;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;
+}
+.simulateText { display: flex; flex-direction: column; gap: 3px; }
+.simulateTitle { font-size: 15px; font-weight: 600; }
+
+/* Lost & Found */
+.lostItem {
+  width: 100%; height: 100%; background: var(--card); border-radius: var(--radius-card); padding: 8px 8px 14px;
+  display: flex; flex-direction: column; gap: 10px; text-align: left;
+}
+.lostPhoto { display: block; height: 120px; border-radius: 16px; background: #efede8; }
+.lostPhotoNone { background: var(--chip); }
+.lostBody { padding: 0 6px; display: flex; flex-direction: column; gap: 3px; }
+.lostKind { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
+.lostKindFound { color: var(--cobalt-text); }
+.lostWhat { font-size: 14px; font-weight: 600; line-height: 19px; }

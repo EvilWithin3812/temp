@@ -1,0 +1,10 @@
+.region {
+  position: fixed; left: 0; right: 0; bottom: 116px; z-index: 80; display: flex; justify-content: center;
+  pointer-events: none; padding: 0 var(--gutter);
+}
+.toast {
+  max-width: 420px; background: var(--ink); color: #fff; border-radius: var(--radius-pill);
+  padding: 12px 18px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow-nav);
+  animation: pop 200ms var(--ease);
+}
+@keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }

@@ -1,0 +1,18 @@
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--touch); border-radius: var(--radius-pill);
+  font-weight: 600; font-size: 16px; transition: transform 120ms var(--ease), background 120ms;
+  padding: 0 22px; white-space: nowrap;
+}
+.button:active:not(:disabled) { transform: scale(0.98); }
+.lg { height: 54px; }
+.md { height: 44px; font-size: 15px; }
+.sm { height: 36px; min-height: 36px; font-size: 13px; padding: 0 14px; }
+.block { width: 100%; }
+.primary { background: var(--cobalt); color: #fff; }
+.ink { background: var(--ink); color: #fff; }
+.secondary { background: var(--chip); color: var(--ink); }
+.ghost { background: transparent; color: var(--cobalt-text); }
+.danger { background: transparent; color: var(--danger); }
+.button:disabled { background: var(--hairline); color: var(--muted); cursor: default; }
+.ghost:disabled, .danger:disabled { background: transparent; }

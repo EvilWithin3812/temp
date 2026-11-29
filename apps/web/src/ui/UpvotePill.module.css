@@ -1,0 +1,9 @@
+.pill {
+  height: 34px; min-width: 56px; padding: 0 12px; border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 14px; font-weight: 600; background: var(--card); color: var(--ink);
+  border: 1px solid var(--hairline); transition: background 120ms, color 120ms, border-color 120ms;
+  position: relative;
+}
+.pill::before { content: ''; position: absolute; inset: -5px; } /* 44px touch target */
+.pill[aria-pressed='true'] { background: var(--cobalt); color: #fff; border-color: var(--cobalt); }

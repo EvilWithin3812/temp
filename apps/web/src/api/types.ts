@@ -1,0 +1,103 @@
+import type {
+  ChatMessage, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
+  CreateReplyInput, CreateRideInput, Listing, LostItem, Match, Me, Notification, Plan, Post,
+  Reply, Ride, TopicId, Visibility,
+} from '@circle/shared';
+
+/** Details shown on "Check your details." after sign-in, before the account is active. */
+export interface PendingDetails {
+  fullName: string | null; // null when it couldn't be verified via Microsoft → student types it
+  enrollment: string;
+  course: string;
+  year: number;
+}
+
+export type SignInResult =
+  | { ok: true; details: PendingDetails }
+  | { ok: false; reason: 'personal_account' | 'wrong_code' | 'code_expired' | 'locked' };
+
+export interface ConfirmDetailsInput {
+  fullName: string;
+  rideNameStyle: Me['rideNameStyle'];
+}
+
+export type FeedQuery = { topic: TopicId | 'all'; q?: string };
+export type ReplySort = 'top' | 'newest';
+export type PostAction = 'save' | 'show_less' | 'block' | 'report';
+
+/**
+ * The whole client ↔ server contract. Screens never call this directly: they use the hooks in
+ * `features/*`. Two implementations: `mock/` (in-browser, VITE_USE_MOCKS) and `http.ts`.
+ */
+export interface CircleApi {
+  auth: {
+    getMe(): Promise<Me | null>;
+    /** Simulated Microsoft account picker → verifies the account is in Bennett's directory. */
+    signInWithMicrosoft(account: string): Promise<SignInResult>;
+    /** Always resolves the same way, whether the account exists or not. */
+    requestEmailCode(localPart: string): Promise<void>;
+    verifyEmailCode(localPart: string, code: string): Promise<SignInResult>;
+    confirmDetails(input: ConfirmDetailsInput): Promise<Me>;
+    signOut(): Promise<void>;
+  };
+  feed: {
+    list(query: FeedQuery): Promise<Post[]>;
+    get(postId: string): Promise<Post>;
+    create(input: CreatePostInput): Promise<Post>;
+    toggleUpvote(postId: string): Promise<Post>;
+    vote(postId: string, optionId: string): Promise<Post>;
+    act(postId: string, action: PostAction): Promise<void>;
+    replies(postId: string, sort: ReplySort): Promise<Reply[]>;
+    reply(input: CreateReplyInput): Promise<Reply>;
+    toggleReplyUpvote(postId: string, replyId: string): Promise<Reply>;
+    reportReply(postId: string, replyId: string): Promise<void>;
+  };
+  notifications: {
+    list(): Promise<Notification[]>;
+    markAllRead(): Promise<void>;
+  };
+  rides: {
+    list(): Promise<Ride[]>;
+    get(rideId: string): Promise<Ride>;
+    create(input: CreateRideInput): Promise<Ride>;
+    /** Joins the ride and returns the plan whose chat opens right away. */
+    join(rideId: string): Promise<{ ride: Ride; planId: string }>;
+  };
+  market: {
+    list(): Promise<Listing[]>;
+    create(input: CreateListingInput): Promise<Listing>;
+  };
+  sports: {
+    list(): Promise<Match[]>;
+    create(input: CreateMatchInput): Promise<Match>;
+    join(matchId: string): Promise<{ match: Match; planId: string }>;
+  };
+  lostFound: {
+    list(): Promise<LostItem[]>;
+    create(input: CreateLostItemInput): Promise<LostItem>;
+  };
+  plans: {
+    list(): Promise<Plan[]>;
+    get(planId: string): Promise<Plan>;
+    messages(planId: string): Promise<ChatMessage[]>;
+    send(planId: string, text: string): Promise<ChatMessage>;
+    setMuted(planId: string, muted: boolean): Promise<Plan>;
+    leave(planId: string): Promise<void>;
+    /** Organizer only. */
+    cancel(planId: string): Promise<void>;
+  };
+  me: {
+    updateVisibility(patch: Partial<Visibility>): Promise<Me>;
+    myPosts(): Promise<Post[]>;
+  };
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly code: 'not_found' | 'forbidden' | 'invalid' | 'unavailable' | 'conflict',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}

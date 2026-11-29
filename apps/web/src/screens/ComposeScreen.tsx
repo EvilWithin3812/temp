@@ -1,0 +1,179 @@
+import { useId, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, TOPICS, type TopicId } from '@circle/shared';
+import { Button, ChipGroup, IconButton, Screen, Segmented, useToast } from '../ui';
+import { cx } from '../lib/cx';
+import {
+  addPollOption, checkDraft, emptyDraft, PHOTO_LABEL, removePollOption, setPollOption, toggleAttachment, type ComposeDraft,
+} from '../features/feed/composeDraft';
+import { useCreatePost } from '../features/feed/hooks';
+import { useMe } from '../features/session/hooks';
+import s from '../features/feed/Compose.module.css';
+
+const TOPIC_OPTIONS = TOPICS.map((t) => ({ value: t.id, label: t.label }));
+
+/** New post: Anonymous or enrollment number, text, topic, and a photo or a poll. */
+export function ComposeScreen() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const toast = useToast();
+  const me = useMe();
+  const create = useCreatePost();
+  const [draft, setDraft] = useState<ComposeDraft>(emptyDraft);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const textId = useId();
+  const infoId = useId();
+
+  const enrollment = me.data?.enrollment ?? 'Enrollment number';
+  const check = checkDraft(draft);
+  const length = draft.text.length;
+  const leave = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
+  const update = (patch: Partial<ComposeDraft>) => setDraft((d) => ({ ...d, ...patch }));
+
+  const submit = () => {
+    if (!check.ok || create.isPending) return;
+    create.mutate(check.input, {
+      onSuccess: () => {
+        toast('Posted');
+        navigate('/', { replace: true });
+      },
+      onError: () => toast("Couldn't post. Try again."),
+    });
+  };
+
+  const facts = draft.anonymous
+    ? [
+        { shown: false, text: 'Hidden: name, photo and enrollment number' },
+        { shown: false, text: "Faculty can't look up who wrote it" },
+        { shown: false, text: 'Moderators act on reports without seeing you' },
+      ]
+    : [
+        { shown: true, text: `Shown: ${enrollment} and a verified check` },
+        { shown: false, text: 'Hidden: your name and photo' },
+      ];
+
+  return (
+    <Screen nav={false}>
+      <form
+        className={s.page}
+        aria-label="New post"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <header className={s.header}>
+          <button type="button" className={s.cancel} onClick={leave}>Cancel</button>
+          <Button type="submit" size="sm" className={s.post} disabled={!check.ok || create.isPending}>
+            {create.isPending ? 'Posting…' : check.ok ? 'Post' : check.missing}
+          </Button>
+        </header>
+
+        <div className={s.main}>
+          <h1 className="visually-hidden">New post</h1>
+          <Segmented
+            label="Post as"
+            options={[
+              { value: 'anon', label: 'Anonymous' },
+              { value: 'named', label: enrollment },
+            ]}
+            value={draft.anonymous ? 'anon' : 'named'}
+            onChange={(v) => update({ anonymous: v === 'anon' })}
+          />
+          <div className={s.reader}>
+            <span>{draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your enrollment number with a check.'}</span>
+            <button type="button" className={s.infoToggle} aria-expanded={infoOpen} aria-controls={infoId} onClick={() => setInfoOpen(!infoOpen)}>
+              {infoOpen ? 'Hide' : 'What stays private'}
+            </button>
+          </div>
+          {infoOpen && (
+            <ul id={infoId} className={s.facts}>
+              {[...facts, { shown: false, text: 'Your sign-in email is never shown, to anyone' }].map((f) => (
+                <li key={f.text} className={s.fact}>
+                  <span className={cx(s.factDot, f.shown && s.factShown)} aria-hidden="true" />
+                  {f.text}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <label htmlFor={textId} className="visually-hidden">Post text</label>
+          <textarea
+            id={textId}
+            className={s.text}
+            rows={5}
+            value={draft.text}
+            onChange={(e) => update({ text: e.target.value })}
+            placeholder={draft.attachment === 'poll' ? 'Ask campus a question' : 'Say something to campus'}
+          />
+
+          {draft.attachment === 'poll' && (
+            <>
+              <div className={s.poll} role="group" aria-label="Poll options">
+                {draft.pollOptions.map((value, i) => (
+                  <div key={i} className={s.option}>
+                    <input
+                      className={s.optionInput}
+                      aria-label={`Option ${i + 1}`}
+                      placeholder={`Option ${i + 1}`}
+                      value={value}
+                      maxLength={60}
+                      onChange={(e) => setDraft((d) => setPollOption(d, i, e.target.value))}
+                    />
+                    {draft.pollOptions.length > POLL_MIN_OPTIONS && (
+                      <IconButton icon="close" label={`Remove option ${i + 1}`} iconSize={16} className={s.remove} onClick={() => setDraft((d) => removePollOption(d, i))} />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className={s.pollFoot}>
+                <button
+                  type="button"
+                  className={s.addOption}
+                  disabled={draft.pollOptions.length >= POLL_MAX_OPTIONS}
+                  onClick={() => setDraft(addPollOption)}
+                >
+                  Add option
+                </button>
+                <span className={s.pollNote}>Ends in 1 day · votes are private</span>
+              </div>
+            </>
+          )}
+
+          {draft.attachment === 'photo' && (
+            <div className={s.photo} role="group" aria-label="Attached photo">
+              <span>{PHOTO_LABEL}</span>
+              <button type="button" className={s.removePhoto} onClick={() => setDraft((d) => toggleAttachment(d, 'photo'))}>Remove</button>
+            </div>
+          )}
+        </div>
+
+        <footer className={s.footer}>
+          <p className={s.topicLabel}>Topic</p>
+          <ChipGroup<TopicId> label="Topic" options={TOPIC_OPTIONS} value={draft.topic} onChange={(topic) => update({ topic })} scroll />
+          <div className={s.tools}>
+            <IconButton
+              icon="image"
+              label="Add photo"
+              className={s.tool}
+              aria-pressed={draft.attachment === 'photo'}
+              onClick={() => setDraft((d) => toggleAttachment(d, 'photo'))}
+            />
+            <IconButton
+              icon="poll"
+              label="Create a poll"
+              className={s.tool}
+              aria-pressed={draft.attachment === 'poll'}
+              onClick={() => setDraft((d) => toggleAttachment(d, 'poll'))}
+            />
+            <span className={cx(s.count, length > POST_MAX_LENGTH && s.over)}>
+              <span className="visually-hidden">Characters left: </span>
+              {POST_MAX_LENGTH - length}
+            </span>
+          </div>
+        </footer>
+      </form>
+    </Screen>
+  );
+}

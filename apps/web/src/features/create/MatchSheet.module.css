@@ -1,0 +1,21 @@
+/* Native <select> dressed as the design's big sport picker. */
+.select { position: relative; }
+.selectInput {
+  appearance: none; -webkit-appearance: none; width: 100%; height: 60px; border: 0; border-radius: 18px;
+  background: var(--paper); padding: 0 110px 0 18px; cursor: pointer;
+  font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: -0.02em;
+}
+.selectInput:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 0; }
+.selectHint {
+  position: absolute; right: 16px; top: 50%; transform: translateY(-50%); pointer-events: none;
+  display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted);
+}
+.selectHint svg { color: var(--ink); }
+
+.timeGap { margin-top: 8px; }
+
+.need { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+.slots { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.slot, .slotIn { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--card); }
+.slotIn { background: var(--ink); }
+.needText { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--cobalt-text); }

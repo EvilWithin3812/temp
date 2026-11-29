@@ -1,0 +1,35 @@
+/* Design B · Premium minimal. Single source of truth: docs/PRODUCT.md → Design B. */
+:root {
+  --paper: #f6f5f2;
+  --card: #ffffff;
+  --ink: #121212;
+  --ink-2: #3e3d3a;
+  --muted: #6b6a66;
+  --faint: #8a8984;
+  --hairline: #e8e6e1;
+  --hairline-soft: #f0eeea;
+  --chip: #f3f2ef;
+  --cobalt: #2b44ff;
+  --cobalt-text: #1f33d6;
+  --cobalt-soft: #eef0ff;
+  --danger: #c62828;
+  --on-ink-muted: #c9c9c9;
+  --scrim: rgba(18, 18, 18, 0.34);
+
+  --font-display: 'Inter Tight', Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --radius-card: 22px;
+  --radius-card-lg: 24px;
+  --radius-sheet: 28px;
+  --radius-pill: 999px;
+  --touch: 44px;
+
+  --shadow-float: 0 24px 60px rgba(18, 18, 18, 0.22);
+  --shadow-nav: 0 10px 30px rgba(18, 18, 18, 0.25);
+
+  --gutter: 16px;
+  --app-max: 480px;
+  --nav-space: 112px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
