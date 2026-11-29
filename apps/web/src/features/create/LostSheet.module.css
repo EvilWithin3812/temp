@@ -1,0 +1,22 @@
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kind {
+  padding: 16px; border-radius: 20px; text-align: left; display: flex; flex-direction: column; gap: 4px;
+  background: var(--chip); color: var(--ink);
+}
+.kind[aria-checked='true'] { background: var(--ink); color: #fff; }
+.kindTitle { font-family: var(--font-display); font-size: 18px; font-weight: 600; line-height: 1.2; }
+.kindHint { font-size: 12px; line-height: 16px; opacity: 0.8; }
+
+.photoRow { display: flex; align-items: center; gap: 12px; }
+.photo {
+  flex: none; width: 72px; height: 72px; border-radius: 16px; border: 1.5px dashed #cfcdc7; background: var(--card);
+  display: flex; align-items: center; justify-content: center; color: var(--ink-2);
+}
+.photoOn { border: 0; background: #e3e1dc; }
+.photoText { display: flex; flex-direction: column; gap: 2px; }
+.photoTitle { font-size: 15px; font-weight: 600; }
+.photoText > :last-child { margin-top: 0; }
+
+.checkField { margin-top: 12px; }
+.onPanel { background: var(--card); }
+.afterPanel { margin-top: 16px; }
