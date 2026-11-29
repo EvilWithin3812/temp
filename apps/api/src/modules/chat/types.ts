@@ -1,9 +1,9 @@
-/** One Buy & Sell DM: one per (listing, buyer). Account ids never leave the server. */
+/** One Buy & Sell DM: one per (listing, buyer). Author ids never leave the server. */
 export interface ConversationRecord {
   id: string;
   listingId: string;
-  buyerAccountId: string;
-  sellerAccountId: string;
+  buyerAuthorId: string;
+  sellerAuthorId: string;
   createdAt: Date;
   lastMessageAt: Date | null;
 }
@@ -11,7 +11,7 @@ export interface ConversationRecord {
 export interface MessageRecord {
   id: string;
   conversationId: string;
-  senderAccountId: string;
+  senderAuthorId: string;
   text: string;
   sentAt: Date;
 }
@@ -26,14 +26,14 @@ export interface ConversationOverview {
 
 export interface NewConversation {
   listingId: string;
-  buyerAccountId: string;
-  sellerAccountId: string;
+  buyerAuthorId: string;
+  sellerAuthorId: string;
   createdAt: Date;
 }
 
 export interface NewMessage {
   conversationId: string;
-  senderAccountId: string;
+  senderAuthorId: string;
   text: string;
   sentAt: Date;
 }

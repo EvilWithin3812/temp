@@ -5,6 +5,7 @@ import { Card, FilterBar, FilterMenu, Icon, useToast, VerifiedCheck } from '../.
 import { cx } from '../../lib/cx';
 import { rupees, timeAgo } from '../../lib/format';
 import { categoryLabel } from '../create/sellDraft';
+import { useMe } from '../session/hooks';
 import { useListings, useMessageSeller } from './hooks';
 import { ListState } from './ListState';
 import { MarkSoldSheet } from './MarkSoldSheet';
@@ -33,12 +34,19 @@ export function SellSection() {
   const listings = useListings();
   const messageSeller = useMessageSeller();
   const toast = useToast();
+  // Buy & Sell chats show each side's enrollment number; staff and faculty have none.
+  const isStaff = useMe().data?.kind === 'staff';
   const visible = (listings.data ?? []).filter((l) => category === 'all' || l.category === category);
 
-  const onMessage = (listingId: string) =>
+  const onMessage = (listingId: string) => {
+    if (isStaff) {
+      toast("Buy & Sell is for students for now: it shows an enrollment number, and staff accounts don't have one.");
+      return;
+    }
     messageSeller.mutate(listingId, {
       onError: (err) => toast((err instanceof ApiError && MESSAGE_ERRORS[err.code]) || "Couldn't open the chat. Try again in a moment."),
     });
+  };
 
   return (
     <>

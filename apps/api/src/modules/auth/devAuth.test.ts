@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createHarness, KABIR } from '../testing/harness';
+import { createHarness, KABIR } from '../../testing/harness';
 
+/** The dev login (AUTH_MODE=dev + X-Dev-User) on in-memory repositories. Sessions: test/devAuth.test.ts. */
 const PROTECTED: Array<['get' | 'post', string]> = [
   ['get', '/api/market/listings'],
   ['post', '/api/market/listings'],
@@ -12,7 +13,7 @@ const PROTECTED: Array<['get' | 'post', string]> = [
   ['post', '/api/messages/00000000-0000-4000-8000-000000000000/messages'],
 ];
 
-describe('auth', () => {
+describe('dev login', () => {
   it.each(PROTECTED)('%s %s → 401 without X-Dev-User', async (method, path) => {
     const h = await createHarness();
     const res = method === 'get' ? await h.get(path) : await h.post(path, undefined, {});
@@ -33,20 +34,20 @@ describe('auth', () => {
     expect((await h.get('/api/market/listings', KABIR.toLowerCase())).status).toBe(200);
   });
 
-  it('answers 401 for everyone when AUTH_MODE=off, and hides the dev routes', async () => {
+  it('ignores X-Dev-User when AUTH_MODE=off, and hides the dev routes', async () => {
     const h = await createHarness({ authMode: 'off' });
     expect((await h.get('/api/market/listings', KABIR)).status).toBe(401);
     expect((await h.get('/api/dev/accounts')).status).toBe(404);
     expect((await h.get('/api/health')).body).toEqual({ ok: true });
   });
 
-  it('lists dev accounts as { enrollment, name } in dev mode', async () => {
+  it('lists dev accounts as { enrollment, name } (first name only) in dev mode', async () => {
     const h = await createHarness();
     const res = await h.get('/api/dev/accounts');
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(6);
     expect(res.body[0]).toEqual({ enrollment: KABIR, name: 'Kabir' });
-    expect(res.body).toContainEqual({ enrollment: 'E22CSEU0451', name: 'Aarav S.' });
+    expect(res.body).toContainEqual({ enrollment: 'E22CSEU0451', name: 'Aarav' });
   });
 
   it('health is open and unknown routes are 404 in the error shape', async () => {
@@ -54,6 +55,6 @@ describe('auth', () => {
     expect((await h.get('/api/health')).body).toEqual({ ok: true });
     const res = await h.get('/api/nope');
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: { code: 'not_found', message: 'Not found' } });
+    expect(res.body).toEqual({ error: { code: 'not_found', message: 'Not found.' } });
   });
 });

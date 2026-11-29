@@ -5,7 +5,7 @@ export interface MarketRepository {
   /** Inserts an `active` listing. */
   insert(listing: NewListing): Promise<ListingRecord>;
   findById(id: string): Promise<ListingRecord | null>;
-  listBySeller(sellerAccountId: string): Promise<ListingRecord[]>;
+  listBySeller(sellerAuthorId: string): Promise<ListingRecord[]>;
   /**
    * Candidates for the browse list, newest first: active ones, plus sold ones sold after
    * `soldSince`. A pre-filter only; the service applies `isListingVisible` as the rule.

@@ -1,37 +1,56 @@
+import cookieParser from 'cookie-parser';
 import express, { Router, type Express } from 'express';
-import type { AuthMode } from './config';
+import helmet from 'helmet';
+import type { Redis } from 'ioredis';
+import type { Config } from './config';
 import type { Services } from './container';
-import { devRouter } from './auth/devRoutes';
-import { requireUser } from './auth/requireUser';
-import { errorHandler, notFoundHandler } from './http/errorHandler';
+import { errorHandler, notFound } from './http/errorHandler';
+import { originCheck } from './http/originCheck';
+import { requestLog } from './http/requestLog';
+import type { Logger } from './log';
+import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
 import { marketRouter } from './modules/market';
 
 export interface AppDeps {
+  config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
   services: Services;
-  authMode: AuthMode;
+  /** Rate limits. */
+  redis: Redis;
+  log: Logger;
 }
 
-/** Builds the HTTP app from injected services (Postgres in the server, in-memory in tests). */
-export function createApp({ services, authMode }: AppDeps): Express {
+/**
+ * Builds the HTTP app from injected services (Postgres in the server, memory or Postgres in
+ * tests). Everything lives under `/api`. The browser reaches it on PUBLIC_ORIGIN (in dev through
+ * the Vite proxy), so there is one origin and no CORS.
+ */
+export function createApp({ config, services, redis, log }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '100kb' }));
+  app.use(helmet());
+  app.use(cookieParser());
+  app.use(express.json({ limit: '10kb' }));
+  app.use(requestLog(log));
+  app.use(originCheck(config.PUBLIC_ORIGIN));
 
-  const auth = requireUser(services.accounts, authMode);
+  app.use(
+    AUTH_BASE_PATH,
+    authRouter({ auth: services.auth, redis, secureCookies: config.PUBLIC_ORIGIN.startsWith('https://') }),
+  );
+
+  const signedIn = requireUser(services.auth);
   const api = Router();
-
   api.get('/health', (_req, res) => {
     res.json({ ok: true });
   });
-  if (authMode === 'dev') api.use('/dev', devRouter(services.accounts));
+  if (config.AUTH_MODE === 'dev') api.use('/dev', devRouter(services.accounts));
   // Chat first: it owns POST /market/listings/:id/conversation.
-  api.use('/', chatRouter(services.chat, auth));
-  api.use('/market', marketRouter(services.market, auth));
-  api.use(notFoundHandler);
-
+  api.use('/', chatRouter(services.chat, signedIn));
+  api.use('/market', marketRouter(services.market, signedIn));
   app.use('/api', api);
-  app.use(notFoundHandler);
-  app.use(errorHandler);
+
+  app.use(notFound);
+  app.use(errorHandler(log));
   return app;
 }

@@ -1,9 +1,9 @@
-import { conversation, dmMessage, listing, type CreateListingInput } from '@circle/shared';
+import {
+  authSession, conversation, dmMessage, listing, me as meSchema, type AuthSession, type ConfirmDetailsInput, type CreateListingInput,
+} from '@circle/shared';
 import { getDevUser } from './devUser';
-import type { CircleApi } from './types';
+import type { ApiErrorCode, CircleApi } from './types';
 import { ApiError } from './types';
-
-type ApiErrorCode = ApiError['code'];
 
 /** Anything with a Zod-style `safeParse` (the shared schemas, or the small guards below). */
 interface Parser<T> {
@@ -29,49 +29,64 @@ const stringFields = <K extends string>(...keys: K[]): Parser<Record<K, string>>
     return { success: true, data: Object.fromEntries(keys.map((k) => [k, rec[k]])) as Record<K, string> };
   },
 });
+/** For replies with no body we read (sign out: 204). */
+const ignored: Parser<void> = { safeParse: () => ({ success: true, data: undefined }) };
 
-/** Server error codes (`{ error: { code } }`) → the client's `ApiError` codes. */
-const ERROR_CODES: Record<string, ApiErrorCode> = {
-  invalid: 'invalid',
-  unauthorized: 'forbidden',
-  forbidden: 'forbidden',
-  not_found: 'not_found',
-  conflict: 'conflict',
-};
+const KNOWN_CODES = new Set<ApiErrorCode>(['not_found', 'forbidden', 'invalid', 'unavailable', 'conflict', 'unauthorized', 'rate_limited']);
 
-export function toApiErrorCode(serverCode: unknown): ApiErrorCode {
-  return (typeof serverCode === 'string' && ERROR_CODES[serverCode]) || 'unavailable';
+/** Fallback when an error body has no code we know (e.g. the server's `internal`). */
+function codeForStatus(status: number): ApiErrorCode {
+  if (status === 400 || status === 422) return 'invalid';
+  if (status === 401) return 'unauthorized';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'not_found';
+  if (status === 409) return 'conflict';
+  if (status === 429) return 'rate_limited';
+  return 'unavailable';
+}
+
+/** Server error (`{ error: { code } }`) → the client's `ApiError` code. */
+export function toApiErrorCode(serverCode: unknown, status: number): ApiErrorCode {
+  return KNOWN_CODES.has(serverCode as ApiErrorCode) ? (serverCode as ApiErrorCode) : codeForStatus(status);
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text) return undefined;
+  try { return JSON.parse(text) as unknown; } catch { return undefined; }
 }
 
 /**
- * JSON request against the Circle API. Validates the reply with the shared Zod schema, so a
- * contract mismatch surfaces as `unavailable` instead of a broken screen.
+ * JSON request against the Circle API. The session is an httpOnly cookie set by the API, so every
+ * request sends credentials and the web app never sees a token. `X-Dev-User` goes along only when
+ * a dev "Testing as" user is picked (the server ignores it outside AUTH_MODE=dev). The reply is
+ * validated with the shared schema, so a contract mismatch surfaces as `unavailable`.
  */
 function makeRequest(baseUrl: string) {
   const root = baseUrl.replace(/\/+$/, '');
   return async function request<T>(method: 'GET' | 'POST', path: string, schema: Parser<T>, body?: unknown): Promise<T> {
+    const devUser = getDevUser();
     let res: Response;
     try {
       res = await fetch(`${root}${path}`, {
         method,
-        credentials: 'omit',
+        credentials: 'include',
         headers: {
           Accept: 'application/json',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          'X-Dev-User': getDevUser(),
+          ...(devUser ? { 'X-Dev-User': devUser } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new ApiError('unavailable', `Couldn't reach the Circle API at ${root}.`);
+      throw new ApiError('unavailable', "Couldn't reach Circle.");
     }
-    const json: unknown = await res.json().catch(() => undefined);
+    const data = await readJson(res);
     if (!res.ok) {
-      const err = (json as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
-      const message = typeof err?.message === 'string' ? err.message : `Request failed (${res.status})`;
-      throw new ApiError(toApiErrorCode(err?.code), message);
+      const error = (data as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+      throw new ApiError(toApiErrorCode(error?.code, res.status), typeof error?.message === 'string' ? error.message : `Request failed (${res.status}).`);
     }
-    const parsed = schema.safeParse(json);
+    const parsed = schema.safeParse(data);
     if (!parsed.success) throw new ApiError('unavailable', `Unexpected reply from ${method} ${path}`);
     return parsed.data;
   };
@@ -88,20 +103,35 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
 }
 
 /**
- * Real HTTP client. Buy & Sell (`market`, `messages`) talks to the API; every other module isn't
- * built on the backend yet and reports `unavailable` (createApi keeps those on the mock).
+ * Real HTTP client against VITE_API_URL. `auth`, `market` and `messages` are the modules the
+ * backend has; every other module reports `unavailable` (createApi keeps those on the mock).
  */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
+  const root = baseUrl.replace(/\/+$/, '');
   const unavailable = (): never => {
     throw new ApiError('unavailable', `The Circle API at ${baseUrl} is not available yet.`);
   };
   const stub = <T extends object>(keys: Array<keyof T>): T =>
     Object.fromEntries(keys.map((k) => [k, async () => unavailable()])) as T;
   const id = encodeURIComponent;
+  const getSession = (): Promise<AuthSession> => request('GET', '/auth/session', authSession);
 
   return {
-    auth: stub(['getMe', 'signInWithMicrosoft', 'confirmDetails', 'signOut']),
+    auth: {
+      getMe: async () => {
+        const session = await getSession();
+        return session.status === 'active' ? session.me : null;
+      },
+      getPendingDetails: async () => {
+        const session = await getSession();
+        return session.status === 'pending' ? session.details : null;
+      },
+      microsoft: { kind: 'redirect', url: `${root}/auth/microsoft/start` },
+      confirmDetails: (input: ConfirmDetailsInput) => request('POST', '/auth/confirm', meSchema, input),
+      signOut: () => request('POST', '/auth/signout', ignored),
+      signOutEverywhere: () => request('POST', '/auth/signout-all', ignored),
+    },
     feed: stub(['list', 'get', 'create', 'toggleUpvote', 'vote', 'act', 'replies', 'reply', 'toggleReplyUpvote', 'reportReply']),
     notifications: stub(['list', 'markAllRead']),
     rides: stub(['list', 'get', 'create', 'join']),

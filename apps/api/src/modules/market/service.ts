@@ -1,8 +1,8 @@
 import { isListingVisible, SOLD_LISTING_VISIBLE_MS, type CreateListingInput, type Listing } from '@circle/shared';
 import type { Clock } from '../../clock';
-import type { AccountsService } from '../accounts';
-import type { Viewer } from '../../auth/requireUser';
 import { AppError } from '../../http/errors';
+import type { AccountsService } from '../accounts';
+import type { Viewer } from '../auth';
 import { transition } from './listingState';
 import type { MarketRepository } from './repository';
 import type { ListingRecord, ListingSummary } from './types';
@@ -11,6 +11,7 @@ import type { ListingRecord, ListingSummary } from './types';
 export interface MarketService {
   /** Visible listings (`isListingVisible`), newest first. */
   list(viewer: Viewer): Promise<Listing[]>;
+  /** Students only (403 for staff): every listing shows the seller's enrollment number. */
   create(viewer: Viewer, input: CreateListingInput): Promise<Listing>;
   /** Seller only (403), must be active (409), unknown id → 404. */
   markSold(viewer: Viewer, listingId: string): Promise<Listing>;
@@ -19,16 +20,16 @@ export interface MarketService {
 
 export interface MarketServiceDeps {
   repo: MarketRepository;
-  accounts: AccountsService;
+  accounts: Pick<AccountsService, 'getPublicProfiles'>;
   now: Clock;
 }
 
 export function createMarketService({ repo, accounts, now }: MarketServiceDeps): MarketService {
   async function toListings(viewer: Viewer, rows: ListingRecord[]): Promise<Listing[]> {
-    const profiles = await accounts.getPublicProfiles(rows.map((r) => r.sellerAccountId));
+    const profiles = await accounts.getPublicProfiles(rows.map((r) => r.sellerAuthorId));
     return rows.flatMap((r) => {
-      const seller = profiles.get(r.sellerAccountId);
-      if (!seller) return []; // seller account gone: don't show a listing without its enrollment number
+      const seller = profiles.get(r.sellerAuthorId)?.enrollment;
+      if (!seller) return []; // seller gone or without one: never show a listing without its enrollment number
       const listing: Listing = {
         id: r.id,
         title: r.title,
@@ -36,10 +37,10 @@ export function createMarketService({ repo, accounts, now }: MarketServiceDeps):
         category: r.category,
         condition: r.condition,
         photoLabels: r.photoLabels,
-        seller: seller.enrollment,
+        seller,
         status: r.status,
         createdAt: r.createdAt.toISOString(),
-        isMine: r.sellerAccountId === viewer.accountId,
+        isMine: r.sellerAuthorId === viewer.authorId,
       };
       if (r.details !== null) listing.details = r.details;
       if (r.soldAt) listing.soldAt = r.soldAt.toISOString();
@@ -64,9 +65,15 @@ export function createMarketService({ repo, accounts, now }: MarketServiceDeps):
     },
 
     async create(viewer, input) {
+      if (viewer.enrollment === null) {
+        throw new AppError(
+          'forbidden',
+          "Staff and faculty can't sell on Buy & Sell: every listing shows the seller's enrollment number.",
+        );
+      }
       const details = input.details?.trim();
       const row = await repo.insert({
-        sellerAccountId: viewer.accountId,
+        sellerAuthorId: viewer.authorId,
         title: input.title,
         pricePaise: input.pricePaise,
         category: input.category,
@@ -81,7 +88,7 @@ export function createMarketService({ repo, accounts, now }: MarketServiceDeps):
     async markSold(viewer, listingId) {
       const current = await repo.findById(listingId);
       if (!current) throw new AppError('not_found', 'Listing not found');
-      if (current.sellerAccountId !== viewer.accountId) {
+      if (current.sellerAuthorId !== viewer.authorId) {
         throw new AppError('forbidden', 'Only the seller can mark this listing sold');
       }
       const next = transition(current.status, 'sold');
@@ -93,7 +100,7 @@ export function createMarketService({ repo, accounts, now }: MarketServiceDeps):
     async getSummary(listingId) {
       const r = await repo.findById(listingId);
       return r
-        ? { id: r.id, title: r.title, pricePaise: r.pricePaise, status: r.status, sellerAccountId: r.sellerAccountId }
+        ? { id: r.id, title: r.title, pricePaise: r.pricePaise, status: r.status, sellerAuthorId: r.sellerAuthorId }
         : null;
     },
   };

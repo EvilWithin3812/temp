@@ -25,14 +25,25 @@ export function useConfirmDetails() {
   });
 }
 
-export function useSignOut() {
-  const api = useApi();
+/** Signing out drops every cached query, so nothing from the session survives it. */
+function useEndSession(end: () => Promise<void>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.auth.signOut(),
+    mutationFn: end,
     onSuccess: () => {
       qc.clear();
       qc.setQueryData(qk.me, null);
     },
   });
+}
+
+export function useSignOut() {
+  const api = useApi();
+  return useEndSession(() => api.auth.signOut());
+}
+
+/** Ends every session of this account, on every device. */
+export function useSignOutEverywhere() {
+  const api = useApi();
+  return useEndSession(() => api.auth.signOutEverywhere());
 }

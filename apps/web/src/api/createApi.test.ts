@@ -1,0 +1,36 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApi, liveApiUrl } from './index';
+
+const env = (vars: Partial<ImportMetaEnv>) => ({ MODE: 'test', ...vars }) as ImportMetaEnv;
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('createApi', () => {
+  it('uses the full mock when no API URL is set, or when mocks are forced', async () => {
+    expect(liveApiUrl(env({}))).toBeNull();
+    expect(liveApiUrl(env({ VITE_API_URL: '/api', VITE_USE_MOCKS: 'true' }))).toBeNull();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    const api = createApi(env({}));
+    expect(api.auth.microsoft.kind).toBe('simulated');
+    expect(createApi(env({ VITE_API_URL: '/api', VITE_USE_MOCKS: 'true' })).auth.microsoft.kind).toBe('simulated');
+    expect((await api.market.list()).length).toBeGreaterThan(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('with an API URL, auth, market and messages use HTTP; the rest is a signed-in mock', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const api = createApi(env({ VITE_API_URL: '/api' }));
+    expect(api.auth.microsoft).toEqual({ kind: 'redirect', url: '/api/auth/microsoft/start' });
+
+    expect(await api.market.list()).toEqual([]);
+    expect(await api.messages.list()).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/market/listings', '/api/messages']);
+
+    fetchMock.mockClear();
+    expect((await api.feed.list({ topic: 'all' })).length).toBeGreaterThan(0);
+    expect((await api.me.myPosts()).length).toBeGreaterThanOrEqual(0); // signed-in mock: no "sign in first"
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

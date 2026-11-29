@@ -17,8 +17,8 @@ export function createMemoryMarketRepository(): MarketRepository {
       const r = rows.get(id);
       return r ? copy(r) : null;
     },
-    async listBySeller(sellerAccountId) {
-      return [...rows.values()].filter((r) => r.sellerAccountId === sellerAccountId).sort(newestFirst).map(copy);
+    async listBySeller(sellerAuthorId) {
+      return [...rows.values()].filter((r) => r.sellerAuthorId === sellerAuthorId).sort(newestFirst).map(copy);
     },
     async listBrowsable(soldSince) {
       return [...rows.values()]

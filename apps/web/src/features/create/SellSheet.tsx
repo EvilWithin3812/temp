@@ -9,6 +9,7 @@ import {
   canAddPhoto, categoryLabel, checkSell, cleanPrice, initialSellDraft, SELL_DETAILS_MAX, SELL_PRICE_MAX_DIGITS,
   SELL_TITLE_MAX, sellSummary, type SellDraft,
 } from './sellDraft';
+import { missing } from './draft';
 import { SheetFooter } from './SheetFooter';
 import type { CreateSheetProps } from './types';
 import s from './CreateSheet.module.css';
@@ -23,14 +24,17 @@ export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
   const [draft, setDraft] = useState<SellDraft>(initialSellDraft);
   const [nextPhotoId, setNextPhotoId] = useState(0);
   const priceId = useId();
-  const enrollment = useMe().data?.enrollment;
+  const me = useMe().data;
+  const enrollment = me?.enrollment;
+  // Buy & Sell always shows an enrollment number; staff and faculty have none.
+  const isStaff = me?.kind === 'staff';
   const { submit } = useCreateFlow();
   const createListing = useCreateListing();
   const toast = useToast();
   const navigate = useNavigate();
 
   const set = <K extends keyof SellDraft>(key: K, value: SellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const check = checkSell(draft);
+  const check = isStaff ? missing('Students only for now') : checkSell(draft);
 
   const addPhoto = () => {
     if (!canAddPhoto(draft)) return;
@@ -140,10 +144,17 @@ export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
 
       <div className={x.identity}>
         <span className={x.identityCheck}><VerifiedCheck size={28} /></span>
-        <span>
-          Listed as <strong>{enrollment ?? 'your enrollment number'}</strong>. Buy &amp; Sell is never anonymous, so
-          buyers know who they're dealing with. Your email stays hidden.
-        </span>
+        {isStaff ? (
+          <span>
+            Buy &amp; Sell always shows the seller's enrollment number, and staff and faculty accounts don't have one,
+            so you can't list items yet.
+          </span>
+        ) : (
+          <span>
+            Listed as <strong>{enrollment ?? 'your enrollment number'}</strong>. Buy &amp; Sell is never anonymous, so
+            buyers know who they're dealing with. Your email stays hidden.
+          </span>
+        )}
       </div>
     </Sheet>
   );

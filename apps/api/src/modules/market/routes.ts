@@ -1,11 +1,11 @@
 import { Router, type RequestHandler } from 'express';
 import { createListingInput, type CreateListingInput } from '@circle/shared';
-import { viewerOf } from '../../auth/requireUser';
 import { idOf, idParams } from '../../http/params';
 import { validate } from '../../http/validate';
+import { viewerOf } from '../auth';
 import type { MarketService } from './service';
 
-/** Mounted at `/api/market`. Every route needs a signed-in student. */
+/** Mounted at `/api/market`. Every route needs a signed-in user. */
 export function marketRouter(market: MarketService, requireUser: RequestHandler): Router {
   const router = Router();
   router.use(requireUser);
@@ -14,11 +14,11 @@ export function marketRouter(market: MarketService, requireUser: RequestHandler)
     res.json(await market.list(viewerOf(req)));
   });
 
-  router.post('/listings', validate(createListingInput), async (req, res) => {
+  router.post('/listings', validate({ body: createListingInput }), async (req, res) => {
     res.status(201).json(await market.create(viewerOf(req), req.body as CreateListingInput));
   });
 
-  router.post('/listings/:id/sold', validate(idParams, 'params'), async (req, res) => {
+  router.post('/listings/:id/sold', validate({ params: idParams }), async (req, res) => {
     res.json(await market.markSold(viewerOf(req), idOf(req)));
   });
 

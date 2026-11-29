@@ -1,6 +1,6 @@
 import type { CreateListingInput } from '@circle/shared';
-import type { Repositories, Services } from '../container';
-import { DEV_ACCOUNTS } from '../modules/accounts';
+import type { ModuleServices, Repositories } from '../container';
+import { DEV_ACCOUNTS, devMicrosoftProfile, type AccountRef, type AccountsService } from '../modules/accounts';
 
 interface SeedListing {
   seller: string;
@@ -20,22 +20,43 @@ export const DEV_LISTINGS: readonly SeedListing[] = [
 ];
 
 /**
- * Seeds the dev test students and a few listings. Idempotent: accounts are upserted by
- * enrollment, and a listing is skipped when its seller already has one with the same title.
- * Listings go through the market service, so status changes still use the state machine.
+ * Makes every dev test student an active account, the way a real one becomes active: a
+ * (fake, `dev:` oid) Microsoft sign-in creates it, then confirming creates its author id.
+ * Idempotent: existing accounts are found by oid and only confirmed if still unverified.
  */
-export async function seedDev(repos: Repositories, services: Services): Promise<{ accounts: number; listings: number }> {
-  for (const a of DEV_ACCOUNTS) await repos.accounts.upsertByEnrollment(a);
+export async function seedDevAccounts(accounts: AccountsService): Promise<AccountRef[]> {
+  const refs: AccountRef[] = [];
+  for (const dev of DEV_ACCOUNTS) {
+    let account = await accounts.findOrCreate(devMicrosoftProfile(dev));
+    if (account.status === 'unverified') {
+      await accounts.confirmDetails(account.id, { fullName: dev.fullName });
+      account = (await accounts.getById(account.id)) ?? account;
+    }
+    const ref = accounts.toRef(account);
+    if (!ref) throw new Error(`Dev account ${dev.enrollment} is ${account.status}, not active`);
+    refs.push(ref);
+  }
+  return refs;
+}
+
+/**
+ * Seeds the dev test students and a few listings. Idempotent: a listing is skipped when its
+ * seller already has one with the same title. Listings go through the market service, so status
+ * changes still use the state machine.
+ */
+export async function seedDev(repos: Repositories, services: ModuleServices): Promise<{ accounts: number; listings: number }> {
+  const refs = await seedDevAccounts(services.accounts);
+  const byEnrollment = new Map(refs.map((r) => [r.enrollment, r]));
 
   let created = 0;
   for (const l of DEV_LISTINGS) {
-    const seller = await services.accounts.findByEnrollment(l.seller);
+    const seller = byEnrollment.get(l.seller);
     if (!seller) throw new Error(`Seed seller ${l.seller} missing`);
-    const existing = await repos.market.listBySeller(seller.accountId);
+    const existing = await repos.market.listBySeller(seller.authorId);
     if (existing.some((e) => e.title === l.input.title)) continue;
     const listing = await services.market.create(seller, l.input);
     if (l.sold) await services.market.markSold(seller, listing.id);
     created++;
   }
-  return { accounts: DEV_ACCOUNTS.length, listings: created };
+  return { accounts: refs.length, listings: created };
 }

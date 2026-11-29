@@ -1,6 +1,6 @@
 import {
-  isListingVisible, sendDmInput, type ChatMessage, type Conversation, type DmMessage, type Listing, type LostItem, type Match,
-  type Me, type Plan, type PlanMember, type Post, type PublicAuthor, type Reply, type Ride,
+  isListingVisible, sendDmInput, UNIVERSITY_DOMAIN, type ChatMessage, type Conversation, type DmMessage, type Listing,
+  type LostItem, type Match, type Me, type Plan, type PlanMember, type Post, type PublicAuthor, type Reply, type Ride,
 } from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
@@ -9,7 +9,6 @@ import {
   type ConversationRow, type DmRow, type LostRow, type PostRow, type ReplyRow,
 } from './seed';
 
-const UNIVERSITY_DOMAIN = '@bennett.edu.in';
 const SESSION_KEY = 'circle.mock.session';
 
 interface MockOptions {
@@ -61,18 +60,18 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   };
 
   const self = IDENTITIES.find((i) => i.authorId === ME_AUTHOR_ID)!;
-  const buildMe = (fullName: string, rideNameStyle: Me['rideNameStyle']): Me => ({
+  const buildMe = (fullName: string): Me => ({
+    kind: 'student',
     firstName: fullName.split(/\s+/)[0] ?? fullName,
     fullName,
     enrollment: self.enrollment,
     course: self.course,
     year: self.year,
     maskedEmail: `${self.email[0]}••••••${UNIVERSITY_DOMAIN}`,
-    rideNameStyle,
     visibility: { photo: true, course: true, year: true, interests: false },
     blockedCount: 2,
   });
-  if (options.signedIn || readSession()) db.me = buildMe(self.fullName, 'first');
+  if (options.signedIn || readSession()) db.me = buildMe(self.fullName);
 
   const wait = <T,>(value: T): Promise<T> =>
     new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), latency));
@@ -86,8 +85,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   const enrollmentOf = (authorId: string) => IDENTITIES.find((i) => i.authorId === authorId)!.enrollment;
   const meAsMember = (isOrganizer: boolean): PlanMember => {
     const me = requireMe();
-    const name = me.rideNameStyle === 'first' ? me.firstName : `${me.firstName} ${me.fullName.split(/\s+/)[1]?.[0] ?? ''}.`;
-    return { memberId: `m_${ME_AUTHOR_ID}`, displayName: name, course: me.visibility.course ? me.course : undefined, year: me.visibility.year ? me.year : undefined, isOrganizer };
+    return { memberId: `m_${ME_AUTHOR_ID}`, displayName: me.firstName, course: me.visibility.course ? (me.course ?? undefined) : undefined, year: me.visibility.year ? (me.year ?? undefined) : undefined, isOrganizer };
   };
 
   // ---- projections (identity → what others may see) ----
@@ -177,27 +175,35 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   };
 
   const signInOk = (fullName: string | null): SignInResult => {
-    db.pending = { fullName, enrollment: self.enrollment, course: self.course, year: self.year };
+    db.pending = { kind: 'student', fullName, enrollment: self.enrollment, course: self.course, year: self.year };
     return { ok: true, details: db.pending };
+  };
+
+  const signOut = () => {
+    db.me = null;
+    writeSession(false);
+    return wait(undefined);
   };
 
   return {
     auth: {
       getMe: () => wait(db.me),
-      signInWithMicrosoft: (account) =>
-        account.toLowerCase().endsWith(UNIVERSITY_DOMAIN) ? wait(signInOk(self.fullName)) : wait<SignInResult>({ ok: false, reason: 'personal_account' }),
-      confirmDetails: ({ fullName, rideNameStyle }) => {
+      getPendingDetails: () => wait(db.pending),
+      /** Simulated Microsoft account picker → verifies the account is in Bennett's directory. */
+      microsoft: {
+        kind: 'simulated',
+        pick: (account) =>
+          account.toLowerCase().endsWith(UNIVERSITY_DOMAIN) ? wait(signInOk(self.fullName)) : wait<SignInResult>({ ok: false, reason: 'personal_account' }),
+      },
+      confirmDetails: ({ fullName }) => {
         if (!db.pending) return fail('forbidden', 'Sign in first');
-        db.me = buildMe(fullName.trim(), rideNameStyle);
+        db.me = buildMe(fullName.trim());
         db.pending = null;
         writeSession(true);
         return wait(db.me);
       },
-      signOut: () => {
-        db.me = null;
-        writeSession(false);
-        return wait(undefined);
-      },
+      signOut,
+      signOutEverywhere: signOut,
     },
 
     feed: {
@@ -323,6 +329,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       create: (input) => {
         const me = requireMe();
         // Buy & Sell is never anonymous: the seller is always the enrollment number.
+        if (!me.enrollment) return fail('forbidden', 'Buy & Sell needs an enrollment number.');
         const listing: Listing = { id: id('s'), ...input, seller: me.enrollment, status: 'active', createdAt: now().toISOString(), isMine: true };
         db.listings.unshift(listing);
         return wait(listing);

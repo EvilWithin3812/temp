@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PendingDetails } from '../../api';
-import { initialSignIn, isPickerOpen, signInReducer as r, stepOf, type SignInEvent, type SignInState } from './signInMachine';
+import { initialSignIn, initSignIn, isPickerOpen, signInReducer as r, stepOf, type SignInEvent, type SignInState } from './signInMachine';
 
-const details: PendingDetails = { fullName: 'Kabir Malhotra', enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
+const details: PendingDetails = { kind: 'student', fullName: 'Kabir Malhotra', enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
 const run = (events: SignInEvent[], from: SignInState = initialSignIn) => events.reduce(r, from);
 const statuses = (events: SignInEvent[]) => {
   const out = [initialSignIn];
@@ -36,6 +36,21 @@ describe('sign-in machine', () => {
     expect(r(entering, { type: 'REQUEST_FAILED', message: 'Offline' })).toMatchObject({ status: 'confirm_details', error: 'Offline' });
     const checking = run([{ type: 'OPEN_MICROSOFT' }, { type: 'PICK_ACCOUNT', account: 'a' }]);
     expect(r(checking, { type: 'REQUEST_FAILED', message: 'Offline' })).toEqual({ status: 'ms_picking', error: 'Offline' });
+  });
+
+  it('RESUME: a pending account goes from welcome straight to confirm_details', () => {
+    expect(r(initialSignIn, { type: 'RESUME', details })).toEqual({ status: 'confirm_details', details, error: null });
+    expect(r(initSignIn('cancelled'), { type: 'RESUME', details }).status).toBe('confirm_details');
+    // Only from welcome: it never interrupts the picker or the details step.
+    const picking = r(initialSignIn, { type: 'OPEN_MICROSOFT' });
+    expect(r(picking, { type: 'RESUME', details })).toBe(picking);
+  });
+
+  it('starts on welcome with a notice when the last sign-in failed', () => {
+    expect(initSignIn('suspended')).toEqual({ status: 'welcome', notice: 'suspended' });
+    expect(initSignIn()).toBe(initialSignIn);
+    // The notice is dropped once the student tries again.
+    expect(r(r(initSignIn('failed'), { type: 'OPEN_MICROSOFT' }), { type: 'CLOSE_PICKER' })).toEqual(initialSignIn);
   });
 
   it('BACK from the details step returns to welcome', () => {

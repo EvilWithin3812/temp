@@ -9,6 +9,11 @@
 | Database | PostgreSQL (Redis for rate limits, sessions and real-time; NoSQL only if a real need appears) |
 | Shared | Zod schemas and types shared by frontend and backend |
 
+Libraries (backend): `jose` (verify Microsoft id tokens), `pg` (Postgres, plain SQL, no ORM),
+`ioredis`, `helmet`, `cookie-parser`, `pino` (logs with redaction), `tsx` (run TS in dev),
+`supertest` (API tests). Migrations: our own small runner (`apps/api/src/db/migrate.ts`, files in
+`apps/api/migrations/`).
+
 **Infrastructure and hosting: not decided yet.** Ansh will choose them. Don't add cloud-specific
 code or config until that's written here.
 
@@ -32,19 +37,91 @@ code or config until that's written here.
   the in-browser mock (`api/mock/`, on when `VITE_USE_MOCKS=true` or no `VITE_API_URL`). The mock
   keeps identity in its own table and projects content to a `PublicAuthor`, like the backend will.
   Data fetching lives in hooks.
+- **Backend layout** (`apps/api/src`):
+  - `config.ts`: reads and checks env.
+  - `app.ts`: `createApp` with injected deps (db, Redis, Microsoft client), so tests use fakes.
+    `container.ts` builds the real ones. Everything is mounted under `/api`.
+  - `http/`: middleware and helpers: `validate`, `errors`, `errorHandler`, `originCheck`,
+    `rateLimit`, `requestLog`, `params`.
+  - `modules/auth`: `routes`, `service`, `microsoft`, `sessions`, `flowStore`, `requireUser`,
+    `devRoutes` (Ansh: Microsoft sign-in, sessions, dev header).
+  - `modules/accounts`: `accountMachine`, `enrollment`, `repository`, `service` (Ansh: identity schema).
+  - `modules/market` and `modules/chat`: `routes`, `service`, `repository` (Nitesh: Buy & Sell
+    listings and DMs). Each repository has a Postgres and an in-memory version.
+- **Frontend and the real API:** `createApi` uses HTTP (`api/http.ts`) for `auth`, `market` and
+  `messages` when `VITE_API_URL` is set, and the mock for everything else.
 - TypeScript in strict mode. Tests for every service and state machine, plus privacy tests.
 
 ## Auth
 
 - **Only method:** Continue with Microsoft, locked to Bennett's Microsoft directory
-  (tenant ID `2c5bdaf4-8ff2-4bd9-bd54-7c50ab219590`).
-  - **Accept a token only if:** the signature is valid, `iss` =
-    `https://login.microsoftonline.com/2c5bdaf4-8ff2-4bd9-bd54-7c50ab219590/v2.0`, `tid` = the
-    tenant ID above, and `preferred_username` ends in `@bennett.edu.in`.
+  (tenant ID `2c5bdaf4-8ff2-4bd9-bd54-7c50ab219590`). Students, staff and faculty can join.
   - Reject everything else (personal Microsoft accounts, other tenants, other domains).
 - **No other sign-in method.** No email codes, no passwords.
-- Rate-limit sign-in attempts.
+- **Flow:** server-side authorization-code flow with PKCE (confidential client) against Bennett's
+  tenant endpoints.
+  - `state` is kept in Redis (10 minutes, one-time use) and bound to the browser by a
+    `circle_oauth` cookie. Nothing in the callback (including `?error=`) is acted on unless its
+    `state` matches that cookie; on a mismatch the flow and its cookie are left alone.
+  - **Id token checks:** signature (Microsoft JWKS, RS256), issuer, audience, `tid`, `nonce`,
+    expiry, and `preferred_username` ends with `@bennett.edu.in`.
+  - Nothing from Microsoft is stored: no tokens, no `tid`, no `sub`, no raw email.
+  - We keep: Microsoft `oid`, name, enrollment, programme code, batch year, masked email.
+- **Endpoints:**
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/auth/microsoft/start` | Begin sign-in, redirect to Microsoft |
+| `GET /api/auth/microsoft/callback` | Check the id token, create the session |
+| `GET /api/auth/session` | `signed_out`, `pending` or `active` |
+| `POST /api/auth/confirm` | Confirm details (pending → active) |
+| `POST /api/auth/signout` | End this session |
+| `POST /api/auth/signout-all` | End every session ("Sign out from all devices") |
+
+- **Rejections** go back to the web app as `/sign-in?error=not_bennett|suspended|cancelled|failed`.
+- **Sessions:** a random token in an httpOnly, SameSite=Lax cookie `circle_session`. Only its
+  SHA-256 hash is stored in Redis. Fixed 30 days, then sign in with Microsoft again.
+  - Suspending or deactivating an account ends all its sessions at once (accounts calls its
+    `onRevoked` hook; auth wires it to `sessions.destroyAll`, an atomic Lua script).
+  - Signed-in routes use `auth.requireActiveAccount`: 401 unless the account is `active`;
+    suspended, deactivated or missing accounts also lose every session. Only `confirm` (needs
+    `unverified`) and `signout-all` use a plain session.
+  - A cookie that isn't a non-empty string (e.g. cookie-parser's `j:` JSON) counts as absent.
+- **Enrollment collision:** a second Microsoft account with an enrollment already taken is
+  rejected as `failed` (log detail `enrollment_taken`, no values).
+- **Security:** Origin check on every non-GET request (against `PUBLIC_ORIGIN`), helmet, rate
+  limits (20/min/IP on start and callback, `INCR` + `EXPIRE NX` in one transaction), 10kb JSON
+  limit, one central error handler. Every `/api/auth` response is `Cache-Control: no-store`.
 - **Identity data stays separate from content** (see Privacy in `PRODUCT.md`).
+  - Postgres schema `identity` can be read only by role `circle_identity`. Schema `content` uses
+    role `circle_content`, which cannot read `identity`.
+  - `circle_identity` can update only `status`, `full_name`, `visibility` and `updated_at` on
+    `identity.accounts` (column grants in `001_identity.sql`); `ms_oid`, `enrollment`, `kind` etc. are fixed at sign-up.
+  - Content uses a random `author_id` from `identity.author_links`, created at confirm. Market and
+    chat store only author ids (`seller_author_id` etc., no foreign keys into identity) and get
+    first names and enrollment numbers only through the accounts service
+    (`accounts.getPublicProfile(s)`).
+  - A CHECK stops raw emails being stored. Logs redact identity fields, and request logs drop
+    query strings.
+  - TODO: audited lookups of the author link (nothing reads it yet).
+- **Dev app registration:** "Bennett Circle (dev)" in Ansh's own Azure directory (multi-tenant,
+  client id `7b80daad-a71f-4180-b871-40c0f340da08`, redirect
+  `http://localhost:5173/api/auth/microsoft/callback`). Bennett students can consent themselves
+  (tested). The consent screen shows "unverified": before launch, verify the publisher or register
+  the app in Bennett's directory. The client secret lives only in `apps/api/.env`.
+- **Local dev:** Postgres 16 and Redis: `brew install postgresql@16 redis`, `brew services start
+  postgresql@16 redis`, then `createdb circle && createdb circle_test`. Setup and env vars are in
+  `apps/api/README.md`.
+- **Dev login:** `AUTH_MODE=dev` (refused in production) accepts `X-Dev-User: <enrollment>`, used only
+  when there is no live session. `/api/auth/session` then returns that student as active.
+  `AUTH_MODE=off` disables it. Without `MICROSOFT_CLIENT_ID`/`SECRET`, `/api/auth/microsoft/start`
+  answers 503.
+- **Origins:** in dev the web app calls the API through the Vite proxy (`VITE_API_URL=/api` →
+  `http://localhost:3000`), so everything is same-origin and there is no CORS. `PUBLIC_ORIGIN`
+  (default `http://localhost:5173`) is the browser origin, used for the Microsoft redirect URI, the
+  redirects and the Origin check.
+- **Migrations:** `001_identity.sql` (identity schema, author_links, column grants) and
+  `002_market_dm.sql` (listings and DM tables in `content`).
 
 ## State machines
 
@@ -52,7 +129,7 @@ Each one changes only through its owning module. Store the state as a single `st
 
 | Entity | States → transitions |
 |---|---|
-| Account | `unverified → active ⇄ reverify_due → suspended`; any → `deactivated` |
+| Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
 | Post | `published ⇄ reported → hidden ⇄ published`; any → `removed` |
 | Poll / vote | poll `open → closed` · per student `not_voted → voted` (once; results shown after voting) |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (organizer), → `completed` (time passed) |
@@ -64,23 +141,24 @@ Each one changes only through its owning module. Store the state as a single `st
 | Plan membership | `member → left / removed`; chat `active → archived` when the plan ends; mute never blocks plan-change alerts |
 | Report | `filed → in_review → actioned / dismissed` (moderators never see identity) |
 | Create flow (UI) | `closed → menu_open → sheet_open → submitting → done / error`; error → sheet_open (retry); can't close while submitting. Owner: `apps/web/src/app/create/createFlow.ts` |
-| Sign-in (UI) | `welcome → ms_picking → ms_checking → personal_rejected / confirm_details` · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
+| Sign-in (UI) | `welcome(notice?) → ms_picking → ms_checking → personal_rejected / confirm_details` (simulated picker, mock only) · `welcome → confirm_details` (RESUME: account pending after the redirect back) · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
 | Session (UI) | `loading → signed_out ⇄ signed_in`, derived from GET me. Owner: `apps/web/src/features/session/hooks.ts` |
 | Ride / Match (UI view) | Derived, never stored: `rideAction()` maps status + joined to `join / open_chat / full / closed / cancelled / completed`; `matchAction()` likewise. Owner: `apps/web/src/features/explore/{rideView,matchView}.ts` |
 
-## Buy & Sell API (first backend module)
+## Buy & Sell API
 
-`apps/api` (Express 5). Every route is under `/api`, JSON in and out. Errors are
+`apps/api` (Express 5, port 3000). Every route is under `/api`, JSON in and out. Errors are
 `{ "error": { "code", "message" } }` with `code` one of `invalid` (400), `unauthorized` (401),
-`forbidden` (403), `not_found` (404), `conflict` (409). Shapes come from `packages/shared`
+`forbidden` (403), `not_found` (404), `conflict` (409), `too_large` (413), `rate_limited` (429),
+`unavailable` (503), `internal` (500). Shapes come from `packages/shared`
 (`listing`, `conversation`, `dmMessage`, `createListingInput`, `sendDmInput`).
 
 | Method · path | Body → reply | Rules |
 |---|---|---|
 | `GET /api/market/listings` | → `Listing[]`, newest first | Visible only (`isListingVisible`) |
-| `POST /api/market/listings` | `CreateListingInput` → 201 `Listing` | Seller = me (enrollment number) |
+| `POST /api/market/listings` | `CreateListingInput` → 201 `Listing` | Seller = me (enrollment number); staff get 403 |
 | `POST /api/market/listings/:id/sold` | → `Listing` | Seller only (403); must be active (409) |
-| `POST /api/market/listings/:id/conversation` | → `{ conversationId }` | Not my own (403); listing active unless a DM already exists (409) |
+| `POST /api/market/listings/:id/conversation` | → `{ conversationId }` | Not my own (403); staff get 403; listing active unless a DM already exists (409) |
 | `GET /api/messages` | → `Conversation[]`, latest activity first | Mine only |
 | `GET /api/messages/:id` | → `Conversation` | Participants only (404 for anyone else) |
 | `GET /api/messages/:id/messages` | → `DmMessage[]`, oldest first | Participants only; marks it read for me |
@@ -88,11 +166,11 @@ Each one changes only through its owning module. Store the state as a single `st
 | `GET /api/dev/accounts` | → `{ enrollment, name }[]` | Only when `AUTH_MODE=dev` |
 | `GET /api/health` | → `{ ok: true }` | |
 
-- **Auth until Microsoft sign-in exists:** `AUTH_MODE=dev` accepts an `X-Dev-User: <enrollment>`
-  header naming a seeded test student. The server refuses to start with `AUTH_MODE=dev` when
-  `NODE_ENV=production`. Any other mode answers 401 for now.
+- **Auth:** routes use `requireUser` (live session, or the dev header in `AUTH_MODE=dev`; see Auth).
+- **Staff** have no enrollment number, so they can't create listings or open Buy & Sell DMs (403).
+  The web app shows a clear message. This is the answer for now to the PRODUCT open question.
 - **Privacy:** account ids and emails never leave the server. A DM shows each side the other's
-  chosen display name ("Kabir" or "Kabir M.") and enrollment number.
+  first name and enrollment number.
 - **Real-time:** the web app polls an open DM every few seconds for now; Socket.IO comes later.
 - **Web app wiring:** with `VITE_API_URL` set (e.g. `/api`, proxied by Vite to `localhost:3000`),
   `market` and `messages` use the real API and the other modules stay on the mock. A dev-only
@@ -105,12 +183,15 @@ Each one changes only through its owning module. Store the state as a single `st
 | 1 | Design **B · Premium minimal** only |
 | 2 | Node + TypeScript (Express 5) over Spring and Fastify (the team knows Express) |
 | 3 | Postgres first; Redis for ephemeral data; NoSQL only if needed |
-| 4 | Sign-in: Microsoft only, Bennett directory and `@bennett.edu.in` only (email-code fallback dropped) |
+| 4 | Sign-in: Microsoft only; anyone in Bennett's directory with `@bennett.edu.in` (students and staff); email-code fallback dropped |
 | 5 | Anonymous by default; identity separated from content |
 | 6 | Buy & Sell is never anonymous (shows enrollment number) |
 | 7 | Hangouts removed; Explore = Rides, Buy & Sell, Sports, Lost & Found |
 | 8 | One repo (`evilwithin3812/temp`), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
 | 9 | Opus orchestrator, max 2 Opus builders + 1 Sonnet helper |
 | 10 | No hosted preview for now: both developers check changes on localhost (`npm run dev`, mock data) |
-| 11 | Buy & Sell DMs are one-to-one (per listing and buyer), live under Plans → Messages, and show name + enrollment number to both sides |
-| 12 | Sold listings show as SOLD for 3 days, then are hidden (kept in the database) |
+| 11 | Server-side PKCE sign-in; fixed 30-day sessions in Redis |
+| 12 | Staff and faculty can join but always post anonymously (no enrollment, course or year) |
+| 13 | Buy & Sell DMs are one-to-one (per listing and buyer), live under Plans → Messages, and show first name + enrollment number to both sides |
+| 14 | Sold listings show as SOLD for 3 days, then are hidden (kept in the database) |
+| 15 | One API (`apps/api`): auth and accounts (Ansh) plus market and chat (Nitesh); content stores author ids in the `content` schema |

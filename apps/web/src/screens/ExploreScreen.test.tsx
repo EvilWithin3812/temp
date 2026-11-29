@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 const card = (name: RegExp | string) => screen.findByRole('listitem', { name });
@@ -125,6 +126,14 @@ describe('Explore', () => {
       expect(router.state.location.pathname).toMatch(/^\/messages\/dm_/);
       expect(await screen.findByRole('heading', { name: 'Ishaan' })).toBeInTheDocument();
       expect(screen.getByText('E25CSEU0907')).toBeInTheDocument();
+    });
+
+    it('staff get a message instead of a DM (they have no enrollment number)', async () => {
+      const { user, router } = renderApp({ path: '/explore/sell', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+      const item = await card('Casio fx-991EX calculator');
+      await user.click(within(item).getByRole('button', { name: 'Message seller' }));
+      expect(screen.getByRole('status')).toHaveTextContent('Buy & Sell is for students for now');
+      expect(router.state.location.pathname).toBe('/explore/sell');
     });
 
     it('the seller marks their own listing sold after confirming', async () => {

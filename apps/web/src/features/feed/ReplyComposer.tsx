@@ -61,16 +61,19 @@ export function ReplyComposer({ postId, target, onClearTarget, onSent }: ReplyCo
           <IconButton icon="close" label={`Cancel replying to ${target.label}`} iconSize={14} className={s.cancel} onClick={onClearTarget} />
         </div>
       )}
-      <Switch
-        size="sm"
-        label="Anonymous"
-        hint={anonymous ? 'You get a label like Anon 2, in this thread only' : undefined}
-        checked={anonymous}
-        onChange={setAnonymous}
-      />
+      {/* Staff and faculty have no enrollment number, so their replies are always anonymous. */}
+      {me.data?.enrollment && (
+        <Switch
+          size="sm"
+          label="Anonymous"
+          hint={anonymous ? 'You get a label like Anon 2, in this thread only' : undefined}
+          checked={anonymous}
+          onChange={setAnonymous}
+        />
+      )}
       {!anonymous && (
         <p className={s.warning} role="status">
-          Your enrollment number{me.data ? ` ${me.data.enrollment}` : ''} will show on this reply.
+          Your enrollment number{me.data?.enrollment ? ` ${me.data.enrollment}` : ''} will show on this reply.
         </p>
       )}
       <div className={s.box}>

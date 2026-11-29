@@ -1,39 +1,169 @@
-import { displayName } from './displayName';
+import type { ConfirmDetailsInput, Me, PendingDetails } from '@circle/shared';
+import type { Clock } from '../../clock';
+import { AppError } from '../../http/errors';
+import { assertTransition, signInGate, type AccountStatus, type SignInGate } from './accountMachine';
+import { classifyEmail, courseName, maskEmail, yearOfStudy } from './enrollment';
 import type { AccountsRepository } from './repository';
-import type { AccountRecord, AccountRef, PublicProfile } from './types';
+import type { Account, AccountRef, PublicProfile } from './types';
+
+/** What Microsoft told us about the person, already verified and domain-checked by `auth`. */
+export type MicrosoftProfile = {
+  oid: string;
+  /** Lowercased `preferred_username`. Used to derive fields, never stored. */
+  email: string;
+  name: string | null;
+};
+
+export type AccountsService = ReturnType<typeof createAccountsService>;
+export type { SignInGate };
+
+/** People are shown by first name only. */
+function firstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] ?? fullName;
+}
 
 /**
- * Public interface of the accounts module. Nothing here returns an email: identity stays in
- * this module; other modules get an `AccountRef` (for auth) or a `PublicProfile` (for display).
+ * The accounts module's public interface. Other modules never touch `identity.*` directly, and
+ * nothing here hands out an email: content gets an `AccountRef` (who is signed in) or a
+ * `PublicProfile` (first name + enrollment), both keyed by the random author id.
  */
-export interface AccountsService {
-  findByEnrollment(enrollment: string): Promise<AccountRef | null>;
-  getPublicProfile(accountId: string): Promise<PublicProfile | null>;
-  getPublicProfiles(accountIds: readonly string[]): Promise<Map<string, PublicProfile>>;
-  /** Every account as `{ name, enrollment }`. Only for the dev "Testing as" picker. */
-  listPublicProfiles(): Promise<PublicProfile[]>;
-}
+export function createAccountsService(deps: {
+  repo: AccountsRepository;
+  now?: Clock;
+  /**
+   * Called after an account moves to a status that may not hold sessions (suspended,
+   * deactivated). The owner of sessions ends them here; accounts never touches sessions itself.
+   */
+  onRevoked: (accountId: string) => Promise<void>;
+}) {
+  const { repo } = deps;
+  const now = deps.now ?? (() => new Date());
 
-function toPublic(a: AccountRecord): PublicProfile {
-  return { name: displayName(a.fullName, a.nameStyle), enrollment: a.enrollment };
-}
+  function studentFields(a: Account) {
+    if (a.kind !== 'student' || a.batchYear === null || a.programmeCode === null) {
+      return { enrollment: null, course: null, year: null };
+    }
+    return { enrollment: a.enrollment, course: courseName(a.programmeCode), year: yearOfStudy(a.batchYear, now()) };
+  }
 
-export function createAccountsService(repo: AccountsRepository): AccountsService {
+  /** Only for an account that has confirmed its details (so it has a name). */
+  function toMe(a: Account): Me {
+    if (a.fullName === null) throw new Error('Active account without a name.');
+    return {
+      kind: a.kind,
+      firstName: firstName(a.fullName),
+      fullName: a.fullName,
+      ...studentFields(a),
+      maskedEmail: a.maskedEmail,
+      visibility: a.visibility,
+      // The blocks module doesn't exist yet; this becomes a count from it.
+      blockedCount: 0,
+    };
+  }
+
+  /** The viewer for an active account; null for any other status. */
+  function toRef(a: Account): AccountRef | null {
+    if (a.status !== 'active' || a.authorId === null) return null;
+    return { accountId: a.id, authorId: a.authorId, kind: a.kind, enrollment: a.enrollment };
+  }
+
+  function toPublic(a: Account): PublicProfile | null {
+    return a.fullName === null ? null : { name: firstName(a.fullName), enrollment: a.enrollment };
+  }
+
   return {
-    async findByEnrollment(enrollment) {
-      const a = await repo.findByEnrollment(enrollment);
-      return a ? { accountId: a.id, enrollment: a.enrollment } : null;
+    /**
+     * Finds the account for this Microsoft user, creating it as `unverified` on first sign-in.
+     * Throws `EnrollmentTaken` if another Microsoft account already holds the enrollment.
+     */
+    async findOrCreate(profile: MicrosoftProfile): Promise<Account> {
+      const existing = await repo.findByOid(profile.oid);
+      if (existing) return existing;
+      const identity = classifyEmail(profile.email);
+      await repo.insertIfAbsent({
+        msOid: profile.oid,
+        kind: identity.kind,
+        fullName: profile.name,
+        enrollment: identity.kind === 'student' ? identity.enrollment : null,
+        programmeCode: identity.kind === 'student' ? identity.programmeCode : null,
+        batchYear: identity.kind === 'student' ? identity.batchYear : null,
+        maskedEmail: maskEmail(profile.email, identity),
+      });
+      const created = await repo.findByOid(profile.oid);
+      if (!created) throw new Error('Account insert did not persist.');
+      return created;
     },
-    async getPublicProfile(accountId) {
-      const a = await repo.findById(accountId);
+
+    getById(id: string): Promise<Account | null> {
+      return repo.findById(id);
+    },
+
+    signInGate(account: Account): SignInGate {
+      return signInGate(account.status);
+    },
+
+    /**
+     * unverified → active. Microsoft's name wins when it gave one; the typed name is used only
+     * when it didn't. The account's random author_id is created in the same transaction.
+     */
+    async confirmDetails(accountId: string, input: ConfirmDetailsInput): Promise<Me> {
+      const account = await repo.withLockedAccount(accountId, async (current, tx) => {
+        if (!current || current.status !== 'unverified') {
+          throw new AppError('forbidden', 'Your details are already confirmed.');
+        }
+        assertTransition(current.status, 'active');
+        const updated = await tx.updateConfirmed({ status: 'active', fullName: current.fullName ?? input.fullName });
+        await tx.insertAuthorLink();
+        return updated;
+      });
+      return toMe(account);
+    },
+
+    /**
+     * Status changes other than confirming (moderation, deactivation) go through the machine.
+     * Moving to a status that can't sign in ends every session, after the change commits.
+     */
+    async changeStatus(accountId: string, to: Exclude<AccountStatus, 'unverified'>): Promise<void> {
+      await repo.withLockedAccount(accountId, async (current, tx) => {
+        if (!current) throw new AppError('not_found', 'Account not found.');
+        assertTransition(current.status, to);
+        await tx.updateStatus(to);
+      });
+      if (signInGate(to) !== 'allowed') await deps.onRevoked(accountId);
+    },
+
+    toPendingDetails(a: Account): PendingDetails {
+      return { kind: a.kind, fullName: a.fullName, ...studentFields(a) };
+    },
+
+    toMe,
+    toRef,
+
+    /** The active account with this enrollment number, as a viewer. Used by the dev login. */
+    async findByEnrollment(enrollment: string): Promise<AccountRef | null> {
+      const a = await repo.findByEnrollment(enrollment);
+      return a ? toRef(a) : null;
+    },
+
+    async getPublicProfile(authorId: string): Promise<PublicProfile | null> {
+      const [a] = await repo.findByAuthorIds([authorId]);
       return a ? toPublic(a) : null;
     },
-    async getPublicProfiles(accountIds) {
-      const rows = await repo.findByIds([...new Set(accountIds)]);
-      return new Map(rows.map((a) => [a.id, toPublic(a)]));
+
+    /** Profiles keyed by author id. Unknown ids are simply absent. */
+    async getPublicProfiles(authorIds: readonly string[]): Promise<Map<string, PublicProfile>> {
+      const rows = await repo.findByAuthorIds([...new Set(authorIds)]);
+      const out = new Map<string, PublicProfile>();
+      for (const a of rows) {
+        const p = toPublic(a);
+        if (a.authorId !== null && p) out.set(a.authorId, p);
+      }
+      return out;
     },
-    async listPublicProfiles() {
-      return (await repo.listAll()).map(toPublic);
+
+    /** Every active account as `{ name, enrollment }`. Only for the dev "Testing as" picker. */
+    async listPublicProfiles(): Promise<PublicProfile[]> {
+      return (await repo.listActive()).flatMap((a) => toPublic(a) ?? []);
     },
   };
 }

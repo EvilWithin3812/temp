@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { topicLabel } from '@circle/shared';
-import { useMe, useSignOut } from '../features/session/hooks';
+import { useMe, useSignOut, useSignOutEverywhere } from '../features/session/hooks';
 import { useMyPosts, useUpdateVisibility } from '../features/me/hooks';
 import { TestingAs } from '../features/me/TestingAs';
 import { ordinalYear, planName, VISIBILITY_FIELDS, visibilityPreview } from '../features/me/visibility';
@@ -15,6 +15,7 @@ export function YouScreen() {
   const posts = useMyPosts();
   const updateVisibility = useUpdateVisibility();
   const signOut = useSignOut();
+  const signOutEverywhere = useSignOutEverywhere();
   const navigate = useNavigate();
   const toast = useToast();
   const [showPosts, setShowPosts] = useState(false);
@@ -22,14 +23,19 @@ export function YouScreen() {
   if (!me) return null;
   const initials = me.fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const anonCount = posts.data?.filter((p) => p.author.kind === 'anonymous').length ?? 0;
+  const signingOut = signOut.isPending || signOutEverywhere.isPending;
+  const endSession = async (end: () => Promise<void>) => {
+    await end();
+    navigate('/sign-in', { replace: true });
+  };
 
   return (
     <Screen>
       <section className={s.hero}>
         <div className={s.avatar} role="img" aria-label="Profile photo">{initials}</div>
         <h1 className={s.name}>{me.fullName}</h1>
-        <div className={s.sub}>{me.course} · {ordinalYear(me.year)}</div>
-        <div className={s.verified}><VerifiedCheck size={18} /> Verified student · simulated</div>
+        <div className={s.sub}>{me.kind === 'staff' ? 'Bennett staff' : [me.course, me.year && ordinalYear(me.year)].filter(Boolean).join(' · ')}</div>
+        <div className={s.verified}><VerifiedCheck size={18} /> {me.kind === 'staff' ? 'Verified Bennett staff' : 'Verified Bennett student'}</div>
       </section>
 
       <h2 className={s.label}>Plan members see</h2>
@@ -54,10 +60,12 @@ export function YouScreen() {
           <span className={s.infoMain}>{me.maskedEmail}</span>
           <span className={s.infoHint}>Used only to verify you</span>
         </div>
-        <div className={s.info}>
-          <span className={s.infoMain}>{me.enrollment}</span>
-          <span className={s.infoHint}>Appears only on posts where you choose to show it, and on Buy &amp; Sell</span>
-        </div>
+        {me.enrollment && (
+          <div className={s.info}>
+            <span className={s.infoMain}>{me.enrollment}</span>
+            <span className={s.infoHint}>Appears only on posts where you choose to show it, and on Buy &amp; Sell</span>
+          </div>
+        )}
       </div>
 
       <h2 className={s.label}>Your posts</h2>
@@ -96,13 +104,18 @@ export function YouScreen() {
         <button
           type="button"
           className={`${s.row} ${s.danger}`}
-          disabled={signOut.isPending}
-          onClick={async () => {
-            await signOut.mutateAsync();
-            navigate('/sign-in', { replace: true });
-          }}
+          disabled={signingOut}
+          onClick={() => endSession(signOut.mutateAsync)}
         >
           Sign out
+        </button>
+        <button
+          type="button"
+          className={`${s.row} ${s.danger}`}
+          disabled={signingOut}
+          onClick={() => endSession(signOutEverywhere.mutateAsync)}
+        >
+          Sign out from all devices
         </button>
       </div>
     </Screen>

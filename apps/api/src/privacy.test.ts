@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { AARAV, createHarness, KABIR, listingInput, MEERA } from './testing/harness';
 
 /**
- * Privacy: account ids and emails never leave the server (docs/TECH.md → Buy & Sell API,
+ * Privacy: account ids, author ids and emails never leave the server (docs/TECH.md → Buy & Sell API,
  * docs/PRODUCT.md → Privacy). Exercises every endpoint, success and error paths, and scans
  * every response body.
  */
 describe('privacy', () => {
-  it('no response contains an email or an account id', async () => {
+  it('no response contains an email, an account id or an author id', async () => {
     const h = await createHarness();
 
     await h.get('/api/health');
@@ -40,10 +40,12 @@ describe('privacy', () => {
 
     expect(h.bodies.length).toBeGreaterThan(20);
     expect(h.accountIds).toHaveLength(6);
+    expect(h.authorIds).toHaveLength(6);
     const all = h.bodies.join('\n');
     expect(all).toContain(AARAV); // sanity: enrollment numbers are shown (Buy & Sell is never anonymous)
     expect(all.toLowerCase()).not.toContain('@bennett.edu.in');
-    for (const id of h.accountIds) expect(all).not.toContain(id);
-    expect(all).not.toMatch(/accountId|account_id|email/i);
+    // Author ids would let anyone link one person's content together (and across anonymous posts).
+    for (const id of [...h.accountIds, ...h.authorIds]) expect(all).not.toContain(id);
+    expect(all).not.toMatch(/accountId|account_id|authorId|author_id|email/i);
   });
 });

@@ -37,7 +37,26 @@ describe('mock API privacy', () => {
 
   it('rejects personal Microsoft accounts', async () => {
     const api = createMockApi();
-    expect(await api.auth.signInWithMicrosoft('kabir.m@outlook.com')).toEqual({ ok: false, reason: 'personal_account' });
+    if (api.auth.microsoft.kind !== 'simulated') throw new Error('mock sign-in is simulated');
+    expect(await api.auth.microsoft.pick('kabir.m@outlook.com')).toEqual({ ok: false, reason: 'personal_account' });
+    expect(await api.auth.getPendingDetails()).toBeNull();
+  });
+
+  it('keeps a university account pending until its details are confirmed', async () => {
+    const api = createMockApi();
+    if (api.auth.microsoft.kind !== 'simulated') throw new Error('mock sign-in is simulated');
+    await api.auth.microsoft.pick('e23bbau0107@bennett.edu.in');
+    expect(await api.auth.getPendingDetails()).toMatchObject({ kind: 'student', enrollment: 'E23BBAU0107' });
+    expect(await api.auth.getMe()).toBeNull();
+    const me = await api.auth.confirmDetails({ fullName: 'Kabir Malhotra' });
+    expect(me.kind).toBe('student');
+    expect(await api.auth.getPendingDetails()).toBeNull();
+  });
+
+  it('signs out everywhere', async () => {
+    const api = createMockApi({ signedIn: true });
+    await api.auth.signOutEverywhere();
+    expect(await api.auth.getMe()).toBeNull();
   });
 
   it('fills a ride and moves it to full', async () => {
