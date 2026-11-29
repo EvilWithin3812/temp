@@ -56,7 +56,8 @@ Each one changes only through its owning module. Store the state as a single `st
 | Post | `published ⇄ reported → hidden ⇄ published`; any → `removed` |
 | Poll / vote | poll `open → closed` · per student `not_voted → voted` (once; results shown after voting) |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (organizer), → `completed` (time passed) |
-| Listing | `active → sold / withdrawn / expired`; `expired → active` (relist) |
+| Listing | `active → sold / withdrawn / expired`; `expired → active` (relist). Only the seller marks it sold (sets `soldAt`). Shown while `isListingVisible()`: active, or sold for 3 days after `soldAt`; hidden after that, never deleted. Owner: `apps/api/src/modules/market` |
+| DM conversation | One per (listing, buyer), created by "Message seller" (`get-or-create`); never with yourself; new ones only while the listing is `active`; existing ones stay open after it sells. Per participant: `unread ⇄ read` (read cursor). Owner: `apps/api/src/modules/chat` |
 | Lost item | `open → resolved / expired` |
 | Found item | `open → claim_pending (check question) → returned`, or back to `open`; → `expired` |
 | Match | `recruiting ⇄ full → played`; → `cancelled` |
@@ -66,6 +67,36 @@ Each one changes only through its owning module. Store the state as a single `st
 | Sign-in (UI) | `welcome → ms_picking → ms_checking → personal_rejected / confirm_details` · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
 | Session (UI) | `loading → signed_out ⇄ signed_in`, derived from GET me. Owner: `apps/web/src/features/session/hooks.ts` |
 | Ride / Match (UI view) | Derived, never stored: `rideAction()` maps status + joined to `join / open_chat / full / closed / cancelled / completed`; `matchAction()` likewise. Owner: `apps/web/src/features/explore/{rideView,matchView}.ts` |
+
+## Buy & Sell API (first backend module)
+
+`apps/api` (Express 5). Every route is under `/api`, JSON in and out. Errors are
+`{ "error": { "code", "message" } }` with `code` one of `invalid` (400), `unauthorized` (401),
+`forbidden` (403), `not_found` (404), `conflict` (409). Shapes come from `packages/shared`
+(`listing`, `conversation`, `dmMessage`, `createListingInput`, `sendDmInput`).
+
+| Method · path | Body → reply | Rules |
+|---|---|---|
+| `GET /api/market/listings` | → `Listing[]`, newest first | Visible only (`isListingVisible`) |
+| `POST /api/market/listings` | `CreateListingInput` → 201 `Listing` | Seller = me (enrollment number) |
+| `POST /api/market/listings/:id/sold` | → `Listing` | Seller only (403); must be active (409) |
+| `POST /api/market/listings/:id/conversation` | → `{ conversationId }` | Not my own (403); listing active unless a DM already exists (409) |
+| `GET /api/messages` | → `Conversation[]`, latest activity first | Mine only |
+| `GET /api/messages/:id` | → `Conversation` | Participants only (404 for anyone else) |
+| `GET /api/messages/:id/messages` | → `DmMessage[]`, oldest first | Participants only; marks it read for me |
+| `POST /api/messages/:id/messages` | `SendDmInput` → 201 `DmMessage` | Participants only |
+| `GET /api/dev/accounts` | → `{ enrollment, name }[]` | Only when `AUTH_MODE=dev` |
+| `GET /api/health` | → `{ ok: true }` | |
+
+- **Auth until Microsoft sign-in exists:** `AUTH_MODE=dev` accepts an `X-Dev-User: <enrollment>`
+  header naming a seeded test student. The server refuses to start with `AUTH_MODE=dev` when
+  `NODE_ENV=production`. Any other mode answers 401 for now.
+- **Privacy:** account ids and emails never leave the server. A DM shows each side the other's
+  chosen display name ("Kabir" or "Kabir M.") and enrollment number.
+- **Real-time:** the web app polls an open DM every few seconds for now; Socket.IO comes later.
+- **Web app wiring:** with `VITE_API_URL` set (e.g. `/api`, proxied by Vite to `localhost:3000`),
+  `market` and `messages` use the real API and the other modules stay on the mock. A dev-only
+  "Testing as" picker on You sets `X-Dev-User` per browser tab (sessionStorage).
 
 ## Decisions
 
@@ -81,3 +112,5 @@ Each one changes only through its owning module. Store the state as a single `st
 | 8 | One repo (`evilwithin3812/temp`), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
 | 9 | Opus orchestrator, max 2 Opus builders + 1 Sonnet helper |
 | 10 | No hosted preview for now: both developers check changes on localhost (`npm run dev`, mock data) |
+| 11 | Buy & Sell DMs are one-to-one (per listing and buyer), live under Plans → Messages, and show name + enrollment number to both sides |
+| 12 | Sold listings show as SOLD for 3 days, then are hidden (kept in the database) |

@@ -1,0 +1,4 @@
+.label { margin: 32px 0 12px; padding: 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.group { background: var(--card); border-radius: var(--radius-card-lg); overflow: hidden; padding: 4px 0; }
+.enrollment { display: inline-flex; align-items: center; gap: 4px; }
+.hint { margin: 0; padding: 10px 20px 14px; font-size: 12px; line-height: 17px; color: var(--muted); }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { SPORTS, type Match } from '@circle/shared';
-import { Card, ChipGroup, Icon, useToast } from '../../ui';
+import { Card, FilterBar, FilterMenu, Icon, useToast } from '../../ui';
 import { cx } from '../../lib/cx';
 import { planChatPath, useJoinMatchAndOpenChat, usePlanFor } from './chat';
 import { matchesWhen, WHEN_FILTERS, type WhenFilter } from './filters';
@@ -34,8 +34,10 @@ export function SportsSection() {
   return (
     <>
       <div className={s.filters}>
-        <ChipGroup label="Sport" options={sportFilters} value={sport} onChange={setSport} scroll />
-        <ChipGroup label="When" options={WHEN_FILTERS} value={when} onChange={setWhen} scroll />
+        <FilterBar>
+          <FilterMenu label="Sport" options={sportFilters} value={sport} onChange={setSport} />
+          <FilterMenu label="When" options={WHEN_FILTERS} value={when} onChange={setWhen} />
+        </FilterBar>
       </div>
       <ListState
         isPending={matches.isPending}

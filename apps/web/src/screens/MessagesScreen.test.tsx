@@ -1,0 +1,112 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createMockApi } from '../api/mock';
+import { renderApp } from '../test/render';
+
+describe('Plans → Messages', () => {
+  it('switches tabs and keeps the tab in the URL', async () => {
+    const { user, router } = renderApp({ path: '/plans' });
+    await screen.findByRole('region', { name: 'Next up' });
+    await user.click(screen.getByRole('radio', { name: 'Messages' }));
+    expect(router.state.location.search).toBe('?tab=messages');
+    expect(await screen.findByRole('list', { name: 'Conversations' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Plans' }));
+    expect(router.state.location.search).toBe('');
+    expect(await screen.findByRole('region', { name: 'Next up' })).toBeInTheDocument();
+  });
+
+  it("lists the seeded DM with the buyer's name, enrollment, listing and unread count", async () => {
+    renderApp({ path: '/plans?tab=messages' });
+    expect(await screen.findByRole('radio', { name: 'Messages' })).toHaveAttribute('aria-checked', 'true');
+    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const row = within(list).getByRole('link', { name: /Riya/ });
+    expect(row).toHaveTextContent('E24BBAU0332');
+    expect(within(row).getByRole('img', { name: 'Verified student' })).toBeInTheDocument();
+    expect(row).toHaveTextContent('Study lamp + extension board · ₹350');
+    expect(row).toHaveTextContent('Could I pick it up from B-block tonight?');
+    expect(within(row).getByLabelText('1 unread')).toBeInTheDocument();
+    expect(row).toHaveAttribute('href', '/messages/dm1');
+  });
+
+  it('counts DM unread in the nav Plans badge', async () => {
+    renderApp({ path: '/plans?tab=messages' });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    // 2 unread in the IGI ride chat + 1 unread DM.
+    expect(await within(nav).findByRole('link', { name: 'Plans, 3 unread' })).toBeInTheDocument();
+  });
+
+  it('shows an empty state when there are no conversations', async () => {
+    const api = createMockApi({ signedIn: true });
+    api.messages.list = async () => [];
+    renderApp({ path: '/plans?tab=messages', api });
+    expect(await screen.findByText('No messages yet. Message a seller from Buy & Sell.')).toBeInTheDocument();
+  });
+});
+
+describe('DM screen', () => {
+  it('shows the other side, the listing strip, and sends a message', async () => {
+    const { user } = renderApp({ path: '/messages/dm1' });
+    expect(await screen.findByRole('heading', { name: 'Riya' })).toBeInTheDocument();
+    expect(screen.getByText('E24BBAU0332')).toBeInTheDocument();
+    const strip = screen.getByRole('region', { name: 'Listing' });
+    expect(strip).toHaveTextContent('Study lamp + extension board');
+    expect(strip).toHaveTextContent('₹350');
+    expect(strip).toHaveTextContent('Selling');
+    expect(within(strip).queryByText('SOLD')).not.toBeInTheDocument();
+    expect(screen.getByText('Meet on campus and pay in person. Circle never handles payments.')).toBeInTheDocument();
+
+    const log = screen.getByRole('log', { name: 'Messages' });
+    expect(await within(log).findByText('Could I pick it up from B-block tonight?')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Message'), 'Yes, after 8 works');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await within(log).findByText('Yes, after 8 works')).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toHaveValue('');
+  });
+
+  it('opening the DM clears its unread count', async () => {
+    const { user } = renderApp({ path: '/messages/dm1' });
+    await within(await screen.findByRole('log', { name: 'Messages' })).findByText('Could I pick it up from B-block tonight?');
+    await user.click(screen.getByRole('button', { name: 'Back to Messages' }));
+    const row = within(await screen.findByRole('list', { name: 'Conversations' })).getByRole('link', { name: /Riya/ });
+    expect(within(row).queryByLabelText(/unread/)).not.toBeInTheDocument();
+  });
+
+  it('limits the composer to the DM length', async () => {
+    renderApp({ path: '/messages/dm1' });
+    expect(await screen.findByLabelText('Message')).toHaveAttribute('maxLength', '1000');
+  });
+
+  it('shows the SOLD tag once the listing is sold', async () => {
+    const api = createMockApi({ signedIn: true });
+    await api.market.markSold('s5');
+    renderApp({ path: '/messages/dm1', api });
+    const strip = await screen.findByRole('region', { name: 'Listing' });
+    expect(within(strip).getByText('SOLD')).toBeInTheDocument();
+  });
+
+  it('shows a friendly empty state for a missing conversation', async () => {
+    renderApp({ path: '/messages/nope' });
+    expect(await screen.findByText(/This conversation isn't available/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Messages' })).toHaveAttribute('href', '/plans?tab=messages');
+  });
+});
+
+describe('Buy & Sell privacy', () => {
+  const noEmail = () => expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
+
+  it('never renders an email on listings, the Messages list or a DM', async () => {
+    const first = renderApp({ path: '/explore/sell' });
+    await screen.findByRole('list', { name: 'Listings' });
+    noEmail();
+    first.unmount();
+
+    const second = renderApp({ path: '/plans?tab=messages' });
+    await screen.findByRole('list', { name: 'Conversations' });
+    noEmail();
+    second.unmount();
+
+    renderApp({ path: '/messages/dm1' });
+    await within(await screen.findByRole('log', { name: 'Messages' })).findByText('Could I pick it up from B-block tonight?');
+    noEmail();
+  });
+});

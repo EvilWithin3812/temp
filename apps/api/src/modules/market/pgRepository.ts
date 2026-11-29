@@ -1,0 +1,82 @@
+import type { Pool } from 'pg';
+import type { ListingStatus } from './listingState';
+import type { MarketRepository } from './repository';
+import type { ListingRecord } from './types';
+
+interface ListingRow {
+  id: string;
+  seller_account_id: string;
+  title: string;
+  price_paise: number;
+  category: ListingRecord['category'];
+  condition: ListingRecord['condition'];
+  details: string | null;
+  photo_labels: string[];
+  status: ListingStatus;
+  created_at: Date;
+  sold_at: Date | null;
+}
+
+const COLUMNS =
+  'id, seller_account_id, title, price_paise, category, condition, details, photo_labels, status, created_at, sold_at';
+
+function toRecord(r: ListingRow): ListingRecord {
+  return {
+    id: r.id,
+    sellerAccountId: r.seller_account_id,
+    title: r.title,
+    pricePaise: r.price_paise,
+    category: r.category,
+    condition: r.condition,
+    details: r.details,
+    photoLabels: r.photo_labels,
+    status: r.status,
+    createdAt: r.created_at,
+    soldAt: r.sold_at,
+  };
+}
+
+export function createPgMarketRepository(pool: Pool): MarketRepository {
+  return {
+    async insert(l) {
+      const { rows } = await pool.query<ListingRow>(
+        `INSERT INTO listings (seller_account_id, title, price_paise, category, condition, details, photo_labels, status, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8)
+         RETURNING ${COLUMNS}`,
+        [l.sellerAccountId, l.title, l.pricePaise, l.category, l.condition, l.details, l.photoLabels, l.createdAt],
+      );
+      const row = rows[0];
+      if (!row) throw new Error('Listing insert returned no row');
+      return toRecord(row);
+    },
+    async findById(id) {
+      const { rows } = await pool.query<ListingRow>(`SELECT ${COLUMNS} FROM listings WHERE id = $1`, [id]);
+      return rows[0] ? toRecord(rows[0]) : null;
+    },
+    async listBySeller(sellerAccountId) {
+      const { rows } = await pool.query<ListingRow>(
+        `SELECT ${COLUMNS} FROM listings WHERE seller_account_id = $1 ORDER BY created_at DESC, id`,
+        [sellerAccountId],
+      );
+      return rows.map(toRecord);
+    },
+    async listBrowsable(soldSince) {
+      const { rows } = await pool.query<ListingRow>(
+        `SELECT ${COLUMNS} FROM listings
+         WHERE status = 'active' OR (status = 'sold' AND sold_at > $1)
+         ORDER BY created_at DESC, id`,
+        [soldSince],
+      );
+      return rows.map(toRecord);
+    },
+    async updateStatus(id, from, to, soldAt) {
+      const { rows } = await pool.query<ListingRow>(
+        `UPDATE listings SET status = $3, sold_at = $4
+         WHERE id = $1 AND status = $2
+         RETURNING ${COLUMNS}`,
+        [id, from, to, soldAt],
+      );
+      return rows[0] ? toRecord(rows[0]) : null;
+    },
+  };
+}

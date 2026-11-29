@@ -1,5 +1,5 @@
 import type {
-  ChatMessage, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
+  ChatMessage, Conversation, CreateListingInput, DmMessage, CreateLostItemInput, CreateMatchInput, CreatePostInput,
   CreateReplyInput, CreateRideInput, Listing, LostItem, Match, Me, Notification, Plan, Post,
   Reply, Ride, TopicId, Visibility,
 } from '@circle/shared';
@@ -61,8 +61,25 @@ export interface CircleApi {
     join(rideId: string): Promise<{ ride: Ride; planId: string }>;
   };
   market: {
+    /** Visible listings only: active, plus sold ones for 3 days after they sold (`isListingVisible`). */
     list(): Promise<Listing[]>;
     create(input: CreateListingInput): Promise<Listing>;
+    /** Seller only: active → sold. Sets `soldAt`. `forbidden` if not mine, `conflict` if not active. */
+    markSold(listingId: string): Promise<Listing>;
+    /**
+     * Opens (or reuses) the private DM between me and the seller about this listing.
+     * `forbidden` on my own listing; `conflict` if it isn't active anymore (unless a DM already exists).
+     */
+    messageSeller(listingId: string): Promise<{ conversationId: string }>;
+  };
+  /** Buy & Sell DMs: one-to-one, one conversation per (listing, buyer). Shown under Plans → Messages. */
+  messages: {
+    /** My conversations, most recently active first. */
+    list(): Promise<Conversation[]>;
+    get(conversationId: string): Promise<Conversation>;
+    /** Oldest first. Reading marks the conversation read for me. */
+    messages(conversationId: string): Promise<DmMessage[]>;
+    send(conversationId: string, text: string): Promise<DmMessage>;
   };
   sports: {
     list(): Promise<Match[]>;
