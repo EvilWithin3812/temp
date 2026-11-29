@@ -48,7 +48,7 @@ describe('mock API privacy', () => {
     await api.auth.microsoft.pick('e23bbau0107@bennett.edu.in');
     expect(await api.auth.getPendingDetails()).toMatchObject({ kind: 'student', enrollment: 'E23BBAU0107' });
     expect(await api.auth.getMe()).toBeNull();
-    const me = await api.auth.confirmDetails({ fullName: 'Kabir Malhotra', rideNameStyle: 'first' });
+    const me = await api.auth.confirmDetails({ fullName: 'Kabir Malhotra' });
     expect(me.kind).toBe('student');
     expect(await api.auth.getPendingDetails()).toBeNull();
   });

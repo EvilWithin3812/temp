@@ -57,7 +57,7 @@ describe('new student sign-up', () => {
       details: { kind: 'student', fullName: 'Ansh Kumar Sonkar', enrollment: 'E23CSEU2281', course: 'B.Tech CSE', year: 4 },
     });
 
-    const confirmed = await h.confirm(token, { fullName: 'Someone Else', rideNameStyle: 'first_initial' }).expect(200);
+    const confirmed = await h.confirm(token, { fullName: 'Someone Else' }).expect(200);
     expect(me.parse(confirmed.body)).toEqual({
       kind: 'student',
       firstName: 'Ansh',
@@ -66,7 +66,6 @@ describe('new student sign-up', () => {
       course: 'B.Tech CSE',
       year: 4,
       maskedEmail: 'E••••••@bennett.edu.in',
-      rideNameStyle: 'first_initial',
       visibility: { photo: true, course: true, year: true, interests: false },
       blockedCount: 0,
     });
@@ -84,22 +83,22 @@ describe('new student sign-up', () => {
     const { token } = await h.signIn({ ...STUDENT, name: undefined });
     const pending = await h.getSession(token);
     expect(pending.body.details.fullName).toBeNull();
-    const confirmed = await h.confirm(token, { fullName: '  Priya Verma ', rideNameStyle: 'first' }).expect(200);
+    const confirmed = await h.confirm(token, { fullName: '  Priya Verma ' }).expect(200);
     expect(confirmed.body).toMatchObject({ fullName: 'Priya Verma', firstName: 'Priya' });
   });
 
   it('confirming twice is forbidden', async () => {
     const { token } = await h.signIn(STUDENT);
-    await h.confirm(token, { fullName: 'X', rideNameStyle: 'first' }).expect(200);
-    const again = await h.confirm(token, { fullName: 'X', rideNameStyle: 'first' }).expect(403);
+    await h.confirm(token, { fullName: 'X' }).expect(200);
+    const again = await h.confirm(token, { fullName: 'X' }).expect(403);
     expect(again.body.error.code).toBe('forbidden');
   });
 
   it('confirm needs a session and a valid body', async () => {
-    await h.confirm(undefined, { fullName: 'X', rideNameStyle: 'first' }).expect(401);
+    await h.confirm(undefined, { fullName: 'X' }).expect(401);
     const { token } = await h.signIn(STUDENT);
-    await h.confirm(token, { fullName: '', rideNameStyle: 'first' }).expect(400);
-    await h.confirm(token, { fullName: 'X', rideNameStyle: 'nickname' }).expect(400);
+    await h.confirm(token, { fullName: '' }).expect(400);
+    await h.confirm(token, {}).expect(400);
   });
 });
 
@@ -112,7 +111,7 @@ describe('staff sign-up', () => {
       status: 'pending',
       details: { kind: 'staff', fullName: 'Rahul Sharma', enrollment: null, course: null, year: null },
     });
-    const confirmed = await h.confirm(token, { fullName: 'X', rideNameStyle: 'first' }).expect(200);
+    const confirmed = await h.confirm(token, { fullName: 'X' }).expect(200);
     expect(confirmed.body).toMatchObject({
       kind: 'staff',
       firstName: 'Rahul',

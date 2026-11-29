@@ -53,7 +53,6 @@ export function createAccountsService(deps: { pool: Pool; now?: () => Date }) {
       fullName: a.fullName,
       ...studentFields(a),
       maskedEmail: a.maskedEmail,
-      rideNameStyle: a.rideNameStyle,
       visibility: a.visibility,
       // The blocks module doesn't exist yet; this becomes a count from it.
       blockedCount: 0,
@@ -102,7 +101,6 @@ export function createAccountsService(deps: { pool: Pool; now?: () => Date }) {
         const updated = await repo.updateConfirmed(client, accountId, {
           status: 'active',
           fullName: current.fullName ?? input.fullName,
-          rideNameStyle: input.rideNameStyle,
         });
         await repo.insertAuthorLink(client, accountId);
         return updated;

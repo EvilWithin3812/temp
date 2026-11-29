@@ -43,7 +43,7 @@ describe('identity is separated from content by Postgres roles', () => {
 describe('what we store', () => {
   it('never stores the raw email, tenant, subject or any token', async () => {
     const { token } = await h.signIn({ ...STUDENT, sub: 'subject-claim-xyz' });
-    await h.confirm(token, { fullName: 'X', rideNameStyle: 'first' }).expect(200);
+    await h.confirm(token, { fullName: 'X' }).expect(200);
 
     const { rows } = await h.ownerPool.query('SELECT row_to_json(a)::text AS j FROM identity.accounts a');
     const row = rows[0].j as string;
@@ -80,7 +80,7 @@ describe('logs', () => {
   it('a full sign-in and sign-up never logs email, name, oid or enrollment', async () => {
     const { token } = await h.signIn(STUDENT);
     await h.getSession(token);
-    await h.confirm(token, { fullName: 'Typed Name', rideNameStyle: 'first' }).expect(200);
+    await h.confirm(token, { fullName: 'Typed Name' }).expect(200);
     await h.getSession(token);
     await h.signIn({ ...STUDENT, preferred_username: 'e23cseu2281@gmail.com' }); // rejected path too
     await h.post('/auth/signout', token).expect(204);

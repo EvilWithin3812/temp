@@ -56,7 +56,7 @@ describe('app basics', () => {
     const res = await request(h.app)
       .post('/auth/confirm')
       .set('Origin', WEB_ORIGIN)
-      .send({ fullName: 'x'.repeat(11_000), rideNameStyle: 'first' })
+      .send({ fullName: 'x'.repeat(11_000) })
       .expect(413);
     expect(res.body.error.code).toBe('too_large');
   });

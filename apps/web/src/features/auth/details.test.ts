@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchLabel, initials, rideNameOptions } from './details';
+import { batchLabel, firstName, initials } from './details';
 
 describe('sign-in details', () => {
   it('derives the batch from the enrollment number', () => {
@@ -9,9 +9,9 @@ describe('sign-in details', () => {
     expect(batchLabel('E21ECEU0213', 3)).toBe('2021 · 3rd year');
   });
 
-  it('offers "Kabir" and "Kabir M." only when there is a surname', () => {
-    expect(rideNameOptions('Kabir Malhotra').map((o) => o.label)).toEqual(['Kabir', 'Kabir M.']);
-    expect(rideNameOptions(' Kabir ').map((o) => o.label)).toEqual(['Kabir']);
+  it('shows people by first name only', () => {
+    expect(firstName('Kabir Malhotra')).toBe('Kabir');
+    expect(firstName(' Kabir ')).toBe('Kabir');
   });
 
   it('builds initials', () => {

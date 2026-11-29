@@ -1,8 +1,7 @@
 import { useId, useState } from 'react';
-import type { Me } from '@circle/shared';
 import type { ConfirmDetailsInput, PendingDetails } from '../../api';
-import { Button, Segmented, VerifiedCheck } from '../../ui';
-import { batchLabel, initials, rideNameOptions } from './details';
+import { Button, VerifiedCheck } from '../../ui';
+import { batchLabel, firstName, initials } from './details';
 import s from './SignIn.module.css';
 
 interface ConfirmDetailsStepProps {
@@ -20,12 +19,9 @@ interface ConfirmDetailsStepProps {
 export function ConfirmDetailsStep({ details, entering, error, onConfirm }: ConfirmDetailsStepProps) {
   const verifiedName = details.fullName;
   const [typedName, setTypedName] = useState('');
-  const [style, setStyle] = useState<Me['rideNameStyle']>('first');
   const nameId = useId();
 
   const fullName = (verifiedName ?? typedName).trim();
-  const options = fullName ? rideNameOptions(fullName) : [];
-  const rideNameStyle = options.some((o) => o.value === style) ? style : 'first';
   const missing = fullName ? null : 'Type your name';
 
   return (
@@ -34,7 +30,7 @@ export function ConfirmDetailsStep({ details, entering, error, onConfirm }: Conf
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!missing && !entering) onConfirm({ fullName, rideNameStyle });
+        if (!missing && !entering) onConfirm({ fullName });
       }}
     >
       <h1 className={s.title}>You're in.<br />Check your details.</h1>
@@ -76,14 +72,7 @@ export function ConfirmDetailsStep({ details, entering, error, onConfirm }: Conf
         </dl>
       </div>
 
-      {options.length > 1 ? (
-        <>
-          <div className={s.showAs}>What should plan members call you?</div>
-          <Segmented label="What should plan members call you?" options={options} value={rideNameStyle} onChange={setStyle} />
-        </>
-      ) : (
-        options.length === 1 && <p className={s.showAs}>Plan members will see you as {options[0]!.label}.</p>
-      )}
+      {fullName && <p className={s.showAs}>Plan members will see you as {firstName(fullName)}.</p>}
 
       {error && <span role="alert" className={s.error}>{error}</span>}
       <span className={s.grow} />

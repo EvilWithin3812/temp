@@ -138,7 +138,7 @@ export async function createHarness() {
   /** Sign in and confirm details, leaving an active account and a live session. */
   async function signUpActive(user: Claims = STUDENT) {
     const { token } = await signIn(user);
-    await confirm(token, { fullName: 'Typed Name', rideNameStyle: 'first' }).expect(200);
+    await confirm(token, { fullName: 'Typed Name' }).expect(200);
     return token!;
   }
 

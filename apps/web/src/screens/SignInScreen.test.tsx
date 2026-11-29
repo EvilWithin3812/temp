@@ -31,13 +31,12 @@ describe('Sign in', () => {
     // The confirm step never shows the email.
     expect(screen.queryByText(/@bennett\.edu\.in/)).not.toBeInTheDocument();
 
-    const showAs = screen.getByRole('radiogroup', { name: 'What should plan members call you?' });
-    await user.click(within(showAs).getByRole('radio', { name: 'Kabir M.' }));
+    expect(screen.getByText('Plan members will see you as Kabir.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Enter Circle' }));
 
     await screen.findByRole('heading', { name: 'Campus' });
     expect(router.state.location.pathname).toBe('/');
-    expect((await api.auth.getMe())?.rideNameStyle).toBe('first_initial');
+    expect((await api.auth.getMe())?.firstName).toBe('Kabir');
   });
 
   it('rejects a personal Microsoft account', async () => {

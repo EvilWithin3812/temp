@@ -5,7 +5,7 @@ import type { CircleApi } from '../api';
 /** A signed-in staff member: no enrollment number, course or year. */
 export const staffMe: Me = {
   kind: 'staff', firstName: 'Asha', fullName: 'Asha Rao', enrollment: null, course: null, year: null,
-  maskedEmail: 'a••••••@bennett.edu.in', rideNameStyle: 'first',
+  maskedEmail: 'a••••••@bennett.edu.in',
   visibility: { photo: true, course: false, year: false, interests: false }, blockedCount: 0,
 };
 

@@ -6,7 +6,7 @@ import { ApiError } from './types';
 const BASE = 'https://api.example.test';
 const me: Me = {
   kind: 'staff', firstName: 'Asha', fullName: 'Asha Rao', enrollment: null, course: null, year: null,
-  maskedEmail: 'a••••••@bennett.edu.in', rideNameStyle: 'first',
+  maskedEmail: 'a••••••@bennett.edu.in',
   visibility: { photo: true, course: false, year: false, interests: false }, blockedCount: 0,
 };
 const details: PendingDetails = { kind: 'student', fullName: null, enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
@@ -61,7 +61,7 @@ describe('HTTP client · auth', () => {
   it('posts confirm, sign out and sign out everywhere with the session cookie', async () => {
     const api = createHttpApi(BASE);
     const fetchMock = stubFetch(json(200, me), new Response(null, { status: 204 }), new Response(null, { status: 204 }));
-    expect(await api.auth.confirmDetails({ fullName: 'Asha Rao', rideNameStyle: 'first' })).toEqual(me);
+    expect(await api.auth.confirmDetails({ fullName: 'Asha Rao' })).toEqual(me);
     await api.auth.signOut();
     await api.auth.signOutEverywhere();
 
@@ -71,7 +71,7 @@ describe('HTTP client · auth', () => {
       [`${BASE}/auth/signout`, 'POST', 'include'],
       [`${BASE}/auth/signout-all`, 'POST', 'include'],
     ]);
-    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ fullName: 'Asha Rao', rideNameStyle: 'first' });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ fullName: 'Asha Rao' });
   });
 
   it('turns error bodies into ApiError', async () => {

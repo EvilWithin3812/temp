@@ -20,7 +20,6 @@ export type PendingDetails = z.infer<typeof pendingDetails>;
 export const confirmDetailsInput = z.object({
   /** Used only when Microsoft had no name; otherwise the server keeps Microsoft's. */
   fullName: z.string().trim().min(1).max(60),
-  rideNameStyle: me.shape.rideNameStyle,
 });
 export type ConfirmDetailsInput = z.infer<typeof confirmDetailsInput>;
 

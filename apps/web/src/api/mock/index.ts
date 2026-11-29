@@ -51,7 +51,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   };
 
   const self = IDENTITIES.find((i) => i.authorId === ME_AUTHOR_ID)!;
-  const buildMe = (fullName: string, rideNameStyle: Me['rideNameStyle']): Me => ({
+  const buildMe = (fullName: string): Me => ({
     kind: 'student',
     firstName: fullName.split(/\s+/)[0] ?? fullName,
     fullName,
@@ -59,11 +59,10 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     course: self.course,
     year: self.year,
     maskedEmail: `${self.email[0]}••••••${UNIVERSITY_DOMAIN}`,
-    rideNameStyle,
     visibility: { photo: true, course: true, year: true, interests: false },
     blockedCount: 2,
   });
-  if (options.signedIn || readSession()) db.me = buildMe(self.fullName, 'first');
+  if (options.signedIn || readSession()) db.me = buildMe(self.fullName);
 
   const wait = <T,>(value: T): Promise<T> =>
     new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), latency));
@@ -77,8 +76,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   const enrollmentOf = (authorId: string) => IDENTITIES.find((i) => i.authorId === authorId)!.enrollment;
   const meAsMember = (isOrganizer: boolean): PlanMember => {
     const me = requireMe();
-    const name = me.rideNameStyle === 'first' ? me.firstName : `${me.firstName} ${me.fullName.split(/\s+/)[1]?.[0] ?? ''}.`;
-    return { memberId: `m_${ME_AUTHOR_ID}`, displayName: name, course: me.visibility.course ? (me.course ?? undefined) : undefined, year: me.visibility.year ? (me.year ?? undefined) : undefined, isOrganizer };
+    return { memberId: `m_${ME_AUTHOR_ID}`, displayName: me.firstName, course: me.visibility.course ? (me.course ?? undefined) : undefined, year: me.visibility.year ? (me.year ?? undefined) : undefined, isOrganizer };
   };
 
   // ---- projections (identity → what others may see) ----
@@ -158,9 +156,9 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         pick: (account) =>
           account.toLowerCase().endsWith(UNIVERSITY_DOMAIN) ? wait(signInOk(self.fullName)) : wait<SignInResult>({ ok: false, reason: 'personal_account' }),
       },
-      confirmDetails: ({ fullName, rideNameStyle }) => {
+      confirmDetails: ({ fullName }) => {
         if (!db.pending) return fail('forbidden', 'Sign in first');
-        db.me = buildMe(fullName.trim(), rideNameStyle);
+        db.me = buildMe(fullName.trim());
         db.pending = null;
         writeSession(true);
         return wait(db.me);

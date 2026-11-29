@@ -19,8 +19,8 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - There is no email-code sign-in. The mockup in `design/screens/PSignIn.dc.html` still shows
     "Email me a code instead"; ignore those screens.
   - Then **confirm details**: the name (from Microsoft), course and year
-    from the enrollment number, and whether rides show "Kabir" or "Kabir M.". Staff see no
-    course or batch.
+    from the enrollment number. Staff see no course or batch.
+  - Rides, matches, plans and chats show **first name only** (no surname or initial).
 - **Feed:** a large "Campus" title, a topic picker, search and the bell.
   - Each post card shows: topic · time · text · optional photo or poll · author · replies · upvote.
   - The ••• menu: Save, Show less, Block, Report.

@@ -1,5 +1,3 @@
-import type { Me } from '@circle/shared';
-
 /** "2023 · 4th year" from an enrollment number like E23BBAU0107 and the year of study. */
 export function batchLabel(enrollment: string, year: number): string {
   const yy = /^[A-Z](\d{2})/.exec(enrollment)?.[1];
@@ -12,12 +10,9 @@ function ordinalSuffix(n: number): string {
   return ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th';
 }
 
-/** How plan members can see you: "Kabir" or "Kabir M.". The initial option needs a surname. */
-export function rideNameOptions(fullName: string): Array<{ value: Me['rideNameStyle']; label: string }> {
-  const [first = '', second] = fullName.trim().split(/\s+/);
-  const options: Array<{ value: Me['rideNameStyle']; label: string }> = [{ value: 'first', label: first }];
-  if (second) options.push({ value: 'first_initial', label: `${first} ${second[0]!.toUpperCase()}.` });
-  return options;
+/** People are always shown by first name in rides, matches, plans and chats. */
+export function firstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] ?? '';
 }
 
 export function initials(fullName: string): string {

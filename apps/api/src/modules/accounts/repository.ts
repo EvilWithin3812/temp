@@ -15,7 +15,6 @@ export type Account = {
   programmeCode: string | null;
   batchYear: number | null;
   maskedEmail: string;
-  rideNameStyle: 'first' | 'first_initial';
   visibility: Visibility;
 };
 
@@ -38,11 +37,10 @@ type Row = {
   programme_code: string | null;
   batch_year: number | null;
   masked_email: string;
-  ride_name_style: 'first' | 'first_initial';
   visibility: Visibility;
 };
 
-const COLUMNS = `id, kind, status, full_name, enrollment, programme_code, batch_year, masked_email, ride_name_style, visibility`;
+const COLUMNS = `id, kind, status, full_name, enrollment, programme_code, batch_year, masked_email, visibility`;
 
 function toAccount(r: Row): Account {
   return {
@@ -54,7 +52,6 @@ function toAccount(r: Row): Account {
     programmeCode: r.programme_code,
     batchYear: r.batch_year,
     maskedEmail: r.masked_email,
-    rideNameStyle: r.ride_name_style,
     visibility: r.visibility,
   };
 }
@@ -82,12 +79,12 @@ export async function findById(db: Db, id: string, opts: { forUpdate?: boolean }
 export async function updateConfirmed(
   db: Db,
   id: string,
-  v: { status: AccountStatus; fullName: string; rideNameStyle: 'first' | 'first_initial' },
+  v: { status: AccountStatus; fullName: string },
 ): Promise<Account> {
   const { rows } = await db.query<Row>(
-    `UPDATE identity.accounts SET status = $2, full_name = $3, ride_name_style = $4, updated_at = now()
+    `UPDATE identity.accounts SET status = $2, full_name = $3, updated_at = now()
      WHERE id = $1 RETURNING ${COLUMNS}`,
-    [id, v.status, v.fullName, v.rideNameStyle],
+    [id, v.status, v.fullName],
   );
   return toAccount(rows[0]!);
 }

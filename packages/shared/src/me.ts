@@ -17,7 +17,6 @@ export const me = z.object({
   course: z.string().nullable(),
   year: z.number().int().min(1).max(6).nullable(),
   maskedEmail: z.string(),
-  rideNameStyle: z.enum(['first', 'first_initial']),
   visibility: z.object({
     photo: z.boolean(),
     course: z.boolean(),
