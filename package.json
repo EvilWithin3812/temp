@@ -8,6 +8,8 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @circle/web",
+    "dev:api": "npm run dev -w @circle/api",
+    "db:migrate": "npm run db:migrate -w @circle/api",
     "build": "npm run build -w @circle/web",
     "test": "npm run test --workspaces --if-present",
     "lint": "eslint .",
