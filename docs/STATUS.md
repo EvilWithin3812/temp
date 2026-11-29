@@ -31,6 +31,22 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-11-29 (Buy & Sell)**
+- Done: Explore filters are dropdowns (`ui/FilterMenu`) as in design B; heart save on listings.
+- Done: Buy & Sell end to end.
+  - Shared: `listing.soldAt`, `isListingVisible()` (sold shows 3 days, then hidden), DM schemas.
+  - Backend `apps/api` (Express 5 + Postgres): `accounts`, `market` (listing state machine,
+    mark sold), `chat` (one-to-one DMs per listing and buyer, unread cursors). Dev-only
+    `X-Dev-User` auth (`AUTH_MODE=dev`). 51 tests incl. privacy (no email or account id leaves).
+  - Web: Mark as sold (confirm sheet), Message seller → DM screen `/messages/:id`, Plans |
+    Messages tab, nav badge includes DM unread, "Testing as" picker on You when `VITE_API_URL` is set.
+    Mock implements the same rules, so previews still work.
+- In progress: first run against the local Postgres (needs `apps/api/.env`, then `migrate` + `seed:dev`).
+  The Postgres repositories haven't run against a real database yet.
+- Notes for Ansh: `CircleApi` gained `market.markSold`, `market.messageSeller` and `messages.*`
+  (see `docs/TECH.md` → Buy & Sell API). Chats now come in two kinds: plan group chats and
+  Buy & Sell DMs. `CLAUDE.md` §7 doesn't list the `apps/api` commands yet.
+
 **2026-11-29**
 - Done: sign-in is now **Continue with Microsoft only**, Bennett directory and `@bennett.edu.in`
   accounts only. Email-code fallback removed from `PRODUCT.md` and `TECH.md`.
