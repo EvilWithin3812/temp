@@ -67,7 +67,7 @@ describe('mock Buy & Sell: DMs', () => {
   it('tracks unread with a read cursor, and sending moves it', async () => {
     const c = clock();
     const api = createMockApi({ signedIn: true, now: c.now });
-    const [seeded] = await api.messages.list();
+    const seeded = (await api.messages.list()).find((x) => x.id === 'dm1');
     expect(seeded).toMatchObject({ id: 'dm1', role: 'seller', other: { name: 'Riya', enrollment: 'E24BBAU0332' }, unread: 1 });
     expect(seeded!.lastMessage).toMatchObject({ mine: false, text: 'Could I pick it up from B-block tonight?' });
 
@@ -78,7 +78,7 @@ describe('mock Buy & Sell: DMs', () => {
     c.advance(1000);
     const sent = await api.messages.send('dm1', '  Yes, after 8  ');
     expect(sent).toMatchObject({ mine: true, text: 'Yes, after 8', conversationId: 'dm1' });
-    const [after] = await api.messages.list();
+    const after = (await api.messages.list()).find((x) => x.id === 'dm1');
     expect(after!.lastMessage).toMatchObject({ mine: true, text: 'Yes, after 8' });
     expect(after!.updatedAt).toBe(sent.sentAt);
   });
@@ -86,7 +86,7 @@ describe('mock Buy & Sell: DMs', () => {
   it('shows the listing as SOLD inside the DM once the seller marks it sold', async () => {
     const api = createMockApi({ signedIn: true });
     await api.market.markSold('s5');
-    expect((await api.messages.get('dm1')).listing.status).toBe('sold');
+    expect((await api.messages.get('dm1')).subject).toMatchObject({ kind: 'listing', status: 'sold' });
   });
 
   it('lists the most recently active conversation first', async () => {
@@ -95,7 +95,7 @@ describe('mock Buy & Sell: DMs', () => {
     const { conversationId } = await api.market.messageSeller('s2');
     c.advance(1000);
     await api.messages.send(conversationId, 'Hi! Still have the books?');
-    expect((await api.messages.list()).map((x) => x.id)).toEqual([conversationId, 'dm1']);
+    expect((await api.messages.list()).map((x) => x.id)).toEqual([conversationId, 'dm1', 'dm2']);
   });
 
   it('rejects empty and too-long messages, and unknown conversations', async () => {

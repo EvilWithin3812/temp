@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { DM_MAX_LENGTH } from '@circle/shared';
 import { useConversation, useDmMessages, useSendDm } from '../features/messages/hooks';
-import { roleLabel } from '../features/messages/view';
+import { SubjectStrip } from '../features/messages/SubjectStrip';
+import { dmIntro } from '../features/messages/view';
 import { groupMessages } from '../features/plans/groupMessages';
+import { RequestBanner } from '../features/sports/RequestBanner';
 import { EmptyState, Icon, Screen, useToast, VerifiedCheck } from '../ui';
-import { dayLabel, rupees } from '../lib/format';
+import { dayLabel } from '../lib/format';
 import { cx } from '../lib/cx';
 import chat from './ChatScreen.module.css';
 import s from './DmScreen.module.css';
@@ -15,8 +17,9 @@ const BACK = '/plans?tab=messages';
 const COUNTER_FROM = DM_MAX_LENGTH - 100;
 
 /**
- * Buy & Sell DM: one-to-one between a buyer and the seller, about one listing. Both sides see each
- * other's display name and enrollment number (never the email). Polls while open.
+ * DM: one-to-one, about one listing (buyer ⇄ seller) or one match (player ⇄ organizer). Buy & Sell
+ * shows the other side's display name and enrollment number; Sports shows the display name only.
+ * Never the email. A match DM also carries the join request. Polls while open.
  */
 export function DmScreen() {
   const { conversationId = '' } = useParams();
@@ -65,7 +68,7 @@ export function DmScreen() {
         </button>
         <div className={chat.head}>
           <h1 className={chat.headTitle} style={{ margin: 0 }}>{c?.other.name ?? ''}</h1>
-          {c && (
+          {c?.other.enrollment && (
             <span className={s.headSub}>
               <VerifiedCheck size={12} />
               {c.other.enrollment}
@@ -75,27 +78,12 @@ export function DmScreen() {
         <span />
       </header>
 
-      {c && (
-        <section className={s.strip} aria-label="Listing">
-          <span className={s.stripPhoto} aria-hidden="true" />
-          <span className={s.stripText}>
-            <span className={s.stripTitle}>{c.listing.title}</span>
-            <span className={s.stripMeta}>
-              <span className={s.price}>{rupees(c.listing.pricePaise)}</span>
-              {c.listing.status === 'sold' && <span className={s.soldTag}>SOLD</span>}
-            </span>
-          </span>
-          <span className={s.role}>{roleLabel(c.role)}</span>
-        </section>
-      )}
+      {c && <SubjectStrip conversation={c} />}
+      {c?.subject.kind === 'match' && <RequestBanner conversation={c} subject={c.subject} />}
 
       <div ref={logRef} className={chat.log} role="log" aria-label="Messages" aria-live="polite">
         {messages.isSuccess && rows.length === 0 && c && (
-          <p className={s.start}>
-            {c.role === 'buyer'
-              ? `Say hi to ${c.other.name} and ask about the ${c.listing.title.toLowerCase()}.`
-              : `${c.other.name} hasn't written yet.`}
-          </p>
+          <p className={s.start}>{dmIntro(c)}</p>
         )}
         {rows.map((row) =>
           row.kind === 'day' ? (
@@ -117,7 +105,9 @@ export function DmScreen() {
       </div>
 
       <footer className={chat.composer}>
-        <p className={s.note}>Meet on campus and pay in person. Circle never handles payments.</p>
+        {c?.subject.kind === 'listing' && (
+          <p className={s.note}>Meet on campus and pay in person. Circle never handles payments.</p>
+        )}
         <form className={chat.field} onSubmit={onSubmit}>
           <label className="visually-hidden" htmlFor="dm-draft">Message</label>
           <input

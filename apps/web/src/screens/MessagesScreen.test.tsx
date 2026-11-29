@@ -19,7 +19,7 @@ describe('Plans → Messages', () => {
     renderApp({ path: '/plans?tab=messages' });
     expect(await screen.findByRole('radio', { name: 'Messages' })).toHaveAttribute('aria-checked', 'true');
     const list = await screen.findByRole('list', { name: 'Conversations' });
-    const row = within(list).getByRole('link', { name: /Riya/ });
+    const row = within(list).getByRole('link', { name: /Study lamp/ });
     expect(row).toHaveTextContent('E24BBAU0332');
     expect(within(row).getByRole('img', { name: 'Verified student' })).toBeInTheDocument();
     expect(row).toHaveTextContent('Study lamp + extension board · ₹350');
@@ -31,15 +31,15 @@ describe('Plans → Messages', () => {
   it('counts DM unread in the nav Plans badge', async () => {
     renderApp({ path: '/plans?tab=messages' });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    // 2 unread in the IGI ride chat + 1 unread DM.
-    expect(await within(nav).findByRole('link', { name: 'Plans, 3 unread' })).toBeInTheDocument();
+    // 2 unread in the IGI ride chat + 1 unread Buy & Sell DM + 1 unread Sports DM.
+    expect(await within(nav).findByRole('link', { name: 'Plans, 4 unread' })).toBeInTheDocument();
   });
 
   it('shows an empty state when there are no conversations', async () => {
     const api = createMockApi({ signedIn: true });
     api.messages.list = async () => [];
     renderApp({ path: '/plans?tab=messages', api });
-    expect(await screen.findByText('No messages yet. Message a seller from Buy & Sell.')).toBeInTheDocument();
+    expect(await screen.findByText('No messages yet. Message a seller in Buy & Sell, or join a match in Sports.')).toBeInTheDocument();
   });
 });
 
@@ -67,7 +67,7 @@ describe('DM screen', () => {
     const { user } = renderApp({ path: '/messages/dm1' });
     await within(await screen.findByRole('log', { name: 'Messages' })).findByText('Could I pick it up from B-block tonight?');
     await user.click(screen.getByRole('button', { name: 'Back to Messages' }));
-    const row = within(await screen.findByRole('list', { name: 'Conversations' })).getByRole('link', { name: /Riya/ });
+    const row = within(await screen.findByRole('list', { name: 'Conversations' })).getByRole('link', { name: /Study lamp/ });
     expect(within(row).queryByLabelText(/unread/)).not.toBeInTheDocument();
   });
 

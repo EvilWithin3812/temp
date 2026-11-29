@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import type { CreateListingInput, CreateLostItemInput, CreateMatchInput, CreateRideInput } from '@circle/shared';
+import type { CreateListingInput, CreateLostItemInput, CreateRideInput } from '@circle/shared';
 import { useApi } from '../../api';
 import { qk } from '../queryKeys';
 
@@ -76,35 +76,6 @@ export function useMessageSeller() {
     onSuccess: ({ conversationId }) => {
       void qc.invalidateQueries({ queryKey: qk.conversations });
       navigate(`/messages/${conversationId}`);
-    },
-  });
-}
-
-export function useMatches() {
-  const api = useApi();
-  return useQuery({ queryKey: qk.matches, queryFn: () => api.sports.list() });
-}
-
-export function useJoinMatch() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (matchId: string) => api.sports.join(matchId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.matches });
-      void qc.invalidateQueries({ queryKey: qk.plans });
-    },
-  });
-}
-
-export function useCreateMatch() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateMatchInput) => api.sports.create(input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.matches });
-      void qc.invalidateQueries({ queryKey: qk.plans });
     },
   });
 }

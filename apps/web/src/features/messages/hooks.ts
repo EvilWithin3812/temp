@@ -11,7 +11,7 @@ const isNotFound = (err: unknown) => err instanceof ApiError && err.code === 'no
 /** A missing conversation won't appear on retry: show the empty state straight away. */
 const retryUnlessNotFound = (failures: number, err: unknown) => !isNotFound(err) && failures < 1;
 
-/** My Buy & Sell DMs, most recently active first. */
+/** My DMs (Buy & Sell and Sports), most recently active first. */
 export function useConversations() {
   const api = useApi();
   const signedIn = useSessionStatus() === 'signed_in';
@@ -23,11 +23,29 @@ export function useDmUnread(): number {
   return useConversations().data?.reduce((n, c) => n + c.unread, 0) ?? 0;
 }
 
+/** What of a conversation can change while it's open: a listing's SOLD, a match's request and Need N. */
+const subjectKey = (c: Conversation | undefined) => (c ? JSON.stringify(c.subject) : undefined);
+
+/**
+ * One DM, polled while open like its messages, so a player sees "You're in" (and the new Need N)
+ * as soon as the organizer accepts. When the subject changes, the lists that show it refresh too.
+ */
 export function useConversation(conversationId: string) {
   const api = useApi();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: qk.conversation(conversationId),
-    queryFn: () => api.messages.get(conversationId),
+    queryFn: async () => {
+      const before = subjectKey(qc.getQueryData<Conversation>(qk.conversation(conversationId)));
+      const c = await api.messages.get(conversationId);
+      if (before !== undefined && before !== subjectKey(c)) {
+        void qc.invalidateQueries({ queryKey: qk.matches });
+        void qc.invalidateQueries({ queryKey: qk.myMatches });
+        void qc.invalidateQueries({ queryKey: qk.conversations });
+      }
+      return c;
+    },
+    refetchInterval: (query) => (query.state.status === 'error' ? false : DM_POLL_MS),
     retry: retryUnlessNotFound,
   });
 }

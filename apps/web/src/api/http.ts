@@ -1,4 +1,4 @@
-import { conversation, dmMessage, listing, type CreateListingInput } from '@circle/shared';
+import { conversation, dmMessage, listing, match, type CreateListingInput, type CreateMatchInput } from '@circle/shared';
 import { getDevUser } from './devUser';
 import type { CircleApi } from './types';
 import { ApiError } from './types';
@@ -29,6 +29,9 @@ const stringFields = <K extends string>(...keys: K[]): Parser<Record<K, string>>
     return { success: true, data: Object.fromEntries(keys.map((k) => [k, rec[k]])) as Record<K, string> };
   },
 });
+
+/** A 204 reply: no body to check. */
+const noContent: Parser<void> = { safeParse: () => ({ success: true, data: undefined }) };
 
 /** Server error codes (`{ error: { code } }`) → the client's `ApiError` codes. */
 const ERROR_CODES: Record<string, ApiErrorCode> = {
@@ -88,8 +91,8 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
 }
 
 /**
- * Real HTTP client. Buy & Sell (`market`, `messages`) talks to the API; every other module isn't
- * built on the backend yet and reports `unavailable` (createApi keeps those on the mock).
+ * Real HTTP client. Buy & Sell (`market`, `messages`) and `sports` talk to the API; every other
+ * module isn't built on the backend yet and reports `unavailable` (createApi keeps those on the mock).
  */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
@@ -118,7 +121,16 @@ export function createHttpApi(baseUrl: string): CircleApi {
       messages: (conversationId) => request('GET', `/messages/${id(conversationId)}/messages`, arrayOf(dmMessage)),
       send: (conversationId, text) => request('POST', `/messages/${id(conversationId)}/messages`, dmMessage, { text }),
     },
-    sports: stub(['list', 'create', 'join']),
+    sports: {
+      list: () => request('GET', '/sports/matches', arrayOf(match)),
+      create: (input: CreateMatchInput) => request('POST', '/sports/matches', match, input),
+      requestToJoin: (matchId) => request('POST', `/sports/matches/${id(matchId)}/requests`, stringFields('conversationId')),
+      messageOrganizer: (matchId) =>
+        request('POST', `/sports/matches/${id(matchId)}/conversation`, stringFields('conversationId')),
+      decideRequest: (requestId, decision) => request('POST', `/sports/requests/${id(requestId)}/${decision}`, noContent),
+      withdrawRequest: (requestId) => request('POST', `/sports/requests/${id(requestId)}/withdraw`, noContent),
+      mine: () => request('GET', '/sports/mine', arrayOf(match)),
+    },
     lostFound: stub(['list', 'create']),
     plans: stub(['list', 'get', 'messages', 'send', 'setMuted', 'leave', 'cancel']),
     me: stub(['updateVisibility', 'myPosts']),

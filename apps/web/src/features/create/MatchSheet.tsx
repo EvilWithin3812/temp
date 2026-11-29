@@ -4,7 +4,7 @@ import { SPORTS } from '@circle/shared';
 import { useCreateFlow } from '../../app/create/CreateFlowProvider';
 import { Icon, Sheet, Stepper, useToast } from '../../ui';
 import { cx } from '../../lib/cx';
-import { useCreateMatch } from '../explore/hooks';
+import { useCreateMatch } from '../sports/hooks';
 import { DayPicker } from './DayPicker';
 import {
   checkMatch, initialMatchDraft, MATCH_MAX_PLAYERS, MATCH_MIN_PLAYERS, MATCH_TIME_STEP, matchSummary, playersNeeded,
@@ -35,7 +35,7 @@ export function MatchSheet({ submitting, error, onClose }: CreateSheetProps) {
     if (!check.ok) return;
     const match = await submit(() => createMatch.mutateAsync(check.input));
     if (!match) return;
-    toast('Match posted. The chat is in Plans.');
+    toast('Posted. Requests will come to your Messages.');
     navigate('/explore/sports');
   };
 

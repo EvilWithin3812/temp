@@ -72,7 +72,7 @@ export interface CircleApi {
      */
     messageSeller(listingId: string): Promise<{ conversationId: string }>;
   };
-  /** Buy & Sell DMs: one-to-one, one conversation per (listing, buyer). Shown under Plans → Messages. */
+  /** DMs about a listing (Buy & Sell) or a match (Sports). One-to-one. Shown under Plans → Messages. */
   messages: {
     /** My conversations, most recently active first. */
     list(): Promise<Conversation[]>;
@@ -81,10 +81,28 @@ export interface CircleApi {
     messages(conversationId: string): Promise<DmMessage[]>;
     send(conversationId: string, text: string): Promise<DmMessage>;
   };
+  /**
+   * Sports: an organizer posts a match; others ask to join through a DM with the organizer.
+   * No group chat. The organizer accepts (fills one spot) or declines in that DM.
+   */
   sports: {
+    /** Upcoming matches, recruiting first, full ones last (`compareMatches`). */
     list(): Promise<Match[]>;
     create(input: CreateMatchInput): Promise<Match>;
-    join(matchId: string): Promise<{ match: Match; planId: string }>;
+    /**
+     * "I'm in": opens (or reuses) my DM with the organizer and files a join request.
+     * `forbidden` on my own match; `conflict` if it isn't recruiting (use `messageOrganizer`).
+     * Already requested or accepted → just returns the DM.
+     */
+    requestToJoin(matchId: string): Promise<{ conversationId: string }>;
+    /** Opens (or reuses) my DM with the organizer without asking to join (e.g. the match is full). */
+    messageOrganizer(matchId: string): Promise<{ conversationId: string }>;
+    /** Organizer only: requested → accepted (fills a spot; `conflict` if full) or → declined. */
+    decideRequest(requestId: string, decision: 'accept' | 'decline'): Promise<void>;
+    /** Player only: requested → withdrawn. */
+    withdrawRequest(requestId: string): Promise<void>;
+    /** Upcoming matches I organize or was accepted into, soonest first. Shown in Plans. */
+    mine(): Promise<Match[]>;
   };
   lostFound: {
     list(): Promise<LostItem[]>;

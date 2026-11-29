@@ -1,0 +1,9 @@
+.banner {
+  flex: none; margin: 8px 16px 0; padding: 12px 16px; border-radius: var(--radius-card-lg);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
+}
+.pending { background: var(--cobalt-soft); color: var(--cobalt-text); }
+.positive { background: var(--ink); color: #fff; }
+.neutral { background: var(--chip); color: var(--ink-2); }
+.text { margin: 0; flex: 1 1 160px; font-size: 14px; font-weight: 600; line-height: 19px; }
+.actions { display: flex; gap: 8px; }

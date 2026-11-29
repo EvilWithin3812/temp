@@ -1,19 +1,5 @@
-/* Buy & Sell DM. Layout, log and composer come from ChatScreen.module.css; these are the extras. */
+/* DM screen. Layout, log and composer come from ChatScreen.module.css; these are the extras. */
 .headSub { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
-.strip {
-  flex: none; margin: 0 16px; padding: 12px 16px; border-radius: var(--radius-card-lg); background: var(--card);
-  display: flex; align-items: center; gap: 12px;
-}
-.stripPhoto { flex: none; width: 44px; height: 44px; border-radius: 12px; background: #efede8; }
-.stripText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.stripTitle { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stripMeta { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.price { font-weight: 600; color: var(--ink); }
-.soldTag {
-  height: 18px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--ink); color: #fff;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.06em; display: inline-flex; align-items: center;
-}
-.role { flex: none; font-size: 11px; font-weight: 600; color: var(--cobalt-text); background: var(--cobalt-soft); padding: 3px 9px; border-radius: var(--radius-pill); }
 .note { margin: 0 8px 8px; font-size: 12px; line-height: 17px; color: var(--muted); text-align: center; }
 .counter { flex: none; font-size: 12px; color: var(--muted); }
 .start { align-self: center; margin: 24px 12px; font-size: 13px; line-height: 19px; color: var(--muted); text-align: center; }

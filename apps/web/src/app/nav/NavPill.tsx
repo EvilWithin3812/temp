@@ -17,7 +17,7 @@ const TABS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> 
 export function NavPill() {
   const { state, openMenu } = useCreateFlow();
   const menuOpen = state.status === 'menu_open';
-  // Unmuted plan chats plus Buy & Sell DMs: both live under Plans.
+  // Unmuted plan chats plus DMs (Buy & Sell and Sports): both live under Plans.
   const unread = (usePlans().data?.reduce((n, p) => n + (p.muted ? 0 : p.unread), 0) ?? 0) + useDmUnread();
 
   const tab = (t: (typeof TABS)[number]) => (

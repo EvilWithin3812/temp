@@ -137,7 +137,7 @@ describe('create sheets', () => {
       // The seeded football match needs 3; ours needs 7 and we're already in it.
       const ours = (await screen.findByText('Need 7')).closest('li')!;
       expect(ours).toHaveAccessibleName(/^Football, /);
-      expect(screen.getByRole('status')).toHaveTextContent('Match posted. The chat is in Plans.');
+      expect(screen.getByRole('status')).toHaveTextContent('Posted. Requests will come to your Messages.');
       expect(within(ours).queryByRole('button', { name: "I'm in" })).not.toBeInTheDocument();
     });
   });

@@ -1,4 +1,4 @@
-import type { ChatMessage, Listing, LostItem, Match, Notification, Plan, PlanMember, Ride, TopicId } from '@circle/shared';
+import type { ChatMessage, JoinRequestStatus, Listing, LostItem, Match, Notification, Plan, PlanMember, Ride, TopicId } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
 
 /**
@@ -145,12 +145,15 @@ export function seedListings(): Listing[] {
   ];
 }
 
-/** A Buy & Sell DM: one per (listing, buyer). Participants are author ids, never emails. */
+/**
+ * A DM: one-to-one, about one subject. One per (listing, buyer) or (match, player).
+ * `starterId` is the buyer / player, `ownerId` the seller / organizer. Author ids, never emails.
+ */
 export interface ConversationRow {
   id: string;
-  listingId: string;
-  buyerId: string;
-  sellerId: string;
+  subject: { kind: 'listing'; listingId: string } | { kind: 'match'; matchId: string };
+  starterId: string;
+  ownerId: string;
   createdAt: string;
   /** Read cursor per participant: how many messages of this conversation they have seen. */
   readCount: Record<string, number>;
@@ -164,24 +167,60 @@ export interface DmRow {
   sentAt: string;
 }
 
-/** Riya asked about my (Kabir's) study lamp; I've read her first message, not the second. */
+/**
+ * Riya asked about my (Kabir's) study lamp; I've read her first message, not the second.
+ * She also asked to join my Cricket match; I haven't read that yet.
+ */
 export function seedConversations(): ConversationRow[] {
-  return [{ id: 'dm1', listingId: 's5', buyerId: 'a_332', sellerId: ME_AUTHOR_ID, createdAt: minutesAgo(180), readCount: { a_332: 2, [ME_AUTHOR_ID]: 1 } }];
+  return [
+    { id: 'dm1', subject: { kind: 'listing', listingId: 's5' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(180), readCount: { a_332: 2, [ME_AUTHOR_ID]: 1 } },
+    { id: 'dm2', subject: { kind: 'match', matchId: 'm3' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(40), readCount: { a_332: 1, [ME_AUTHOR_ID]: 0 } },
+  ];
 }
 
 export function seedDms(): DmRow[] {
   return [
     { id: 'd1', conversationId: 'dm1', senderId: 'a_332', text: 'Hi! Is the study lamp still available?', sentAt: minutesAgo(180) },
     { id: 'd2', conversationId: 'dm1', senderId: 'a_332', text: 'Could I pick it up from B-block tonight?', sentAt: minutesAgo(25) },
+    { id: 'd3', conversationId: 'dm2', senderId: 'a_332', text: 'Can I join? I bowl medium pace.', sentAt: minutesAgo(40) },
   ];
 }
 
-export function seedMatches(): Match[] {
+/** A match as stored: the organizer is an author id; `organizer`, `isMine` etc. are projected per viewer. */
+export interface MatchRow extends Pick<Match, 'id' | 'sport' | 'startsAt' | 'playersTotal' | 'playersIn' | 'venue' | 'level' | 'status'> {
+  organizerId: string;
+}
+
+/** A join request: one per (match, player). See `@circle/shared` → sports. */
+export interface JoinRequestRow {
+  id: string;
+  matchId: string;
+  playerId: string;
+  status: JoinRequestStatus;
+}
+
+/**
+ * Today at `hours`, or (late at night, once that's long gone) a couple of hours from now, so
+ * the "today" match never drops out of the list while someone is clicking around.
+ */
+function laterToday(hours: number, now = new Date()): string {
+  const iso = at(0, hours, 0, now);
+  return new Date(iso).getTime() > now.getTime() ? iso : new Date(now.getTime() + 2 * 3_600_000).toISOString();
+}
+
+export function seedMatches(): MatchRow[] {
   return [
-    { id: 'm1', sport: 'Badminton', startsAt: at(0, 19, 0), playersTotal: 4, members: [member('a_451', true), member('a_118'), member('a_907')], venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', joinedByMe: false },
-    { id: 'm2', sport: 'Football', startsAt: at(1, 6, 30), playersTotal: 10, members: [member('a_213', true), member('a_332'), member('a_118'), member('a_451'), member('a_907'), member('a_118'), member('a_451')].map((m, i) => ({ ...m, memberId: `${m.memberId}_${i}` })), venue: 'Main ground', level: 'Any level', status: 'recruiting', joinedByMe: false },
-    { id: 'm3', sport: 'Cricket', startsAt: at(6, 16, 0), playersTotal: 8, members: [member('a_907', true), member('a_332'), member('a_213'), member('a_118')], venue: 'Nets', level: 'Casual', status: 'recruiting', joinedByMe: false },
+    { id: 'm1', sport: 'Badminton', startsAt: laterToday(19), playersTotal: 4, playersIn: 3, venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', organizerId: 'a_451' },
+    { id: 'm2', sport: 'Football', startsAt: at(1, 18, 30), playersTotal: 10, playersIn: 7, venue: 'Main ground', level: 'Any level', status: 'recruiting', organizerId: 'a_213' },
+    // Mine (Kabir's): Riya asked to join, see seedJoinRequests + dm2.
+    { id: 'm3', sport: 'Cricket', startsAt: at(3, 16, 0), playersTotal: 8, playersIn: 5, venue: 'Nets', level: 'Casual', status: 'recruiting', organizerId: ME_AUTHOR_ID },
+    // Full: sorts below every recruiting match.
+    { id: 'm4', sport: 'Table tennis', startsAt: at(2, 17, 0), playersTotal: 2, playersIn: 2, venue: 'Sports complex', level: 'Any level', status: 'full', organizerId: 'a_907' },
   ];
+}
+
+export function seedJoinRequests(): JoinRequestRow[] {
+  return [{ id: 'jr1', matchId: 'm3', playerId: 'a_332', status: 'requested' }];
 }
 
 export interface LostRow extends Omit<LostItem, 'author' | 'isMine'> {
@@ -198,11 +237,10 @@ export function seedLostItems(): LostRow[] {
   ];
 }
 
+/** Group-chat plans are rides only; matches have no group chat (they show in Plans via `sports.mine()`). */
 export function seedPlans(): Plan[] {
   return [
-    { id: 'plan_m1', kind: 'match', refId: 'm1', title: 'Badminton doubles', subtitle: 'Indoor court 2 · 4 of 4, match on', startsAt: at(0, 19, 0), unread: 0, muted: false, isOrganizer: false, chat: 'active' },
     { id: 'plan_ride1', kind: 'ride', refId: 'ride1', title: 'IGI Airport ride', subtitle: 'Main gate · 2 of 4 seats', startsAt: at(6, 5, 30), unread: 2, muted: false, isOrganizer: false, chat: 'active' },
-    { id: 'plan_m2', kind: 'match', refId: 'm2', title: '5-a-side football', subtitle: 'Main ground · 7 of 10', startsAt: at(8, 6, 30), unread: 0, muted: true, isOrganizer: false, chat: 'active' },
   ];
 }
 
@@ -215,8 +253,6 @@ export function seedMessages(): ChatMessage[] {
     m('c3', 'plan_ride1', 'Meera', 279, 'One cabin bag and a backpack okay?'),
     m('c4', 'plan_ride1', 'Aarav', 200, 'Yep, just no big suitcases.'),
     m('c5', 'plan_ride1', 'Aarav', 30, "Welcome! Around ₹850 total, we'll split after."),
-    m('c6', 'plan_m1', 'Aarav', 90, 'Court 2 is booked from 7. Bring your own shuttles.'),
-    m('c7', 'plan_m2', 'Meera', 600, 'Bibs are with me. See you at 6:30.'),
   ];
 }
 

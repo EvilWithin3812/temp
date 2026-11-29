@@ -29,7 +29,7 @@ describe('createApi wiring', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('with VITE_API_URL, only market and messages go over HTTP', async () => {
+  it('with VITE_API_URL, only market, messages and sports go over HTTP', async () => {
     const fetchMock = stubFetch(200, [listing]);
     const api = createApi({ VITE_USE_MOCKS: 'false', VITE_API_URL: '/api' });
     expect(await api.market.list()).toEqual([listing]);
@@ -37,6 +37,67 @@ describe('createApi wiring', () => {
     fetchMock.mockClear();
     expect((await api.rides.list()).length).toBeGreaterThan(0); // still the mock
     expect(fetchMock).not.toHaveBeenCalled();
+    stubFetch(200, [match]);
+    expect(await api.sports.list()).toEqual([match]);
+  });
+});
+
+const match = {
+  id: 'm1', sport: 'Badminton', startsAt: '2026-11-29T13:30:00.000Z', playersTotal: 4, playersIn: 3, venue: 'Court 2',
+  status: 'recruiting', organizer: { name: 'Aarav' }, isMine: false, myRequest: 'none', conversationId: null,
+};
+
+describe('HTTP sports', () => {
+  it('lists, creates and loads my matches', async () => {
+    const api = createHttpApi('/api');
+    let fetchMock = stubFetch(200, [match]);
+    expect(await api.sports.list()).toEqual([match]);
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/sports/matches');
+    fetchMock = stubFetch(200, [match]);
+    await api.sports.mine();
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/sports/mine');
+    fetchMock = stubFetch(201, { ...match, isMine: true });
+    const input = { sport: 'Badminton' as const, startsAt: match.startsAt, playersTotal: 4, playersAlreadyIn: 2 };
+    expect((await api.sports.create(input)).isMine).toBe(true);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify(input) });
+  });
+
+  it('requests to join and messages the organizer, returning the DM', async () => {
+    const api = createHttpApi('/api');
+    let fetchMock = stubFetch(200, { conversationId: 'c1' });
+    expect(await api.sports.requestToJoin('m 1')).toEqual({ conversationId: 'c1' });
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/sports/matches/m%201/requests');
+    fetchMock = stubFetch(200, { conversationId: 'c2' });
+    expect(await api.sports.messageOrganizer('m1')).toEqual({ conversationId: 'c2' });
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/sports/matches/m1/conversation');
+    stubFetch(409, { error: { code: 'conflict', message: 'Full' } });
+    await expect(api.sports.requestToJoin('m1')).rejects.toMatchObject({ code: 'conflict', message: 'Full' });
+  });
+
+  it('accepts, declines and withdraws with 204 replies', async () => {
+    const api = createHttpApi('/api');
+    const noContent = () => {
+      const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }));
+      vi.stubGlobal('fetch', f);
+      return f;
+    };
+    let f = noContent();
+    await expect(api.sports.decideRequest('r1', 'accept')).resolves.toBeUndefined();
+    expect(f.mock.calls[0]).toEqual(['/api/sports/requests/r1/accept', expect.objectContaining({ method: 'POST' })]);
+    f = noContent();
+    await api.sports.decideRequest('r1', 'decline');
+    expect(f.mock.calls[0]![0]).toBe('/api/sports/requests/r1/decline');
+    f = noContent();
+    await api.sports.withdrawRequest('r1');
+    expect(f.mock.calls[0]![0]).toBe('/api/sports/requests/r1/withdraw');
+    stubFetch(404, { error: { code: 'not_found', message: 'Gone' } });
+    await expect(api.sports.withdrawRequest('r1')).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('rejects a match reply that leaks fields of the wrong shape', async () => {
+    const api = createHttpApi('/api');
+    stubFetch(200, [{ ...match, organizer: { enrollment: 'E22CSEU0451' } }]);
+    await expect(api.sports.list()).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
 

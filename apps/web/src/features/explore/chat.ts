@@ -2,9 +2,9 @@ import type { Plan } from '@circle/shared';
 import { useNavigate } from 'react-router';
 import { useToast } from '../../ui';
 import { usePlans } from '../plans/hooks';
-import { useJoinMatch, useJoinRide } from './hooks';
+import { useJoinRide } from './hooks';
 
-/** The plan (and so the chat) behind a ride or match the student is in, once Plans has loaded. */
+/** The plan (and so the group chat) behind a ride the student is in, once Plans has loaded. Matches have no group chat. */
 export function usePlanFor(kind: Plan['kind'], refId: string): Plan | undefined {
   return usePlans().data?.find((p) => p.kind === kind && p.refId === refId);
 }
@@ -21,22 +21,6 @@ export function useJoinRideAndOpenChat() {
   const run = async (rideId: string) => {
     try {
       const { planId } = await join.mutateAsync(rideId);
-      navigate(planChatPath(planId));
-    } catch (err) {
-      toast(messageOf(err));
-    }
-  };
-  return { join: run, pendingId: join.isPending ? join.variables : undefined };
-}
-
-/** "I'm in" on a match, then open the match chat. */
-export function useJoinMatchAndOpenChat() {
-  const join = useJoinMatch();
-  const navigate = useNavigate();
-  const toast = useToast();
-  const run = async (matchId: string) => {
-    try {
-      const { planId } = await join.mutateAsync(matchId);
       navigate(planChatPath(planId));
     } catch (err) {
       toast(messageOf(err));

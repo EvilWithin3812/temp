@@ -92,13 +92,32 @@ describe('ride view', () => {
 });
 
 describe('match view', () => {
-  const m = { playersTotal: 4, members: [member(), member()] };
-  it('derives actions and need', () => {
-    expect(matchAction({ status: 'recruiting', joinedByMe: false })).toBe('join');
-    expect(matchAction({ status: 'recruiting', joinedByMe: true })).toBe('open_chat');
-    expect(matchAction({ status: 'full', joinedByMe: false })).toBe('full');
-    expect(matchAction({ status: 'cancelled', joinedByMe: true })).toBe('cancelled');
-    expect(needLabel(m)).toBe('Need 2');
-    expect(needLabel({ ...m, playersTotal: 2 })).toBe('Full');
+  type A = Parameters<typeof matchAction>[0];
+  const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => matchAction({ status, myRequest, isMine });
+
+  it('my own match is "yours" while it is on', () => {
+    expect(act('recruiting', 'none', true)).toBe('yours');
+    expect(act('full', 'none', true)).toBe('yours');
+    expect(act('played', 'none', true)).toBe('played');
+    expect(act('cancelled', 'none', true)).toBe('cancelled');
+  });
+
+  it('derives the player actions from the request and the match status', () => {
+    expect(act('recruiting', 'none')).toBe('join');
+    expect(act('recruiting', 'requested')).toBe('requested');
+    expect(act('full', 'requested')).toBe('requested');
+    expect(act('recruiting', 'accepted')).toBe('accepted');
+    expect(act('full', 'accepted')).toBe('accepted');
+    expect(act('recruiting', 'declined')).toBe('ask_again');
+    expect(act('full', 'declined')).toBe('message');
+    expect(act('full', 'none')).toBe('message');
+    expect(act('played', 'accepted')).toBe('played');
+    expect(act('cancelled', 'requested')).toBe('cancelled');
+  });
+
+  it('shows Need N, or Full', () => {
+    expect(needLabel({ playersTotal: 4, playersIn: 2, status: 'recruiting' })).toBe('Need 2');
+    expect(needLabel({ playersTotal: 4, playersIn: 4, status: 'full' })).toBe('Full');
+    expect(needLabel({ playersTotal: 4, playersIn: 3, status: 'full' })).toBe('Full');
   });
 });

@@ -1,13 +1,33 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { createMockApi } from '../api/mock';
 import { renderApp } from '../test/render';
 
 describe('Plans', () => {
-  it('shows the next plan with a countdown and the later list', async () => {
+  it('merges my matches with ride plans by start time', async () => {
     renderApp({ path: '/plans' });
+    // My Cricket (in 3 days) comes before the IGI ride (in 6 days).
     const next = await screen.findByRole('region', { name: 'Next up' });
-    expect(within(next).getByRole('heading', { name: 'Badminton doubles' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /IGI Airport ride/ })).toBeInTheDocument();
+    expect(within(next).getByRole('heading', { name: 'Cricket' })).toBeInTheDocument();
+    expect(next).toHaveTextContent('5 of 8');
+    expect(within(next).getByText('Yours')).toBeInTheDocument();
+    // The organizer goes to Messages, where requests arrive. No group chat for matches.
+    expect(within(next).getByRole('link', { name: 'See requests' })).toHaveAttribute('href', '/plans?tab=messages');
+    expect(screen.getByRole('link', { name: /IGI Airport ride/ })).toHaveAttribute('href', '/plans/plan_ride1');
+    expect(screen.queryByText(/Badminton/)).not.toBeInTheDocument(); // not in it
+  });
+
+  it('shows a match I was accepted into, opening its DM', async () => {
+    const api = createMockApi({ signedIn: true });
+    api.sports.mine = async () => [{
+      id: 'm1', sport: 'Badminton', startsAt: new Date(Date.now() + 86_400_000 * 9).toISOString(), playersTotal: 4, playersIn: 4,
+      status: 'full', organizer: { name: 'Aarav' }, isMine: false, myRequest: 'accepted', conversationId: 'dm_x',
+    }];
+    renderApp({ path: '/plans', api });
+    const row = await screen.findByRole('link', { name: /Badminton/ });
+    expect(row).toHaveAttribute('href', '/messages/dm_x');
+    expect(row).toHaveTextContent('4 of 4');
+    expect(row).not.toHaveTextContent('Yours');
   });
 
   it('leaving a plan removes it', async () => {

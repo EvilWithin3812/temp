@@ -11,12 +11,14 @@ export const qk = {
   ride: (id: string) => ['ride', id] as const,
   listings: ['listings'] as const,
   matches: ['matches'] as const,
+  /** Upcoming matches I organize or was accepted into (Plans). */
+  myMatches: ['myMatches'] as const,
   lost: ['lost'] as const,
   plans: ['plans'] as const,
   plan: (id: string) => ['plan', id] as const,
   messages: (id: string) => ['messages', id] as const,
   myPosts: ['myPosts'] as const,
-  /** Buy & Sell DMs (Plans → Messages). Separate from plan group chat (`messages`). */
+  /** DMs about a listing or a match (Plans → Messages). Separate from plan group chat (`messages`). */
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,
   dmMessages: (id: string) => ['dmMessages', id] as const,

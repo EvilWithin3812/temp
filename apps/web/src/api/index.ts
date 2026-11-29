@@ -19,13 +19,13 @@ export function liveApiUrl(env: ApiEnv = import.meta.env): string | null {
 }
 
 /**
- * Full mock by default. With VITE_API_URL set, `market` and `messages` (the only backend modules
- * so far) use the real API and everything else stays on the mock.
+ * Full mock by default. With VITE_API_URL set, `market`, `messages` and `sports` (the backend
+ * modules so far) use the real API and everything else stays on the mock.
  */
 export function createApi(env: ApiEnv = import.meta.env): CircleApi {
   const mock = createMockApi();
   const url = liveApiUrl(env);
   if (!url) return mock;
   const http = createHttpApi(url);
-  return { ...mock, market: http.market, messages: http.messages };
+  return { ...mock, market: http.market, messages: http.messages, sports: http.sports };
 }
