@@ -54,7 +54,7 @@ Each developer's Claude updates **only its own section** at the end of a session
   The Postgres repositories haven't run against a real database yet.
 - Notes for Ansh: `CircleApi` gained `market.markSold`, `market.messageSeller` and `messages.*`
   (see `docs/TECH.md` → Buy & Sell API). Chats now come in two kinds: plan group chats and
-  Buy & Sell DMs. `CLAUDE.md` §7 doesn't list the `apps/api` commands yet.
+  Buy & Sell DMs. Backend commands are in `apps/api/README.md`.
 
 **2026-11-29**
 - Done: sign-in is now **Continue with Microsoft only**, Bennett directory and `@bennett.edu.in`
