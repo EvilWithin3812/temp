@@ -13,4 +13,11 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
-_No entries yet._
+**2026-11-29**
+- Done: sign-in is now **Continue with Microsoft only**, Bennett directory and `@bennett.edu.in`
+  accounts only. Email-code fallback removed from `PRODUCT.md` and `TECH.md`.
+- Done: backend framework switched from Fastify to **Express 5** (we know Express); conventions
+  added to `TECH.md` → Code structure.
+- Next: start the app skeleton (frontend on mock data).
+- Notes for Ansh: the sign-in mockup (`design/screens/PSignIn.dc.html`) and the design canvas
+  still show "Email me a code instead"; those screens are outdated.
