@@ -10,11 +10,6 @@ function ordinalSuffix(n: number): string {
   return ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th';
 }
 
-/** People are always shown by first name in rides, matches, plans and chats. */
-export function firstName(fullName: string): string {
-  return fullName.trim().split(/\s+/)[0] ?? '';
-}
-
 export function initials(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   return parts.slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '?';

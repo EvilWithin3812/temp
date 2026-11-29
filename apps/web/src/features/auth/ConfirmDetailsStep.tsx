@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ConfirmDetailsInput, PendingDetails } from '../../api';
 import { Button, VerifiedCheck } from '../../ui';
-import { batchLabel, firstName, initials } from './details';
+import { batchLabel, initials } from './details';
 import s from './SignIn.module.css';
 
 interface ConfirmDetailsStepProps {
@@ -72,14 +72,12 @@ export function ConfirmDetailsStep({ details, entering, error, onConfirm }: Conf
         </dl>
       </div>
 
-      {fullName && <p className={s.showAs}>Plan members will see you as {firstName(fullName)}.</p>}
+      <p className={s.showAs}>Your posts stay anonymous by default. Your email is never shown.</p>
 
       {error && <span role="alert" className={s.error}>{error}</span>}
       <span className={s.grow} />
       <Button type="submit" block className={s.cta} disabled={missing !== null || entering}>
         {entering ? 'Entering…' : (missing ?? 'Enter Circle')}
-      </Button>
-      <p className={s.fine}>Your posts stay anonymous by default. Your email is never shown.</p>
-    </form>
+      </Button>    </form>
   );
 }

@@ -31,7 +31,8 @@ describe('Sign in', () => {
     // The confirm step never shows the email.
     expect(screen.queryByText(/@bennett\.edu\.in/)).not.toBeInTheDocument();
 
-    expect(screen.getByText('Plan members will see you as Kabir.')).toBeInTheDocument();
+    expect(screen.getByText('Your posts stay anonymous by default. Your email is never shown.')).toBeInTheDocument();
+    expect(screen.queryByText(/Plan members will see you/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Enter Circle' }));
 
     await screen.findByRole('heading', { name: 'Campus' });
