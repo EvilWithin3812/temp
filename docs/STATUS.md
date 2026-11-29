@@ -4,15 +4,14 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
-**2026-11-29 (preview + sign-in)**
-- Done: frontend moved from Ansh's copy into this repo; merged to `main` by Nitesh
-  (https://github.com/EvilWithin3812/temp/pull/5).
-- Done: **live preview** at https://circle.theanshsonkar.workers.dev (Cloudflare Worker on Ansh's
-  account, built from Ansh's copy `theanshsonkar/temp`, branch `ansh`). How it's set up and how to refresh it: `CLAUDE.md` §6.
+**2026-11-29 (sign-in + localhost)**
+- Done: frontend merged to `main` by Nitesh (https://github.com/EvilWithin3812/temp/pull/5).
 - Done: email-code sign-in removed from the UI, the `CircleApi` contract and the mock. Continue with
   Microsoft is the only way in. 132 tests.
-- Next: shared GitHub organization so the preview builds from this repo; settle the contract
-  questions below; then the backend (`auth`, `feed` first).
+- Decided: **no hosted preview for now.** We both check changes on localhost (`npm run dev`, see
+  `CLAUDE.md` §6). The temporary Cloudflare preview and Ansh's copy repo are dropped. The Pages-only
+  `apps/web/public/_redirects` is removed.
+- Next: settle the contract questions below, then the backend (`auth`, `feed` first).
 - Notes for Nitesh: the auth contract is now `getMe`, `signInWithMicrosoft`, `confirmDetails`,
   `signOut` only. Don't build any email-code endpoints.
 

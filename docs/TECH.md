@@ -80,3 +80,4 @@ Each one changes only through its owning module. Store the state as a single `st
 | 7 | Hangouts removed; Explore = Rides, Buy & Sell, Sports, Lost & Found |
 | 8 | One repo (`evilwithin3812/temp`), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
 | 9 | Opus orchestrator, max 2 Opus builders + 1 Sonnet helper |
+| 10 | No hosted preview for now: both developers check changes on localhost (`npm run dev`, mock data) |

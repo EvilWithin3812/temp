@@ -85,39 +85,24 @@ start work on `main`.
 
 **Deploys:** never from a Claude session. They run from GitHub Actions after the owners merge.
 
-## 6. Previews (see the UI before merging)
+## 6. Seeing changes (localhost)
 
-Every push to a branch automatically publishes the frontend to a fixed link. Both developers
-check each other's link before anything is merged to `main`.
+There is **no hosted preview** for now. Each developer runs the app on their own machine and checks
+the other's branch locally before anything is merged to `main`.
 
-| Branch | Preview link |
-|---|---|
-| `ansh` | **https://circle.theanshsonkar.workers.dev** (live) |
-| `nitesh` | *(not connected yet)* |
-| `main` | *(not connected yet)* |
+```bash
+git fetch origin && git checkout <branch> && git pull   # ansh, nitesh or main
+npm install && npm run dev                               # → http://localhost:5173
+```
 
-**How the `ansh` link works today (temporary):**
-- It's a Cloudflare **Worker** (static assets) on Ansh's Cloudflare account, connected to Ansh's
-  copy `theanshsonkar/temp`, production branch `ansh`. Ansh's Cloudflare can't see
-  `EvilWithin3812/temp` because only the repo owner can grant the Cloudflare GitHub app.
-- Build command: `npm run build` · build variables: `VITE_USE_MOCKS=true`, `NODE_VERSION=22.12.0`.
-- Deploy command (set in the Cloudflare dashboard, not in the repo): removes `apps/web/dist/_redirects`
-  (Workers reject it), writes a `wrangler.jsonc` with `assets.not_found_handling =
-  "single-page-application"`, then runs `npx wrangler deploy`.
-- **To update it** after pushing to `ansh` here: `theanshsonkar/temp` is a separate copy, not a
-  GitHub fork, so there's no Sync button. A Claude session with that repo attached pushes the
-  latest `ansh` into it, and Cloudflare rebuilds on its own in about a minute.
-- Lasting fix: move the repo into a GitHub organization both owners control, then connect that
-  repo directly so every push updates the link.
-
-- **Push small and often** (working, tested steps), so the preview stays current.
-- **Never push a broken build.** Run the production build locally before pushing; a failed
-  build means the preview doesn't update.
 - **Until the backend is hosted,** the frontend runs on **mock data** (an in-browser mock API,
-  switched on by `VITE_USE_MOCKS=true`), so every screen is clickable in the preview. Mocks live
-  in the web app only, never in backend code.
-- When you finish a visible change, tell the developer which preview link and screen to check.
-- Never open tunnels or expose ports from a Claude session. Previews come only from pushes.
+  on by default when `VITE_API_URL` is unset, or with `VITE_USE_MOCKS=true`), so every screen is
+  clickable. Mocks live in the web app only, never in backend code.
+- **Push small and often** (working, tested steps), so the other developer can pull and look.
+- **Never push a broken build.** Run `npm run check` before pushing.
+- When you finish a visible change, tell the developer which branch and screen to check.
+- Never open tunnels or expose ports from a Claude session.
+- Hosting is not decided yet (`docs/TECH.md`). Don't add hosting config until it is.
 
 ## 7. Commands
 
@@ -133,8 +118,6 @@ npm run build        # production build → apps/web/dist
 npm run check        # all of the above; run before every push
 ```
 
-Preview hosting (Cloudflare Pages, set up by Ansh): build command `npm run build`, output
-`apps/web/dist`, env `VITE_USE_MOCKS=true`. `public/_redirects` handles client-side routes.
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the build on every push. It never deploys.
 
 The cloud environment installs Postgres 16 and Redis at startup. Node 22 is available.
