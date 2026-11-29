@@ -3,6 +3,7 @@ import { Icon, type IconName } from '../../ui';
 import { cx } from '../../lib/cx';
 import { useCreateFlow } from '../create/CreateFlowProvider';
 import { usePlans } from '../../features/plans/hooks';
+import { useDmUnread } from '../../features/messages/hooks';
 import s from './NavPill.module.css';
 
 const TABS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
@@ -16,7 +17,8 @@ const TABS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> 
 export function NavPill() {
   const { state, openMenu } = useCreateFlow();
   const menuOpen = state.status === 'menu_open';
-  const unread = usePlans().data?.reduce((n, p) => n + (p.muted ? 0 : p.unread), 0) ?? 0;
+  // Unmuted plan chats plus Buy & Sell DMs: both live under Plans.
+  const unread = (usePlans().data?.reduce((n, p) => n + (p.muted ? 0 : p.unread), 0) ?? 0) + useDmUnread();
 
   const tab = (t: (typeof TABS)[number]) => (
     <NavLink

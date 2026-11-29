@@ -81,7 +81,7 @@ describe('create sheets', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Listed. Buyers can message you.');
       expect(within(item).getByText('E23BBAU0107')).toBeInTheDocument();
-      expect(within(item).getByText('Your listing')).toBeInTheDocument();
+      expect(within(item).getByRole('button', { name: 'Mark as sold' })).toBeInTheDocument();
     });
 
     it('allows at most 5 photos', async () => {

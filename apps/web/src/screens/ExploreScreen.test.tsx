@@ -111,11 +111,43 @@ describe('Explore', () => {
       expect(within(item).queryByRole('button', { name: 'Message seller' })).not.toBeInTheDocument();
     });
 
-    it('Message seller is simulated', async () => {
-      const { user } = renderApp({ path: '/explore/sell' });
+    it('hides listings sold more than 3 days ago', async () => {
+      renderApp({ path: '/explore/sell' });
+      await screen.findByRole('list', { name: 'Listings' });
+      expect(screen.queryByRole('listitem', { name: 'Firefox cycle, 21 gears' })).not.toBeInTheDocument();
+    });
+
+    it('Message seller opens a private DM with the seller', async () => {
+      const { user, router } = renderApp({ path: '/explore/sell' });
       const item = await card('Casio fx-991EX calculator');
       await user.click(within(item).getByRole('button', { name: 'Message seller' }));
-      expect(screen.getByRole('status')).toHaveTextContent('Simulated: a chat with the seller opens here.');
+      await screen.findByRole('log', { name: 'Messages' });
+      expect(router.state.location.pathname).toMatch(/^\/messages\/dm_/);
+      expect(await screen.findByRole('heading', { name: 'Ishaan' })).toBeInTheDocument();
+      expect(screen.getByText('E25CSEU0907')).toBeInTheDocument();
+    });
+
+    it('the seller marks their own listing sold after confirming', async () => {
+      const { user } = renderApp({ path: '/explore/sell' });
+      const item = await card('Study lamp + extension board');
+      expect(within(item).queryByRole('button', { name: 'Message seller' })).not.toBeInTheDocument();
+      await user.click(within(item).getByRole('button', { name: 'Mark as sold' }));
+      const sheet = screen.getByRole('dialog', { name: 'Mark as sold?' });
+      expect(sheet).toHaveTextContent('SOLD to buyers for 3 days');
+      await user.click(within(sheet).getByRole('button', { name: 'Mark as sold' }));
+      expect(await screen.findByText('Marked as sold')).toBeInTheDocument();
+      const after = await card('Study lamp + extension board');
+      expect(await within(after).findByText('SOLD')).toBeInTheDocument();
+      expect(within(after).queryByRole('button', { name: 'Mark as sold' })).not.toBeInTheDocument();
+    });
+
+    it('"Not yet" keeps the listing active', async () => {
+      const { user } = renderApp({ path: '/explore/sell' });
+      const item = await card('Study lamp + extension board');
+      await user.click(within(item).getByRole('button', { name: 'Mark as sold' }));
+      await user.click(within(screen.getByRole('dialog', { name: 'Mark as sold?' })).getByRole('button', { name: 'Not yet' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(within(item).getByRole('button', { name: 'Mark as sold' })).toBeInTheDocument();
     });
   });
 

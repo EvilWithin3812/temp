@@ -129,15 +129,50 @@ export function seedRides(): Ride[] {
 }
 
 export function seedListings(): Listing[] {
-  const l = (id: string, category: Listing['category'], title: string, rupees: number, condition: Listing['condition'], seller: string, hrs: number, status: Listing['status'] = 'active'): Listing =>
-    ({ id, category, title, pricePaise: rupees * 100, condition, seller, createdAt: hoursAgo(hrs), status, photoLabels: [title], isMine: seller === 'E23BBAU0107' });
+  const l = (id: string, category: Listing['category'], title: string, rupees: number, condition: Listing['condition'], seller: string, hrs: number, soldHrsAgo?: number): Listing => ({
+    id, category, title, pricePaise: rupees * 100, condition, seller, createdAt: hoursAgo(hrs), photoLabels: [title], isMine: seller === 'E23BBAU0107',
+    ...(soldHrsAgo === undefined ? { status: 'active' as const } : { status: 'sold' as const, soldAt: hoursAgo(soldHrsAgo) }),
+  });
   return [
     l('s1', 'Electronics', 'Keychron K2 keyboard, brown switches', 3200, 'Like new', 'E22CSEU0451', 2),
     l('s2', 'Books', 'DBMS + OS textbooks, set of two', 450, 'Good', 'E24BBAU0332', 5),
     l('s3', 'Cycles', 'Hercules cycle with lock', 2800, 'Used', 'E23MECU0118', 24),
     l('s4', 'Electronics', 'Casio fx-991EX calculator', 900, 'Like new', 'E25CSEU0907', 26),
     l('s5', 'Hostel', 'Study lamp + extension board', 350, 'Good', 'E23BBAU0107', 48),
-    l('s6', 'Hostel', 'Mini fridge, 50 L', 4500, 'Used', 'E21ECEU0213', 72, 'sold'),
+    l('s6', 'Hostel', 'Mini fridge, 50 L', 4500, 'Used', 'E21ECEU0213', 72, 24),
+    // Sold 4 days ago: past the 3-day SOLD window, so it must never show in Buy & Sell.
+    l('s7', 'Cycles', 'Firefox cycle, 21 gears', 5200, 'Good', 'E22CSEU0451', 150, 96),
+  ];
+}
+
+/** A Buy & Sell DM: one per (listing, buyer). Participants are author ids, never emails. */
+export interface ConversationRow {
+  id: string;
+  listingId: string;
+  buyerId: string;
+  sellerId: string;
+  createdAt: string;
+  /** Read cursor per participant: how many messages of this conversation they have seen. */
+  readCount: Record<string, number>;
+}
+
+export interface DmRow {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  text: string;
+  sentAt: string;
+}
+
+/** Riya asked about my (Kabir's) study lamp; I've read her first message, not the second. */
+export function seedConversations(): ConversationRow[] {
+  return [{ id: 'dm1', listingId: 's5', buyerId: 'a_332', sellerId: ME_AUTHOR_ID, createdAt: minutesAgo(180), readCount: { a_332: 2, [ME_AUTHOR_ID]: 1 } }];
+}
+
+export function seedDms(): DmRow[] {
+  return [
+    { id: 'd1', conversationId: 'dm1', senderId: 'a_332', text: 'Hi! Is the study lamp still available?', sentAt: minutesAgo(180) },
+    { id: 'd2', conversationId: 'dm1', senderId: 'a_332', text: 'Could I pick it up from B-block tonight?', sentAt: minutesAgo(25) },
   ];
 }
 

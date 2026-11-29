@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { topicLabel } from '@circle/shared';
 import { useMe, useSignOut } from '../features/session/hooks';
 import { useMyPosts, useUpdateVisibility } from '../features/me/hooks';
+import { TestingAs } from '../features/me/TestingAs';
 import { ordinalYear, planName, VISIBILITY_FIELDS, visibilityPreview } from '../features/me/visibility';
 import { Icon, Screen, Switch, useToast, VerifiedCheck } from '../ui';
 import { plural, timeAgo } from '../lib/format';
@@ -85,6 +86,8 @@ export function YouScreen() {
           </ul>
         )}
       </div>
+
+      <TestingAs />
 
       <div className={s.group} style={{ marginTop: 28 }}>
         <button type="button" className={s.row} onClick={() => toast('Blocked people stay hidden. Unblocking comes with the live app.')}>

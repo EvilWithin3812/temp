@@ -1,8 +1,12 @@
-import type { ChatMessage, Listing, LostItem, Match, Me, Plan, PlanMember, Post, PublicAuthor, Reply, Ride } from '@circle/shared';
+import {
+  isListingVisible, sendDmInput, type ChatMessage, type Conversation, type DmMessage, type Listing, type LostItem, type Match,
+  type Me, type Plan, type PlanMember, type Post, type PublicAuthor, type Reply, type Ride,
+} from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
-  IDENTITIES, ME_AUTHOR_ID, seedListings, seedLostItems, seedMatches, seedMessages, seedNotifications,
-  seedPlans, seedPosts, seedReplies, seedRides, type LostRow, type PostRow, type ReplyRow,
+  IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedListings, seedLostItems, seedMatches, seedMessages,
+  seedNotifications, seedPlans, seedPosts, seedReplies, seedRides,
+  type ConversationRow, type DmRow, type LostRow, type PostRow, type ReplyRow,
 } from './seed';
 
 const UNIVERSITY_DOMAIN = '@bennett.edu.in';
@@ -15,6 +19,8 @@ interface MockOptions {
   signedIn?: boolean;
   /** Persist the mock session across reloads (browser only). */
   persist?: boolean;
+  /** The mock's clock (sold-listing visibility, message times). Tests move it forward. */
+  now?: () => Date;
 }
 
 /**
@@ -25,6 +31,7 @@ interface MockOptions {
 export function createMockApi(options: MockOptions = {}): CircleApi {
   const latency = options.latencyMs ?? (import.meta.env.MODE === 'test' ? 0 : 180);
   const persist = options.persist ?? import.meta.env.MODE !== 'test';
+  const now = options.now ?? (() => new Date());
 
   const db = {
     posts: seedPosts(),
@@ -36,6 +43,8 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     plans: seedPlans(),
     messages: seedMessages(),
     notifications: seedNotifications(),
+    conversations: seedConversations(),
+    dms: seedDms(),
     hiddenPostIds: new Set<string>(),
     savedPostIds: new Set<string>(),
     pending: null as PendingDetails | null,
@@ -135,6 +144,36 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     const plan: Plan = { id: `plan_${refId}`, kind, refId, title, subtitle, startsAt, unread: 0, muted: false, isOrganizer, chat: 'active' };
     db.plans.push(plan);
     return plan.id;
+  };
+
+  // ---- Buy & Sell DMs (same rules as the backend's market + chat modules) ----
+  const authorIdOf = (enrollment: string) => IDENTITIES.find((i) => i.enrollment === enrollment)!.authorId;
+  const dmsOf = (conversationId: string) => db.dms.filter((m) => m.conversationId === conversationId);
+  /** Participants only; anyone else gets the same answer as a missing conversation. */
+  const findConversation = (conversationId: string): ConversationRow => {
+    const row = db.conversations.find((c) => c.id === conversationId);
+    if (!row || (row.buyerId !== ME_AUTHOR_ID && row.sellerId !== ME_AUTHOR_ID)) throw new ApiError('not_found', 'This conversation is gone.');
+    return row;
+  };
+  const toDm = (row: DmRow): DmMessage =>
+    ({ id: row.id, conversationId: row.conversationId, mine: row.senderId === ME_AUTHOR_ID, text: row.text, sentAt: row.sentAt });
+  const toConversation = (row: ConversationRow): Conversation => {
+    const listing = db.listings.find((l) => l.id === row.listingId)!;
+    const role = row.sellerId === ME_AUTHOR_ID ? 'seller' : 'buyer';
+    // The other side is shown by display name and enrollment number. Never the email.
+    const other = IDENTITIES.find((i) => i.authorId === (role === 'seller' ? row.buyerId : row.sellerId))!;
+    const msgs = dmsOf(row.id);
+    const last = msgs.at(-1);
+    const unread = msgs.slice(row.readCount[ME_AUTHOR_ID] ?? 0).filter((m) => m.senderId !== ME_AUTHOR_ID).length;
+    return {
+      id: row.id,
+      listing: { id: listing.id, title: listing.title, pricePaise: listing.pricePaise, status: listing.status },
+      role,
+      other: { name: other.firstName, enrollment: other.enrollment },
+      lastMessage: last ? { text: last.text, sentAt: last.sentAt, mine: last.senderId === ME_AUTHOR_ID } : null,
+      unread,
+      updatedAt: last?.sentAt ?? row.createdAt,
+    };
   };
 
   const signInOk = (fullName: string | null): SignInResult => {
@@ -280,13 +319,66 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     market: {
-      list: () => wait([...db.listings].sort((a, b) => b.createdAt.localeCompare(a.createdAt))),
+      list: () => {
+        const at = now();
+        return wait(db.listings.filter((l) => isListingVisible(l, at)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+      },
       create: (input) => {
         const me = requireMe();
         // Buy & Sell is never anonymous: the seller is always the enrollment number.
-        const listing: Listing = { id: id('s'), ...input, seller: me.enrollment, status: 'active', createdAt: new Date().toISOString(), isMine: true };
+        const listing: Listing = { id: id('s'), ...input, seller: me.enrollment, status: 'active', createdAt: now().toISOString(), isMine: true };
         db.listings.unshift(listing);
         return wait(listing);
+      },
+      // Listing: active → sold, seller only. `soldAt` starts the 3-day SOLD window.
+      markSold: async (listingId) => {
+        requireMe();
+        const listing = db.listings.find((l) => l.id === listingId);
+        if (!listing) return fail('not_found', 'This listing is gone.');
+        if (!listing.isMine) return fail('forbidden', 'Only the seller can mark this sold.');
+        if (listing.status !== 'active') return fail('conflict', 'This listing is no longer active.');
+        listing.status = 'sold';
+        listing.soldAt = now().toISOString();
+        return wait(listing);
+      },
+      // DM conversation: get-or-create per (listing, buyer); never with yourself; new ones only while active.
+      messageSeller: async (listingId) => {
+        requireMe();
+        const listing = db.listings.find((l) => l.id === listingId);
+        if (!listing) return fail('not_found', 'This listing is gone.');
+        if (listing.isMine) return fail('forbidden', "You can't message yourself about your own listing.");
+        const existing = db.conversations.find((c) => c.listingId === listingId && c.buyerId === ME_AUTHOR_ID);
+        if (existing) return wait({ conversationId: existing.id });
+        if (listing.status !== 'active') return fail('conflict', 'This item is no longer available.');
+        const row: ConversationRow = {
+          id: id('dm'), listingId, buyerId: ME_AUTHOR_ID, sellerId: authorIdOf(listing.seller), createdAt: now().toISOString(), readCount: {},
+        };
+        db.conversations.push(row);
+        return wait({ conversationId: row.id });
+      },
+    },
+
+    messages: {
+      list: async () => {
+        requireMe();
+        const mine = db.conversations.filter((c) => c.buyerId === ME_AUTHOR_ID || c.sellerId === ME_AUTHOR_ID).map(toConversation);
+        return wait(mine.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+      },
+      get: async (conversationId) => wait(toConversation(findConversation(conversationId))),
+      messages: async (conversationId) => {
+        const row = findConversation(conversationId);
+        const msgs = dmsOf(row.id);
+        row.readCount[ME_AUTHOR_ID] = msgs.length; // reading moves my read cursor to the end
+        return wait(msgs.map(toDm));
+      },
+      send: async (conversationId, text) => {
+        const row = findConversation(conversationId);
+        const parsed = sendDmInput.safeParse({ text });
+        if (!parsed.success) return fail('invalid', 'Write a message first.');
+        const msg: DmRow = { id: id('d'), conversationId: row.id, senderId: ME_AUTHOR_ID, text: parsed.data.text, sentAt: now().toISOString() };
+        db.dms.push(msg);
+        row.readCount[ME_AUTHOR_ID] = dmsOf(row.id).length;
+        return wait(toDm(msg));
       },
     },
 
