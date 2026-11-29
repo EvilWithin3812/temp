@@ -5,7 +5,7 @@
 | Part | Choice |
 |---|---|
 | Frontend | React + TypeScript (Vite), mobile-first |
-| Backend | Node.js + TypeScript (Fastify), Socket.IO for real-time chat |
+| Backend | Node.js + TypeScript (Express 5), Socket.IO for real-time chat |
 | Database | PostgreSQL (Redis for rate limits, sessions and real-time; NoSQL only if a real need appears) |
 | Shared | Zod schemas and types shared by frontend and backend |
 
@@ -21,6 +21,11 @@ code or config until that's written here.
   only, never its tables.
 - **Layers:** `routes` (validate input) → `service` (rules, state changes) → `repository`
   (database only). No business rules in routes, components or SQL.
+- **Express conventions:**
+  - Each module exports one `Router`, mounted under its own path (e.g. `/rides`).
+  - Every route validates its input with a shared `validate(zodSchema)` middleware, using the
+    Zod schemas from the shared package. No unvalidated `req.body`.
+  - One central error handler turns errors into responses. Routes don't build error replies.
 - **Frontend layers:** screens → feature components → design B building blocks (UI primitives).
   Data fetching lives in hooks.
 - TypeScript in strict mode. Tests for every service and state machine, plus privacy tests.
@@ -60,7 +65,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | # | Decision |
 |---|---|
 | 1 | Design **B · Premium minimal** only |
-| 2 | Node + TypeScript (Fastify) over Spring |
+| 2 | Node + TypeScript (Express 5) over Spring and Fastify (the team knows Express) |
 | 3 | Postgres first; Redis for ephemeral data; NoSQL only if needed |
 | 4 | Sign-in: Microsoft only, Bennett directory and `@bennett.edu.in` only (email-code fallback dropped) |
 | 5 | Anonymous by default; identity separated from content |
