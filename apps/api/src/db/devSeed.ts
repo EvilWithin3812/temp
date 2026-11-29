@@ -1,6 +1,7 @@
 import { MATCH_LIST_GRACE_MS, type CreateListingInput, type CreateMatchInput } from '@circle/shared';
-import type { Repositories, Services } from '../container';
-import { DEV_ACCOUNTS } from '../modules/accounts';
+import type { Clock } from '../clock';
+import type { ModuleServices, Repositories } from '../container';
+import { DEV_ACCOUNTS, devMicrosoftProfile, type AccountRef, type AccountsService } from '../modules/accounts';
 
 interface SeedListing {
   seller: string;
@@ -20,6 +21,7 @@ export const DEV_LISTINGS: readonly SeedListing[] = [
 ];
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * `dayOffset` days from today (Indian time) at hh:mm IST. A time that has already passed
@@ -30,7 +32,7 @@ export function istTime(now: Date, dayOffset: number, hh: number, mm: number): D
   const at = new Date(
     Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + dayOffset, hh, mm) - IST_OFFSET_MS,
   );
-  return at > now ? at : new Date(at.getTime() + 24 * 60 * 60 * 1000);
+  return at > now ? at : new Date(at.getTime() + DAY_MS);
 }
 
 interface SeedMatch {
@@ -44,10 +46,11 @@ interface SeedMatch {
 }
 
 export const DEV_MATCHES: readonly SeedMatch[] = [
-  // Badminton doubles: need 1.
-  { organizer: 'E22CSEU0451', sport: 'Badminton', when: [0, 19, 0], playersTotal: 4, playersAlreadyIn: 3 },
-  // 5-a-side football: need 3.
+  // Aarav's badminton doubles: need 1.
+  { organizer: 'E22CSEU0451', sport: 'Badminton', when: [1, 19, 0], playersTotal: 4, playersAlreadyIn: 3 },
+  // Meera's 5-a-side football: need 3.
   { organizer: 'E21ECEU0213', sport: 'Football', when: [1, 6, 30], playersTotal: 10, playersAlreadyIn: 7 },
+  // Kabir's cricket, with Riya's pending request and her DM.
   {
     organizer: 'E23BBAU0107',
     sport: 'Cricket',
@@ -69,37 +72,60 @@ export const DEV_MATCHES: readonly SeedMatch[] = [
 ];
 
 /**
- * Seeds the dev test students, a few listings and a few matches. Idempotent: accounts are upserted by
- * enrollment, and a listing is skipped when its seller already has one with the same title.
- * Listings go through the market service, so status changes still use the state machine.
- * Matches go through the sports service the same way; one is skipped when its organizer
- * already has an upcoming (not cancelled/played) match of that sport, so re-running after the
- * seeded games have passed creates fresh ones.
+ * Makes every dev test student an active account, the way a real one becomes active: a
+ * (fake, `dev:` oid) Microsoft sign-in creates it, then confirming creates its author id.
+ * Idempotent: existing accounts are found by oid and only confirmed if still unverified.
+ */
+export async function seedDevAccounts(accounts: AccountsService): Promise<AccountRef[]> {
+  const refs: AccountRef[] = [];
+  for (const dev of DEV_ACCOUNTS) {
+    let account = await accounts.findOrCreate(devMicrosoftProfile(dev));
+    if (account.status === 'unverified') {
+      await accounts.confirmDetails(account.id, { fullName: dev.fullName });
+      account = (await accounts.getById(account.id)) ?? account;
+    }
+    const ref = accounts.toRef(account);
+    if (!ref) throw new Error(`Dev account ${dev.enrollment} is ${account.status}, not active`);
+    refs.push(ref);
+  }
+  return refs;
+}
+
+/**
+ * Seeds the dev test students, a few listings and a few matches. Idempotent: a listing is skipped
+ * when its seller already has one with the same title; a match when its organizer already has an
+ * upcoming (recruiting / full) match of that sport, so re-running after the seeded games have
+ * passed creates fresh ones. Everything goes through the services, so status changes still use
+ * the state machines. Match times are relative to `now`, in Indian time.
  */
 export async function seedDev(
   repos: Repositories,
-  services: Services,
-  now: () => Date = () => new Date(),
+  services: ModuleServices,
+  now: Clock = () => new Date(),
 ): Promise<{ accounts: number; listings: number; matches: number }> {
-  for (const a of DEV_ACCOUNTS) await repos.accounts.upsertByEnrollment(a);
+  const refs = await seedDevAccounts(services.accounts);
+  const byEnrollment = new Map(refs.map((r) => [r.enrollment, r]));
+  const ref = (enrollment: string) => {
+    const r = byEnrollment.get(enrollment);
+    if (!r) throw new Error(`Seed account ${enrollment} missing`);
+    return r;
+  };
 
-  let created = 0;
+  let listings = 0;
   for (const l of DEV_LISTINGS) {
-    const seller = await services.accounts.findByEnrollment(l.seller);
-    if (!seller) throw new Error(`Seed seller ${l.seller} missing`);
-    const existing = await repos.market.listBySeller(seller.accountId);
+    const seller = ref(l.seller);
+    const existing = await repos.market.listBySeller(seller.authorId);
     if (existing.some((e) => e.title === l.input.title)) continue;
     const listing = await services.market.create(seller, l.input);
     if (l.sold) await services.market.markSold(seller, listing.id);
-    created++;
+    listings++;
   }
 
   let matches = 0;
   for (const m of DEV_MATCHES) {
-    const organizer = await services.accounts.findByEnrollment(m.organizer);
-    if (!organizer) throw new Error(`Seed organizer ${m.organizer} missing`);
+    const organizer = ref(m.organizer);
     const since = now().getTime() - MATCH_LIST_GRACE_MS;
-    const existing = await repos.sports.listByOrganizer(organizer.accountId);
+    const existing = await repos.sports.listByOrganizer(organizer.authorId);
     const upcoming = existing.some(
       (e) => e.sport === m.sport && (e.status === 'recruiting' || e.status === 'full') && e.startsAt.getTime() > since,
     );
@@ -112,17 +138,16 @@ export async function seedDev(
       playersAlreadyIn: m.playersAlreadyIn,
     });
     for (const r of m.requests ?? []) {
-      const player = await services.accounts.findByEnrollment(r.player);
-      if (!player) throw new Error(`Seed player ${r.player} missing`);
+      const player = ref(r.player);
       const { conversationId } = await services.sports.requestToJoin(player, match.id);
       if (r.message) await services.chat.send(player, conversationId, r.message);
       if (r.accepted) {
-        const request = await services.sports.getRequestOf(match.id, player.accountId);
+        const request = await services.sports.getRequestOf(match.id, player.authorId);
         if (!request) throw new Error('Seed request missing');
         await services.sports.decide(organizer, request.id, 'accept');
       }
     }
     matches++;
   }
-  return { accounts: DEV_ACCOUNTS.length, listings: created, matches };
+  return { accounts: refs.length, listings, matches };
 }

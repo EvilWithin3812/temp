@@ -58,13 +58,13 @@ describe('Buy & Sell DMs', () => {
     });
   });
 
-  it('shows each side the other as display name + enrollment, with their role', async () => {
+  it('shows each side the other as first name + enrollment, with their role', async () => {
     const { conversationId } = (await open(KABIR)).body as { conversationId: string };
     const asBuyer = conversation.parse((await h.get(`/api/messages/${conversationId}`, KABIR)).body);
     expect(asBuyer).toMatchObject({
       id: conversationId,
       role: 'buyer',
-      other: { name: 'Aarav S.', enrollment: AARAV },
+      other: { name: 'Aarav', enrollment: AARAV },
       subject: { kind: 'listing', id: listingId, title: 'Casio fx-991EX calculator', pricePaise: 90000, status: 'active' },
       lastMessage: null,
       unread: 0,
@@ -143,6 +143,27 @@ describe('Buy & Sell DMs', () => {
     expect(list[0]).toMatchObject({ lastMessage: { text: 'Bump', mine: true }, role: 'buyer' });
     expect(list[0]?.updatedAt).toBe(list[0]?.lastMessage?.sentAt);
     list.forEach((c) => conversation.parse(c));
+  });
+
+  it('stores author ids for buyer, seller, sender and read cursor, never account ids', async () => {
+    const { conversationId } = (await open(KABIR)).body as { conversationId: string };
+    await send(KABIR, conversationId, 'Hi');
+    const [kabir, aarav] = [h.seeded[0]!, h.seeded[1]!];
+    const c = await h.repos.chat.findById(conversationId);
+    expect(c).toMatchObject({
+      subject: { kind: 'listing', id: listingId },
+      starterAuthorId: kabir.authorId,
+      ownerAuthorId: aarav.authorId,
+    });
+    const [m] = await h.repos.chat.listMessages(conversationId);
+    expect(m?.senderAuthorId).toBe(kabir.authorId);
+    expect((await h.repos.chat.getOverview(conversationId, aarav.authorId))?.unread).toBe(1);
+    expect(JSON.stringify([c, m])).not.toMatch(new RegExp(`${kabir.accountId}|${aarav.accountId}`));
+  });
+
+  it("staff can't open a Buy & Sell DM (403): both sides see each other's enrollment number", async () => {
+    const staff = await h.staff();
+    await expect(h.services.market.openConversation(staff, listingId)).rejects.toMatchObject({ code: 'forbidden' });
   });
 
   describe('send validation', () => {

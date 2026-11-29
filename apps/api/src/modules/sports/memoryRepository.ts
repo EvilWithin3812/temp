@@ -39,36 +39,36 @@ export function createMemorySportsRepository(): SportsRepository {
     async listUpcoming(since) {
       return [...matches.values()].filter((m) => isUpcoming(m, since)).sort(soonestFirst).map(withCount);
     },
-    async listUpcomingFor(accountId, since) {
+    async listUpcomingFor(authorId, since) {
       const acceptedIn = new Set(
-        [...requests.values()].filter((r) => r.playerAccountId === accountId && r.status === 'accepted').map((r) => r.matchId),
+        [...requests.values()].filter((r) => r.playerAuthorId === authorId && r.status === 'accepted').map((r) => r.matchId),
       );
       return [...matches.values()]
-        .filter((m) => isUpcoming(m, since) && (m.organizerAccountId === accountId || acceptedIn.has(m.id)))
+        .filter((m) => isUpcoming(m, since) && (m.organizerAuthorId === authorId || acceptedIn.has(m.id)))
         .sort(soonestFirst)
         .map(withCount);
     },
-    async listByOrganizer(organizerAccountId) {
-      return [...matches.values()].filter((m) => m.organizerAccountId === organizerAccountId).sort(soonestFirst).map(withCount);
+    async listByOrganizer(organizerAuthorId) {
+      return [...matches.values()].filter((m) => m.organizerAuthorId === organizerAuthorId).sort(soonestFirst).map(withCount);
     },
 
     async findRequest(id) {
       const r = requests.get(id);
       return r ? copyR(r) : null;
     },
-    async findRequestFor(matchId, playerAccountId) {
+    async findRequestFor(matchId, playerAuthorId) {
       for (const r of requests.values()) {
-        if (r.matchId === matchId && r.playerAccountId === playerAccountId) return copyR(r);
+        if (r.matchId === matchId && r.playerAuthorId === playerAuthorId) return copyR(r);
       }
       return null;
     },
-    async listRequestsByPlayer(playerAccountId, matchIds) {
+    async listRequestsByPlayer(playerAuthorId, matchIds) {
       const ids = new Set(matchIds);
-      return [...requests.values()].filter((r) => r.playerAccountId === playerAccountId && ids.has(r.matchId)).map(copyR);
+      return [...requests.values()].filter((r) => r.playerAuthorId === playerAuthorId && ids.has(r.matchId)).map(copyR);
     },
     async insertRequest(n) {
       for (const r of requests.values()) {
-        if (r.matchId === n.matchId && r.playerAccountId === n.playerAccountId) return null;
+        if (r.matchId === n.matchId && r.playerAuthorId === n.playerAuthorId) return null;
       }
       const r: RequestRecord = { ...n, id: randomUUID(), status: 'requested', decidedAt: null };
       requests.set(r.id, r);

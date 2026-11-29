@@ -1,9 +1,9 @@
 import type { JoinRequestStatus, Match, MatchStatus } from '@circle/shared';
 
-/** A match as stored. The organizer is an account id, which never leaves the server. */
+/** A match as stored. The organizer is a random author id, which never leaves the server. */
 export interface MatchRecord {
   id: string;
-  organizerAccountId: string;
+  organizerAuthorId: string;
   sport: Match['sport'];
   startsAt: Date;
   playersTotal: number;
@@ -22,7 +22,7 @@ export type NewMatch = Omit<MatchRecord, 'id' | 'status' | 'acceptedCount'>;
 export interface RequestRecord {
   id: string;
   matchId: string;
-  playerAccountId: string;
+  playerAuthorId: string;
   status: JoinRequestStatus;
   createdAt: Date;
   decidedAt: Date | null;
@@ -30,7 +30,7 @@ export interface RequestRecord {
 
 export interface NewRequest {
   matchId: string;
-  playerAccountId: string;
+  playerAuthorId: string;
   createdAt: Date;
 }
 
@@ -42,5 +42,5 @@ export interface MatchSummary {
   playersTotal: number;
   playersIn: number;
   status: MatchStatus;
-  organizerAccountId: string;
+  organizerAuthorId: string;
 }

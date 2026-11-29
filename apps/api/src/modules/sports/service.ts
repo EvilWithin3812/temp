@@ -7,9 +7,9 @@ import {
   type MyJoinRequest,
 } from '@circle/shared';
 import type { Clock } from '../../clock';
-import type { Viewer } from '../../auth/requireUser';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
+import type { Viewer } from '../auth';
 import type { DmDirectory } from '../chat';
 import { transitionMatch } from './matchState';
 import { transitionRequest } from './requestState';
@@ -27,7 +27,10 @@ export type JoinDecision = 'accept' | 'decline';
  *   `DmDirectory`). The organizer accepts (one spot filled; the last one makes the match `full`)
  *   or declines; the player can withdraw while `requested`, and ask again after declined/withdrawn.
  * - "Upcoming" = recruiting or full, and started less than `MATCH_LIST_GRACE_MS` ago.
- * - Privacy: matches show the organizer's display name only, never an enrollment number.
+ * - Privacy: matches and match DMs show the organizer's first name only, never an enrollment
+ *   number. People are author ids (`viewer.authorId`), never account ids.
+ * - Staff and faculty: unlike Buy & Sell, nothing in Sports shows an enrollment number, so staff
+ *   (who have none) may organize and join matches like students. No `viewer.enrollment` check.
  */
 export interface SportsService {
   /** Upcoming matches, recruiting first then full (`compareMatches`). */
@@ -48,7 +51,7 @@ export interface SportsService {
   // For the chat module (its `MatchSubjects` port).
   getSummary(matchId: string): Promise<MatchSummary | null>;
   /** The player's join request on the match, if they ever asked. */
-  getRequestOf(matchId: string, playerAccountId: string): Promise<JoinRequest | null>;
+  getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
 }
 
 export interface SportsServiceDeps {
@@ -73,17 +76,17 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
   const subjectOf = (matchId: string) => ({ kind: 'match', id: matchId }) as const;
 
   async function toMatches(viewer: Viewer, rows: MatchRecord[]): Promise<Match[]> {
-    const others = rows.filter((m) => m.organizerAccountId !== viewer.accountId);
+    const others = rows.filter((m) => m.organizerAuthorId !== viewer.authorId);
     const [profiles, myRequests, myDms] = await Promise.all([
-      accounts.getPublicProfiles(rows.map((m) => m.organizerAccountId)),
-      repo.listRequestsByPlayer(viewer.accountId, others.map((m) => m.id)),
-      dms.idsStartedBy(viewer.accountId, 'match'),
+      accounts.getPublicProfiles(rows.map((m) => m.organizerAuthorId)),
+      repo.listRequestsByPlayer(viewer.authorId, others.map((m) => m.id)),
+      dms.idsStartedBy(viewer.authorId, 'match'),
     ]);
     const requestByMatch = new Map(myRequests.map((r) => [r.matchId, r]));
     return rows.flatMap((m) => {
-      const organizer = profiles.get(m.organizerAccountId);
-      if (!organizer) return []; // organizer account gone: don't show the match
-      const isMine = m.organizerAccountId === viewer.accountId;
+      const organizer = profiles.get(m.organizerAuthorId);
+      if (!organizer) return []; // organizer unknown: don't show the match
+      const isMine = m.organizerAuthorId === viewer.authorId;
       const match: Match = {
         id: m.id,
         sport: m.sport,
@@ -91,7 +94,7 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
         playersTotal: m.playersTotal,
         playersIn: playersIn(m),
         status: m.status,
-        organizer: { name: organizer.name }, // display name only (privacy)
+        organizer: { name: organizer.name }, // first name only (privacy)
         isMine,
         myRequest: isMine ? 'none' : myRequestOf(requestByMatch.get(m.id)),
         conversationId: isMine ? null : (myDms.get(m.id) ?? null),
@@ -112,18 +115,18 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
   async function othersMatch(viewer: Viewer, matchId: string, ownMessage: string): Promise<MatchRecord> {
     const match = await repo.findMatch(matchId);
     if (!match) throw new AppError('not_found', 'Match not found');
-    if (match.organizerAccountId === viewer.accountId) throw new AppError('forbidden', ownMessage);
+    if (match.organizerAuthorId === viewer.authorId) throw new AppError('forbidden', ownMessage);
     return match;
   }
 
   const openDm = (viewer: Viewer, match: MatchRecord) =>
-    dms.openFor({ subject: subjectOf(match.id), starterAccountId: viewer.accountId, ownerAccountId: match.organizerAccountId });
+    dms.openFor({ subject: subjectOf(match.id), starterAuthorId: viewer.authorId, ownerAuthorId: match.organizerAuthorId });
 
   /** A request the viewer organizes the match of. Anyone else gets 404 (existence not revealed). */
   async function organizersRequest(viewer: Viewer, requestId: string): Promise<{ request: RequestRecord; match: MatchRecord }> {
     const request = await repo.findRequest(requestId);
     const match = request ? await repo.findMatch(request.matchId) : null;
-    if (!request || !match || match.organizerAccountId !== viewer.accountId) {
+    if (!request || !match || match.organizerAuthorId !== viewer.authorId) {
       throw new AppError('not_found', 'Request not found');
     }
     return { request, match };
@@ -143,7 +146,7 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
       if (Number.isNaN(startsAt.getTime())) throw new AppError('invalid', 'startsAt: not a valid time');
       if (startsAt <= now()) throw new AppError('invalid', 'startsAt: the game must start in the future');
       const row = await repo.insertMatch({
-        organizerAccountId: viewer.accountId,
+        organizerAuthorId: viewer.authorId,
         sport: input.sport,
         startsAt,
         playersTotal: input.playersTotal,
@@ -157,7 +160,7 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
 
     async requestToJoin(viewer, matchId) {
       const match = await othersMatch(viewer, matchId, "You can't join your own game");
-      const existing = await repo.findRequestFor(matchId, viewer.accountId);
+      const existing = await repo.findRequestFor(matchId, viewer.authorId);
       // Idempotent: asking again while requested / accepted just reopens the DM.
       if (existing && (existing.status === 'requested' || existing.status === 'accepted')) return openDm(viewer, match);
 
@@ -167,9 +170,9 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
       if (existing) {
         const next = transitionRequest(existing.status, 'requested');
         if (!(await repo.updateRequestStatus(existing.id, existing.status, next, null))) throw changed();
-      } else if (!(await repo.insertRequest({ matchId, playerAccountId: viewer.accountId, createdAt: now() }))) {
+      } else if (!(await repo.insertRequest({ matchId, playerAuthorId: viewer.authorId, createdAt: now() }))) {
         // Lost a race with a parallel "I'm in" from the same player: theirs created it.
-        const raced = await repo.findRequestFor(matchId, viewer.accountId);
+        const raced = await repo.findRequestFor(matchId, viewer.authorId);
         if (raced?.status !== 'requested') throw changed();
       }
       return openDm(viewer, match);
@@ -177,7 +180,7 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
 
     async messageOrganizer(viewer, matchId) {
       const match = await othersMatch(viewer, matchId, "You can't message yourself about your own game");
-      const existing = await dms.findFor(subjectOf(matchId), viewer.accountId);
+      const existing = await dms.findFor(subjectOf(matchId), viewer.authorId);
       if (existing) return { conversationId: existing };
       if (!isUpcoming(match)) throw new AppError('conflict', 'This game has already happened or was cancelled');
       return openDm(viewer, match);
@@ -207,13 +210,13 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
 
     async withdraw(viewer, requestId) {
       const request = await repo.findRequest(requestId);
-      if (!request || request.playerAccountId !== viewer.accountId) throw new AppError('not_found', 'Request not found');
+      if (!request || request.playerAuthorId !== viewer.authorId) throw new AppError('not_found', 'Request not found');
       const next = transitionRequest(request.status, 'withdrawn');
       if (!(await repo.updateRequestStatus(request.id, request.status, next, now()))) throw changed();
     },
 
     async mine(viewer) {
-      const rows = await repo.listUpcomingFor(viewer.accountId, listSince());
+      const rows = await repo.listUpcomingFor(viewer.authorId, listSince());
       const matches = await toMatches(viewer, rows);
       return matches.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     },
@@ -228,13 +231,13 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
             playersTotal: m.playersTotal,
             playersIn: playersIn(m),
             status: m.status,
-            organizerAccountId: m.organizerAccountId,
+            organizerAuthorId: m.organizerAuthorId,
           }
         : null;
     },
 
-    async getRequestOf(matchId, playerAccountId) {
-      const r = await repo.findRequestFor(matchId, playerAccountId);
+    async getRequestOf(matchId, playerAuthorId) {
+      const r = await repo.findRequestFor(matchId, playerAuthorId);
       return r ? { id: r.id, status: r.status } : null;
     },
   };

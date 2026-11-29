@@ -1,19 +1,21 @@
+import type { SignInError } from '@circle/shared';
 import type { PendingDetails, SignInResult } from '../../api';
 
 /**
  * Sign-in (UI) state machine — docs/TECH.md → State machines.
  *
- *   welcome → ms_picking → ms_checking → personal_rejected | confirm_details
+ *   welcome → ms_picking → ms_checking → personal_rejected | confirm_details   (simulated picker)
+ *   welcome → confirm_details                                               (RESUME: pending after the redirect back)
  *   confirm_details → entering → done
  *
  * Continue with Microsoft is the only way in (Bennett directory, @bennett.edu.in accounts only).
+ * With the real API it is a full-page redirect, so the picker states are used only by the mock;
+ * the API's verdict comes back as `welcome.notice` (from `?error=`) or as RESUME.
  * Pure: no I/O. Side effects (API calls) live in `useSignInFlow`, which feeds results back in as events.
  */
 
-export const UNIVERSITY_DOMAIN = '@bennett.edu.in';
-
 export type SignInState =
-  | { status: 'welcome' }
+  | { status: 'welcome'; notice?: SignInError }
   | { status: 'ms_picking'; error: string | null }
   | { status: 'ms_checking'; account: string }
   | { status: 'personal_rejected' }
@@ -23,6 +25,7 @@ export type SignInState =
 
 export type SignInEvent =
   | { type: 'OPEN_MICROSOFT' }
+  | { type: 'RESUME'; details: PendingDetails }
   | { type: 'CLOSE_PICKER' }
   | { type: 'PICK_ACCOUNT'; account: string }
   | { type: 'MS_RESULT'; result: SignInResult }
@@ -33,10 +36,14 @@ export type SignInEvent =
 
 export const initialSignIn: SignInState = { status: 'welcome' };
 
+/** Start state; `notice` is why the last Microsoft sign-in ended without a session. */
+export const initSignIn = (notice?: SignInError): SignInState => (notice ? { status: 'welcome', notice } : initialSignIn);
+
 export function signInReducer(state: SignInState, event: SignInEvent): SignInState {
   switch (state.status) {
     case 'welcome':
       if (event.type === 'OPEN_MICROSOFT') return { status: 'ms_picking', error: null };
+      if (event.type === 'RESUME') return { status: 'confirm_details', details: event.details, error: null };
       return state;
 
     case 'ms_picking':

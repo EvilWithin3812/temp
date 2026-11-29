@@ -85,7 +85,7 @@ export const match = z.object({
   venue: z.string().optional(),
   level: z.string().optional(),
   status: matchStatus,
-  /** The organizer's chosen display name ("Kabir" / "Kabir M."). Never an enrollment number or email. */
+  /** The organizer's first name. Never an enrollment number or email. */
   organizer: z.object({ name: z.string().min(1).max(40) }),
   isMine: z.boolean(),
   /** Always `none` on my own match. */

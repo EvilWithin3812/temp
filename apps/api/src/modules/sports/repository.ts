@@ -15,14 +15,14 @@ export interface SportsRepository {
   findMatch(id: string): Promise<MatchRecord | null>;
   /** recruiting / full matches starting after `since`. */
   listUpcoming(since: Date): Promise<MatchRecord[]>;
-  /** recruiting / full matches starting after `since` that the account organizes or has an accepted request in. */
-  listUpcomingFor(accountId: string, since: Date): Promise<MatchRecord[]>;
-  listByOrganizer(organizerAccountId: string): Promise<MatchRecord[]>;
+  /** recruiting / full matches starting after `since` that the author organizes or has an accepted request in. */
+  listUpcomingFor(authorId: string, since: Date): Promise<MatchRecord[]>;
+  listByOrganizer(organizerAuthorId: string): Promise<MatchRecord[]>;
 
   findRequest(id: string): Promise<RequestRecord | null>;
-  findRequestFor(matchId: string, playerAccountId: string): Promise<RequestRecord | null>;
+  findRequestFor(matchId: string, playerAuthorId: string): Promise<RequestRecord | null>;
   /** The player's requests on any of `matchIds`. */
-  listRequestsByPlayer(playerAccountId: string, matchIds: readonly string[]): Promise<RequestRecord[]>;
+  listRequestsByPlayer(playerAuthorId: string, matchIds: readonly string[]): Promise<RequestRecord[]>;
   /** Inserts a `requested` request; null when the (match, player) already has one. */
   insertRequest(request: NewRequest): Promise<RequestRecord | null>;
   /**

@@ -1,10 +1,10 @@
 import type { Listing } from '@circle/shared';
 import type { ListingStatus } from './listingState';
 
-/** A listing as stored. The seller is an account id, which never leaves the server. */
+/** A listing as stored. The seller is a random author id, which never leaves the server. */
 export interface ListingRecord {
   id: string;
-  sellerAccountId: string;
+  sellerAuthorId: string;
   title: string;
   pricePaise: number;
   category: Listing['category'];
@@ -24,5 +24,5 @@ export interface ListingSummary {
   title: string;
   pricePaise: number;
   status: ListingStatus;
-  sellerAccountId: string;
+  sellerAuthorId: string;
 }

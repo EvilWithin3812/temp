@@ -4,6 +4,41 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-11-29 (merge with Buy & Sell)**
+- Done: merged `main` (Nitesh's Buy & Sell API and UI) into `ansh`. There is now one API in
+  `apps/api`: Ansh's `auth` and `accounts` plus Nitesh's `market` and `chat`. Everything is under
+  `/api` on port 3000; auth endpoints are `/api/auth/...`. Content moved to author ids and the
+  `content` schema (migrations are one fresh set: `001_identity.sql`, `002_market_dm.sql`).
+- Both devs must reset local DBs once: `dropdb circle && createdb circle && npm run db:migrate &&
+  npm run db:seed`.
+- Azure needs the new redirect URI `http://localhost:5173/api/auth/microsoft/callback`.
+- Decided: staff can't create listings or open Buy & Sell DMs (403, clear message in the web app).
+- Notes for Nitesh: accounts no longer store email or `name_style`; names are first name only. Use
+  `accounts.getPublicProfile(s)` by author id. The dev header (`AUTH_MODE=dev`,
+  `X-Dev-User`) still works for local testing. See `apps/api/README.md`.
+
+**2026-11-29 (auth backend)**
+- Done: auth backend (`apps/api`) and the web app wired to it. 60 API tests, 150 web tests, 6 shared.
+- Decided: anyone with a Bennett account can join (students, staff, faculty). Staff have no
+  enrollment, course or year and always post anonymously. Sessions are a fixed 30 days.
+- Decided: we store `oid`, name, enrollment, programme code, batch year and a masked email. Never the
+  raw email, `tid`, `sub` or any Microsoft token. See `docs/TECH.md` → Auth.
+- Next: Ansh creates the client secret and tries real sign-in on localhost; then the feed backend.
+- Open questions (still open): the contract questions from the frontend entry below (ride
+  `seatsTotal`, `isOrganizer`/`isMine`, ride close/cancel endpoints, grey tokens).
+- Notes for Nitesh: Ansh owns `auth` and `accounts`. `Me` now has `kind` and nullable
+  enrollment/course/year. Don't build auth endpoints.
+- Done later the same day: real Microsoft sign-in tested end to end on localhost with Ansh's
+  Bennett account. First name only (no "Kabir M." choice). Security review: no critical or high
+  issues; 8 low ones fixed (suspension ends sessions, `requireActiveAccount`, atomic rate limit,
+  state check on `?error=`, column-level grants, `no-store`, malformed cookies, atomic sign-out-all).
+- Before launch (from the security review):
+  - Rate limits are per IP: campus Wi-Fi shares a few IPs, so redesign them and set `trust proxy`.
+  - Host web and API under one domain; `__Host-` cookie prefix.
+  - Passwords and SSL for the DB roles, auth and TLS for Redis.
+  - Clean up `unverified` accounts that never confirm.
+  - Verify the Microsoft publisher, or register the app in Bennett's directory.
+
 **2026-11-29 (sign-in + localhost)**
 - Done: frontend merged to `main` by Nitesh (https://github.com/EvilWithin3812/temp/pull/5).
 - Done: email-code sign-in removed from the UI, the `CircleApi` contract and the mock. Continue with
@@ -40,6 +75,19 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-11-30 (Sports on the shared API)**
+- Done: merged `main` (Ansh's Microsoft sign-in, sessions, author ids, `content` schema) and
+  ported Sports onto it: migration `003_sports.sql` (content schema, author ids only, renames
+  `dm_conversations` buyer/seller → starter/owner and adds `subject_kind`/`match_id`), sports
+  routes behind `requireUser`, organizer first name via `accounts.getPublicProfiles`.
+- Decided: staff and faculty can organize and join Sports (nothing there needs an enrollment);
+  they still can't use Buy & Sell.
+- Local setup on Windows: Postgres 18 (trust auth) and Redis 7 in Docker (`redis:7`, like CI).
+  All tests pass locally, integration tests included.
+- Notes for Ansh: after pulling, run `npm run db:migrate && npm run db:seed` (adds 003 and the
+  seeded games). Web tests now stub `VITE_API_URL`/`VITE_USE_MOCKS` in `test/setup.ts`, so a
+  developer's `.env.local` can't change test results.
+
 **2026-11-29 (Sports)**
 - Done: Sports joins by request, no group chat.
   - "I'm in" files a join request and opens a DM with the organizer. The organizer accepts
@@ -48,7 +96,7 @@ Each developer's Claude updates **only its own section** at the end of a session
   - Backend `apps/api`: `sports` module (match + join-request state machines, locked accept so
     two accepts can't overfill), migration `002_sports.sql`. DMs are generalised: one-to-one about
     a listing or a match (`chat` owns `DmDirectory`; market and sports decide when one may open).
-  - Sports DMs and cards show the display name only, never the enrollment number (privacy tests).
+  - Sports DMs and cards show the first name only, never the enrollment number (privacy tests).
   - Web: request banner in the DM, match strip, Plans lists rides + my matches (organizer or
     accepted). Match group-chat plans removed from the mock.
 - Notes for Ansh: `Match` lost `members`/`joinedByMe` (now `playersIn`, `organizer`, `isMine`,

@@ -115,8 +115,24 @@ describe('market API', () => {
       title: 'Casio fx-991EX calculator',
       pricePaise: 90000,
       status: 'active',
-      sellerAccountId: h.accountIds[0],
+      sellerAuthorId: h.authorIds[0],
     });
     expect(await h.services.market.getSummary('00000000-0000-4000-8000-000000000000')).toBeNull();
+  });
+
+  it("stores the seller's author id, never the account id", async () => {
+    const created = await h.post('/api/market/listings', KABIR, listingInput());
+    const stored = await h.repos.market.findById(created.body.id as string);
+    expect(stored?.sellerAuthorId).toBe(h.authorIds[0]);
+    expect(JSON.stringify(stored)).not.toContain(h.accountIds[0]);
+  });
+
+  it("staff can't list: 403, because every listing shows an enrollment number", async () => {
+    const staff = await h.staff();
+    await expect(h.services.market.create(staff, listingInput() as never)).rejects.toMatchObject({
+      code: 'forbidden',
+      message: expect.stringMatching(/enrollment number/),
+    });
+    expect(await h.repos.market.listBySeller(staff.authorId)).toEqual([]);
   });
 });

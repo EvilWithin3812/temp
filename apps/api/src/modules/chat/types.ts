@@ -9,13 +9,13 @@ export interface SubjectRef {
 
 /**
  * One DM. The starter (buyer / player) opened it with the owner (seller / organizer).
- * Account ids never leave the server.
+ * Author ids never leave the server.
  */
 export interface ConversationRecord {
   id: string;
   subject: SubjectRef;
-  starterAccountId: string;
-  ownerAccountId: string;
+  starterAuthorId: string;
+  ownerAuthorId: string;
   createdAt: Date;
   lastMessageAt: Date | null;
 }
@@ -23,7 +23,7 @@ export interface ConversationRecord {
 export interface MessageRecord {
   id: string;
   conversationId: string;
-  senderAccountId: string;
+  senderAuthorId: string;
   text: string;
   sentAt: Date;
 }
@@ -38,14 +38,14 @@ export interface ConversationOverview {
 
 export interface NewConversation {
   subject: SubjectRef;
-  starterAccountId: string;
-  ownerAccountId: string;
+  starterAuthorId: string;
+  ownerAuthorId: string;
   createdAt: Date;
 }
 
 export interface NewMessage {
   conversationId: string;
-  senderAccountId: string;
+  senderAuthorId: string;
   text: string;
   sentAt: Date;
 }
@@ -74,5 +74,5 @@ export interface MatchSubjects {
     playersIn: number;
     status: Match['status'];
   } | null>;
-  getRequestOf(matchId: string, playerAccountId: string): Promise<JoinRequest | null>;
+  getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
 }

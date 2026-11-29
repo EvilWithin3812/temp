@@ -1,4 +1,4 @@
-import { conversation, match, MATCH_LIST_GRACE_MS, playersNeeded, type Match } from '@circle/shared';
+import { conversation, createMatchInput, match, MATCH_LIST_GRACE_MS, playersNeeded, type Match } from '@circle/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AARAV, createHarness, DEV, ISHAAN, KABIR, listingInput, matchInput, MEERA, RIYA, type Harness } from '../../testing/harness';
 
@@ -128,7 +128,7 @@ describe('sports API', () => {
       });
       expect(asPlayer.other).not.toHaveProperty('enrollment');
       const asOrganizer = conversation.parse((await h.get(`/api/messages/${first.body.conversationId}`, KABIR)).body);
-      expect(asOrganizer).toMatchObject({ role: 'organizer', other: { name: 'Riya K.' } });
+      expect(asOrganizer).toMatchObject({ role: 'organizer', other: { name: 'Riya' } });
       expect(asOrganizer.other).not.toHaveProperty('enrollment');
       expect(await find(RIYA, m.id)).toMatchObject({ myRequest: 'requested' });
     });
@@ -355,7 +355,21 @@ describe('sports API', () => {
       ['listing', 'buyer'],
     ]);
     expect(parsed[0]?.other).toEqual({ name: 'Kabir' });
-    expect(parsed[1]?.other).toEqual({ name: 'Aarav S.', enrollment: AARAV });
+    expect(parsed[1]?.other).toEqual({ name: 'Aarav', enrollment: AARAV });
+  });
+
+  it('staff (no enrollment number) can organize and join: Sports shows first names only', async () => {
+    const staff = await h.staff();
+    const own = await h.services.sports.create(staff, createMatchInput.parse(matchInput(h)));
+    expect(own).toMatchObject({ isMine: true, organizer: { name: 'Rahul' } });
+    const { conversationId } = await h.services.sports.requestToJoin(staff, (await create(KABIR)).id);
+    const asOrganizer = conversation.parse((await h.get(`/api/messages/${conversationId}`, KABIR)).body);
+    expect(asOrganizer).toMatchObject({ role: 'organizer', other: { name: 'Rahul' } });
+    expect(asOrganizer.other).not.toHaveProperty('enrollment');
+    const { conversationId: riyaDm } = (await join(RIYA, own.id)).body as { conversationId: string };
+    const asStaff = conversation.parse(await h.services.chat.get(staff, riyaDm));
+    expect(asStaff).toMatchObject({ role: 'organizer', other: { name: 'Riya' } });
+    expect(asStaff.other).not.toHaveProperty('enrollment');
   });
 
   it('getSummary and getRequestOf expose only what chat needs', async () => {
@@ -368,9 +382,9 @@ describe('sports API', () => {
       playersTotal: 4,
       playersIn: 2,
       status: 'recruiting',
-      organizerAccountId: h.accountIds[0],
+      organizerAuthorId: h.authorIds[0],
     });
     expect(await h.services.sports.getSummary(UNKNOWN)).toBeNull();
-    expect(await h.services.sports.getRequestOf(m.id, h.accountIds[3] as string)).toBeNull();
+    expect(await h.services.sports.getRequestOf(m.id, h.authorIds[3] as string)).toBeNull();
   });
 });

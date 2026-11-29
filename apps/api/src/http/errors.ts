@@ -1,4 +1,13 @@
-export type ErrorCode = 'invalid' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict';
+export type ErrorCode =
+  | 'invalid'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'conflict'
+  | 'too_large'
+  | 'rate_limited'
+  | 'internal'
+  | 'unavailable';
 
 export const STATUS_BY_CODE: Record<ErrorCode, number> = {
   invalid: 400,
@@ -6,19 +15,18 @@ export const STATUS_BY_CODE: Record<ErrorCode, number> = {
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  too_large: 413,
+  rate_limited: 429,
+  internal: 500,
+  unavailable: 503,
 };
 
-/** An expected failure. The central error handler turns it into `{ error: { code, message } }`. */
+/** Throw this from services and middleware; the central error handler turns it into a response. */
 export class AppError extends Error {
-  readonly code: ErrorCode;
-
-  constructor(code: ErrorCode, message: string) {
+  readonly status: number;
+  constructor(readonly code: ErrorCode, message: string) {
     super(message);
     this.name = 'AppError';
-    this.code = code;
-  }
-
-  get status(): number {
-    return STATUS_BY_CODE[this.code];
+    this.status = STATUS_BY_CODE[code];
   }
 }

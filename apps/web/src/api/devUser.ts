@@ -1,16 +1,16 @@
 /**
  * Dev-only "Testing as": which seeded student the local backend treats as me (`X-Dev-User`).
  * Stored per browser tab (sessionStorage), so one tab can be the seller and another the buyer.
- * Only used while the backend runs with `AUTH_MODE=dev`; real sign-in replaces it.
+ * Null until picked: the header is sent only then. The backend reads it only with
+ * `AUTH_MODE=dev`, and a real session always wins over it.
  */
 const KEY = 'circle.devUser';
-export const DEFAULT_DEV_USER = 'E23BBAU0107';
 
-export function getDevUser(): string {
+export function getDevUser(): string | null {
   try {
-    return sessionStorage.getItem(KEY) || DEFAULT_DEV_USER;
+    return sessionStorage.getItem(KEY) || null;
   } catch {
-    return DEFAULT_DEV_USER;
+    return null;
   }
 }
 
@@ -18,6 +18,6 @@ export function setDevUser(enrollment: string): void {
   try {
     sessionStorage.setItem(KEY, enrollment);
   } catch {
-    /* storage unavailable: stays on the default for this tab */
+    /* storage unavailable: no dev user for this tab */
   }
 }

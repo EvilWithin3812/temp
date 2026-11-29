@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { sendDmInput, type SendDmInput } from '@circle/shared';
-import { viewerOf } from '../../auth/requireUser';
+import { viewerOf } from '../auth';
 import { idOf, idParams } from '../../http/params';
 import { validate } from '../../http/validate';
 import type { ChatService } from './service';
@@ -17,15 +17,15 @@ export function chatRouter(chat: ChatService, requireUser: RequestHandler): Rout
     res.json(await chat.list(viewerOf(req)));
   });
 
-  router.get('/messages/:id', requireUser, validate(idParams, 'params'), async (req, res) => {
+  router.get('/messages/:id', requireUser, validate({ params: idParams }), async (req, res) => {
     res.json(await chat.get(viewerOf(req), idOf(req)));
   });
 
-  router.get('/messages/:id/messages', requireUser, validate(idParams, 'params'), async (req, res) => {
+  router.get('/messages/:id/messages', requireUser, validate({ params: idParams }), async (req, res) => {
     res.json(await chat.messages(viewerOf(req), idOf(req)));
   });
 
-  router.post('/messages/:id/messages', requireUser, validate(idParams, 'params'), validate(sendDmInput), async (req, res) => {
+  router.post('/messages/:id/messages', requireUser, validate({ params: idParams, body: sendDmInput }), async (req, res) => {
     const { text } = req.body as SendDmInput;
     res.status(201).json(await chat.send(viewerOf(req), idOf(req), text));
   });

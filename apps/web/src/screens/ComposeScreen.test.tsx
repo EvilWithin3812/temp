@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 describe('Compose', () => {
@@ -25,6 +26,12 @@ describe('Compose', () => {
     expect(screen.getByRole('button', { name: 'Add 1 more option' })).toBeDisabled();
     await user.type(screen.getByRole('textbox', { name: 'Option 3' }), 'South mess');
     expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+
+  it('lets staff post only anonymously', async () => {
+    renderApp({ path: '/compose', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+    expect(await screen.findByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Post as' })).not.toBeInTheDocument();
   });
 
   it('shows the enrollment number only as the named option', async () => {

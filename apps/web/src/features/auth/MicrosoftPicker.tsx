@@ -1,7 +1,8 @@
+import { UNIVERSITY_DOMAIN } from '@circle/shared';
 import { Sheet } from '../../ui';
 import { cx } from '../../lib/cx';
 import { MicrosoftLogo } from './MicrosoftLogo';
-import { UNIVERSITY_DOMAIN, type SignInState } from './signInMachine';
+import type { SignInState } from './signInMachine';
 import s from './SignIn.module.css';
 
 /**

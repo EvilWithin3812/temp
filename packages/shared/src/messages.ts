@@ -10,7 +10,7 @@ import { joinRequest } from './sports';
  * Never an email. The conversation's `starter` is the buyer / player, the `owner` the seller / organizer.
  */
 export const dmParticipant = z.object({
-  /** The name the student chose to show ("Kabir" or "Kabir M."). */
+  /** First name only. */
   name: z.string().min(1).max(40),
   /** Only in Buy & Sell DMs. */
   enrollment: enrollmentNumber.optional(),

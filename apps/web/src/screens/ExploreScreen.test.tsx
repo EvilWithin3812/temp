@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 const card = (name: RegExp | string) => screen.findByRole('listitem', { name });
@@ -127,6 +128,14 @@ describe('Explore', () => {
       expect(screen.getByText('E25CSEU0907')).toBeInTheDocument();
     });
 
+    it('staff get a message instead of a DM (they have no enrollment number)', async () => {
+      const { user, router } = renderApp({ path: '/explore/sell', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+      const item = await card('Casio fx-991EX calculator');
+      await user.click(within(item).getByRole('button', { name: 'Message seller' }));
+      expect(screen.getByRole('status')).toHaveTextContent('Buy & Sell is for students for now');
+      expect(router.state.location.pathname).toBe('/explore/sell');
+    });
+
     it('the seller marks their own listing sold after confirming', async () => {
       const { user } = renderApp({ path: '/explore/sell' });
       const item = await card('Study lamp + extension board');
@@ -189,6 +198,14 @@ describe('Explore', () => {
       const mine = await card(/^Cricket/);
       expect(within(mine).getByText('Need 3')).toBeInTheDocument();
       expect(within(mine).getByRole('link', { name: /^Yours/ })).toHaveAttribute('href', '/plans?tab=messages');
+    });
+
+    it("staff can play too: I'm in opens the DM (Sports needs no enrollment number)", async () => {
+      const { user, router } = renderApp({ path: '/explore/sports', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+      const match = await card(/^Football/);
+      await user.click(within(match).getByRole('button', { name: "I'm in" }));
+      await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/messages\/dm_/));
+      expect(await screen.findByRole('region', { name: 'Join request' })).toHaveTextContent('Request sent · waiting for Meera');
     });
 
     it('never shows an enrollment number or email on a match card', async () => {

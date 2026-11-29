@@ -1,20 +1,22 @@
 import type { Conversation, DmMessage, DmParticipant, DmSubject } from '@circle/shared';
 import type { Clock } from '../../clock';
-import type { Viewer } from '../../auth/requireUser';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
+import type { Viewer } from '../auth';
 import type { ChatRepository } from './repository';
 import type { ConversationOverview, ConversationRecord, ListingSubjects, MatchSubjects, MessageRecord } from './types';
 
 /**
  * DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
- * - One-to-one, about one subject: a listing (per listing and buyer) or a match (per match and
- *   player). Opened get-or-create through `DmDirectory` (see `./directory`) by the subject's module.
+ * - One-to-one, about one subject: a listing (one per listing and buyer) or a match (one per
+ *   match and player). Opened get-or-create through `DmDirectory` (see `./directory`) by the
+ *   subject's own module, which decides whether a new one may be opened.
  * - Per participant `unread ⇄ read`, kept as a read cursor (`dm_reads.last_read_at`).
- * - Privacy: listing DMs show the other side's display name + enrollment number; match DMs the
- *   display name only (no `enrollment` key at all).
+ * - People are author ids; names and enrollment numbers come from accounts' public profiles.
+ * - Privacy: listing DMs show the other side's first name + enrollment number; match DMs the
+ *   first name only (no `enrollment` key at all).
  * Reads subjects through chat's own ports (`ListingSubjects`, `MatchSubjects`) and accounts'
- * public interface only.
+ * public interface only; imports neither market nor sports.
  */
 export interface ChatService {
   /** The viewer's conversations, latest activity first. */
@@ -34,13 +36,13 @@ export interface ChatServiceDeps {
   now: Clock;
 }
 
-const isParticipant = (c: ConversationRecord, accountId: string) =>
-  c.starterAccountId === accountId || c.ownerAccountId === accountId;
+const isParticipant = (c: ConversationRecord, authorId: string) =>
+  c.starterAuthorId === authorId || c.ownerAuthorId === authorId;
 
 export function createChatService({ repo, listings, matches, accounts, now }: ChatServiceDeps): ChatService {
   async function participantConversation(viewer: Viewer, conversationId: string): Promise<ConversationRecord> {
     const c = await repo.findById(conversationId);
-    if (!c || !isParticipant(c, viewer.accountId)) throw new AppError('not_found', 'Conversation not found');
+    if (!c || !isParticipant(c, viewer.authorId)) throw new AppError('not_found', 'Conversation not found');
     return c;
   }
 
@@ -48,7 +50,7 @@ export function createChatService({ repo, listings, matches, accounts, now }: Ch
     return {
       id: m.id,
       conversationId: m.conversationId,
-      mine: m.senderAccountId === viewer.accountId,
+      mine: m.senderAuthorId === viewer.authorId,
       text: m.text,
       sentAt: m.sentAt.toISOString(),
     };
@@ -62,7 +64,7 @@ export function createChatService({ repo, listings, matches, accounts, now }: Ch
     }
     const [m, request] = await Promise.all([
       matches.getSummary(c.subject.id),
-      matches.getRequestOf(c.subject.id, c.starterAccountId),
+      matches.getRequestOf(c.subject.id, c.starterAuthorId),
     ]);
     if (!m) throw new Error('Conversation refers to a missing match');
     return {
@@ -79,13 +81,18 @@ export function createChatService({ repo, listings, matches, accounts, now }: Ch
 
   async function toConversation(viewer: Viewer, o: ConversationOverview): Promise<Conversation> {
     const c = o.conversation;
-    const isStarter = c.starterAccountId === viewer.accountId;
-    const otherId = isStarter ? c.ownerAccountId : c.starterAccountId;
+    const isStarter = c.starterAuthorId === viewer.authorId;
+    const otherId = isStarter ? c.ownerAuthorId : c.starterAuthorId;
     const [subject, profile] = await Promise.all([subjectOf(c), accounts.getPublicProfile(otherId)]);
-    if (!profile) throw new Error('Conversation refers to a missing account');
     const listing = c.subject.kind === 'listing';
-    // Buy & Sell is never anonymous (name + enrollment); Sports shows the display name only.
-    const other: DmParticipant = listing ? { name: profile.name, enrollment: profile.enrollment } : { name: profile.name };
+    // Buy & Sell is never anonymous (first name + enrollment; only students can take part, so
+    // the other side always has one). Sports shows the first name only, so staff can join too.
+    if (!profile) throw new Error('Conversation refers to a missing participant');
+    let other: DmParticipant = { name: profile.name };
+    if (listing) {
+      if (!profile.enrollment) throw new Error('Buy & Sell conversation with someone without an enrollment number');
+      other = { name: profile.name, enrollment: profile.enrollment };
+    }
     return {
       id: c.id,
       subject,
@@ -95,7 +102,7 @@ export function createChatService({ repo, listings, matches, accounts, now }: Ch
         ? {
             text: o.lastMessage.text,
             sentAt: o.lastMessage.sentAt.toISOString(),
-            mine: o.lastMessage.senderAccountId === viewer.accountId,
+            mine: o.lastMessage.senderAuthorId === viewer.authorId,
           }
         : null,
       unread: o.unread,
@@ -105,13 +112,13 @@ export function createChatService({ repo, listings, matches, accounts, now }: Ch
 
   return {
     async list(viewer) {
-      const overviews = await repo.listOverviews(viewer.accountId);
+      const overviews = await repo.listOverviews(viewer.authorId);
       return Promise.all(overviews.map((o) => toConversation(viewer, o)));
     },
 
     async get(viewer, conversationId) {
       await participantConversation(viewer, conversationId);
-      const o = await repo.getOverview(conversationId, viewer.accountId);
+      const o = await repo.getOverview(conversationId, viewer.authorId);
       if (!o) throw new AppError('not_found', 'Conversation not found');
       return toConversation(viewer, o);
     },
@@ -120,7 +127,7 @@ export function createChatService({ repo, listings, matches, accounts, now }: Ch
       await participantConversation(viewer, conversationId);
       const rows = await repo.listMessages(conversationId);
       const newest = rows[rows.length - 1];
-      if (newest) await repo.advanceReadCursor(conversationId, viewer.accountId, newest.sentAt);
+      if (newest) await repo.advanceReadCursor(conversationId, viewer.authorId, newest.sentAt);
       return rows.map((m) => toMessage(viewer, m));
     },
 
@@ -128,7 +135,7 @@ export function createChatService({ repo, listings, matches, accounts, now }: Ch
       await participantConversation(viewer, conversationId);
       const body = text.trim();
       if (body.length === 0) throw new AppError('invalid', 'Message is empty');
-      const m = await repo.insertMessage({ conversationId, senderAccountId: viewer.accountId, text: body, sentAt: now() });
+      const m = await repo.insertMessage({ conversationId, senderAuthorId: viewer.authorId, text: body, sentAt: now() });
       return toMessage(viewer, m);
     },
   };
