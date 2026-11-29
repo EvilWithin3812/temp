@@ -21,7 +21,7 @@ describe.skipIf(!url)('Postgres repositories', () => {
     await admin.query(`CREATE SCHEMA "${schema}"`);
     await admin.end();
     pool = new pg.Pool({ connectionString: url, options: `-c search_path="${schema}"` });
-    expect(await runMigrations(pool)).toEqual(['001_market_dm.sql']);
+    expect(await runMigrations(pool)).toEqual(['001_market_dm.sql', '002_sports.sql']);
     expect(await runMigrations(pool)).toEqual([]);
   });
 
@@ -35,7 +35,7 @@ describe.skipIf(!url)('Postgres repositories', () => {
     const repos = createPgRepositories(pool);
     const services = createServices(repos, () => new Date());
     await seedDev(repos, services);
-    expect((await seedDev(repos, services)).listings).toBe(0);
+    expect(await seedDev(repos, services)).toMatchObject({ listings: 0, matches: 0 });
 
     const app = createApp({ services, authMode: 'dev' });
     const listings = await request(app).get('/api/market/listings').set('X-Dev-User', 'E23BBAU0107');
@@ -61,5 +61,53 @@ describe.skipIf(!url)('Postgres repositories', () => {
     expect(sold.body.status).toBe('sold');
     const late = await request(app).post(`/api/market/listings/${keyboard.id}/conversation`).set('X-Dev-User', 'E21ECEU0213');
     expect(late.status).toBe(409);
+  });
+
+  it('serves the Sports flow end to end, and two concurrent accepts fill the last spot once', async () => {
+    const repos = createPgRepositories(pool);
+    const services = createServices(repos, () => new Date());
+    await seedDev(repos, services);
+    const app = createApp({ services, authMode: 'dev' });
+    const as = (enrollment: string) => ({ 'X-Dev-User': enrollment });
+
+    // Seeded: Riya asked to join Kabir's cricket game, with one message.
+    const seeded = await request(app).get('/api/messages').set(as('E24BBAU0332'));
+    const cricketDm = (seeded.body as Array<{ subject: { kind: string; sport?: string } }>).find(
+      (c) => c.subject.kind === 'match' && c.subject.sport === 'Cricket',
+    );
+    expect(cricketDm).toMatchObject({ role: 'player', other: { name: 'Kabir' }, subject: { request: { status: 'requested' } } });
+    expect(cricketDm).not.toHaveProperty('other.enrollment');
+    const list = await request(app).get('/api/sports/matches').set(as('E21ECEU0213'));
+    expect(list.body.at(-1)).toMatchObject({ sport: 'Table tennis', status: 'full' });
+
+    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const created = await request(app)
+      .post('/api/sports/matches')
+      .set(as('E23BBAU0107'))
+      .send({ sport: 'Squash', startsAt, playersTotal: 2, playersAlreadyIn: 1 });
+    expect(created.status).toBe(201);
+    const matchId = created.body.id as string;
+
+    const requestIds: string[] = [];
+    for (const player of ['E22CSEU0451', 'E21ECEU0213']) {
+      const joined = await request(app).post(`/api/sports/matches/${matchId}/requests`).set(as(player));
+      const again = await request(app).post(`/api/sports/matches/${matchId}/requests`).set(as(player));
+      expect(again.body.conversationId).toBe(joined.body.conversationId);
+      const c = await request(app).get(`/api/messages/${joined.body.conversationId}`).set(as('E23BBAU0107'));
+      expect(c.body).toMatchObject({ role: 'organizer', subject: { kind: 'match', request: { status: 'requested' } } });
+      requestIds.push(c.body.subject.request.id as string);
+    }
+
+    const results = await Promise.all(
+      requestIds.map((id) => request(app).post(`/api/sports/requests/${id}/accept`).set(as('E23BBAU0107'))),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([204, 409]);
+    const mine = await request(app).get('/api/sports/mine').set(as('E23BBAU0107'));
+    expect((mine.body as Array<{ id: string }>).find((m) => m.id === matchId)).toMatchObject({ status: 'full', playersIn: 2 });
+
+    // Whoever was accepted can't withdraw (409); the other one still can (204).
+    const first = await request(app).post(`/api/sports/requests/${requestIds[0]}/withdraw`).set(as('E22CSEU0451'));
+    const second = await request(app).post(`/api/sports/requests/${requestIds[1]}/withdraw`).set(as('E21ECEU0213'));
+    expect([first.status, second.status].sort()).toEqual([204, 409]);
   });
 });

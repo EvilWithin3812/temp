@@ -6,6 +6,7 @@ import { requireUser } from './auth/requireUser';
 import { errorHandler, notFoundHandler } from './http/errorHandler';
 import { chatRouter } from './modules/chat';
 import { marketRouter } from './modules/market';
+import { sportsRouter } from './modules/sports';
 
 export interface AppDeps {
   services: Services;
@@ -25,9 +26,9 @@ export function createApp({ services, authMode }: AppDeps): Express {
     res.json({ ok: true });
   });
   if (authMode === 'dev') api.use('/dev', devRouter(services.accounts));
-  // Chat first: it owns POST /market/listings/:id/conversation.
   api.use('/', chatRouter(services.chat, auth));
   api.use('/market', marketRouter(services.market, auth));
+  api.use('/sports', sportsRouter(services.sports, auth));
   api.use(notFoundHandler);
 
   app.use('/api', api);

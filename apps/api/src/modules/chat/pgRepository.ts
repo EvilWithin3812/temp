@@ -1,12 +1,14 @@
 import type { Pool } from 'pg';
 import type { ChatRepository } from './repository';
-import type { ConversationOverview, ConversationRecord, MessageRecord } from './types';
+import type { ConversationOverview, ConversationRecord, MessageRecord, SubjectKind, SubjectRef } from './types';
 
 interface ConversationRow {
   id: string;
-  listing_id: string;
-  buyer_account_id: string;
-  seller_account_id: string;
+  subject_kind: SubjectKind;
+  listing_id: string | null;
+  match_id: string | null;
+  starter_account_id: string;
+  owner_account_id: string;
   created_at: Date;
   last_message_at: Date | null;
 }
@@ -27,7 +29,11 @@ interface OverviewRow extends ConversationRow {
   unread: string; // count() comes back as a bigint string
 }
 
-const C_COLUMNS = 'c.id, c.listing_id, c.buyer_account_id, c.seller_account_id, c.created_at, c.last_message_at';
+const C_COLUMNS =
+  'c.id, c.subject_kind, c.listing_id, c.match_id, c.starter_account_id, c.owner_account_id, c.created_at, c.last_message_at';
+
+/** The subject's id column. Exactly one of listing_id / match_id is set, matching subject_kind. */
+const SUBJECT_COLUMN: Record<SubjectKind, 'listing_id' | 'match_id'> = { listing: 'listing_id', match: 'match_id' };
 const M_COLUMNS = 'id, conversation_id, sender_account_id, text, sent_at';
 
 /** Conversations with their last message and the unread count for account $1. */
@@ -48,11 +54,13 @@ const OVERVIEW_SQL = `
   ) lm ON true`;
 
 function toConversation(r: ConversationRow): ConversationRecord {
+  const subjectId = r.subject_kind === 'listing' ? r.listing_id : r.match_id;
+  if (!subjectId) throw new Error('Conversation row has no subject id');
   return {
     id: r.id,
-    listingId: r.listing_id,
-    buyerAccountId: r.buyer_account_id,
-    sellerAccountId: r.seller_account_id,
+    subject: { kind: r.subject_kind, id: subjectId },
+    starterAccountId: r.starter_account_id,
+    ownerAccountId: r.owner_account_id,
     createdAt: r.created_at,
     lastMessageAt: r.last_message_at,
   };
@@ -82,31 +90,43 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
       const { rows } = await pool.query<ConversationRow>(`SELECT ${C_COLUMNS} FROM dm_conversations c WHERE c.id = $1`, [id]);
       return rows[0] ? toConversation(rows[0]) : null;
     },
-    async findByListingAndBuyer(listingId, buyerAccountId) {
+    async findBySubjectAndStarter(subject: SubjectRef, starterAccountId: string) {
+      const col = SUBJECT_COLUMN[subject.kind];
       const { rows } = await pool.query<ConversationRow>(
-        `SELECT ${C_COLUMNS} FROM dm_conversations c WHERE c.listing_id = $1 AND c.buyer_account_id = $2`,
-        [listingId, buyerAccountId],
+        `SELECT ${C_COLUMNS} FROM dm_conversations c
+         WHERE c.subject_kind = $1 AND c.${col} = $2 AND c.starter_account_id = $3`,
+        [subject.kind, subject.id, starterAccountId],
       );
       return rows[0] ? toConversation(rows[0]) : null;
     },
+    async idsByStarter(starterAccountId, kind) {
+      const col = SUBJECT_COLUMN[kind];
+      const { rows } = await pool.query<{ id: string; subject_id: string }>(
+        `SELECT id, ${col} AS subject_id FROM dm_conversations WHERE starter_account_id = $1 AND subject_kind = $2`,
+        [starterAccountId, kind],
+      );
+      return new Map(rows.map((r) => [r.subject_id, r.id]));
+    },
     async getOrCreate(n) {
+      const col = SUBJECT_COLUMN[n.subject.kind];
       // ON CONFLICT DO NOTHING returns no row when it already existed; then read it back.
+      // The conflict target names the partial unique index for this subject kind.
       const inserted = await pool.query<ConversationRow>(
-        `INSERT INTO dm_conversations AS c (listing_id, buyer_account_id, seller_account_id, created_at)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (listing_id, buyer_account_id) DO NOTHING
+        `INSERT INTO dm_conversations AS c (subject_kind, ${col}, starter_account_id, owner_account_id, created_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (${col}, starter_account_id) WHERE ${col} IS NOT NULL DO NOTHING
          RETURNING ${C_COLUMNS}`,
-        [n.listingId, n.buyerAccountId, n.sellerAccountId, n.createdAt],
+        [n.subject.kind, n.subject.id, n.starterAccountId, n.ownerAccountId, n.createdAt],
       );
       if (inserted.rows[0]) return toConversation(inserted.rows[0]);
-      const existing = await repo.findByListingAndBuyer(n.listingId, n.buyerAccountId);
+      const existing = await repo.findBySubjectAndStarter(n.subject, n.starterAccountId);
       if (!existing) throw new Error('Conversation get-or-create found no row');
       return existing;
     },
     async listOverviews(accountId) {
       const { rows } = await pool.query<OverviewRow>(
         `${OVERVIEW_SQL}
-         WHERE c.buyer_account_id = $1 OR c.seller_account_id = $1
+         WHERE c.starter_account_id = $1 OR c.owner_account_id = $1
          ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id`,
         [accountId],
       );

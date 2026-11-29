@@ -1,22 +1,22 @@
-import type { Conversation, DmMessage } from '@circle/shared';
+import type { Conversation, DmMessage, DmParticipant, DmSubject } from '@circle/shared';
 import type { Clock } from '../../clock';
 import type { Viewer } from '../../auth/requireUser';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
-import type { MarketService } from '../market';
 import type { ChatRepository } from './repository';
-import type { ConversationOverview, ConversationRecord, MessageRecord } from './types';
+import type { ConversationOverview, ConversationRecord, ListingSubjects, MatchSubjects, MessageRecord } from './types';
 
 /**
- * Buy & Sell DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
- * - One conversation per (listing, buyer), created by "Message seller" (get-or-create).
- * - Never with yourself; new ones only while the listing is `active`; existing ones stay open.
+ * DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
+ * - One-to-one, about one subject: a listing (per listing and buyer) or a match (per match and
+ *   player). Opened get-or-create through `DmDirectory` (see `./directory`) by the subject's module.
  * - Per participant `unread ⇄ read`, kept as a read cursor (`dm_reads.last_read_at`).
- * Uses the market and accounts modules through their public interfaces only.
+ * - Privacy: listing DMs show the other side's display name + enrollment number; match DMs the
+ *   display name only (no `enrollment` key at all).
+ * Reads subjects through chat's own ports (`ListingSubjects`, `MatchSubjects`) and accounts'
+ * public interface only.
  */
 export interface ChatService {
-  /** Get-or-create the viewer's DM about a listing. 404 unknown, 403 own listing, 409 not active (unless it exists). */
-  openForListing(viewer: Viewer, listingId: string): Promise<{ conversationId: string }>;
   /** The viewer's conversations, latest activity first. */
   list(viewer: Viewer): Promise<Conversation[]>;
   /** 404 for non-participants (existence is not revealed). */
@@ -28,15 +28,16 @@ export interface ChatService {
 
 export interface ChatServiceDeps {
   repo: ChatRepository;
-  market: Pick<MarketService, 'getSummary'>;
+  listings: ListingSubjects;
+  matches: MatchSubjects;
   accounts: Pick<AccountsService, 'getPublicProfile'>;
   now: Clock;
 }
 
 const isParticipant = (c: ConversationRecord, accountId: string) =>
-  c.buyerAccountId === accountId || c.sellerAccountId === accountId;
+  c.starterAccountId === accountId || c.ownerAccountId === accountId;
 
-export function createChatService({ repo, market, accounts, now }: ChatServiceDeps): ChatService {
+export function createChatService({ repo, listings, matches, accounts, now }: ChatServiceDeps): ChatService {
   async function participantConversation(viewer: Viewer, conversationId: string): Promise<ConversationRecord> {
     const c = await repo.findById(conversationId);
     if (!c || !isParticipant(c, viewer.accountId)) throw new AppError('not_found', 'Conversation not found');
@@ -53,17 +54,43 @@ export function createChatService({ repo, market, accounts, now }: ChatServiceDe
     };
   }
 
+  async function subjectOf(c: ConversationRecord): Promise<DmSubject> {
+    if (c.subject.kind === 'listing') {
+      const l = await listings.getSummary(c.subject.id);
+      if (!l) throw new Error('Conversation refers to a missing listing');
+      return { kind: 'listing', id: l.id, title: l.title, pricePaise: l.pricePaise, status: l.status };
+    }
+    const [m, request] = await Promise.all([
+      matches.getSummary(c.subject.id),
+      matches.getRequestOf(c.subject.id, c.starterAccountId),
+    ]);
+    if (!m) throw new Error('Conversation refers to a missing match');
+    return {
+      kind: 'match',
+      id: m.id,
+      sport: m.sport,
+      startsAt: m.startsAt.toISOString(),
+      playersTotal: m.playersTotal,
+      playersIn: m.playersIn,
+      status: m.status,
+      request,
+    };
+  }
+
   async function toConversation(viewer: Viewer, o: ConversationOverview): Promise<Conversation> {
     const c = o.conversation;
-    const role = c.buyerAccountId === viewer.accountId ? 'buyer' : 'seller';
-    const otherId = role === 'buyer' ? c.sellerAccountId : c.buyerAccountId;
-    const [listing, other] = await Promise.all([market.getSummary(c.listingId), accounts.getPublicProfile(otherId)]);
-    if (!listing || !other) throw new Error('Conversation refers to a missing listing or account');
+    const isStarter = c.starterAccountId === viewer.accountId;
+    const otherId = isStarter ? c.ownerAccountId : c.starterAccountId;
+    const [subject, profile] = await Promise.all([subjectOf(c), accounts.getPublicProfile(otherId)]);
+    if (!profile) throw new Error('Conversation refers to a missing account');
+    const listing = c.subject.kind === 'listing';
+    // Buy & Sell is never anonymous (name + enrollment); Sports shows the display name only.
+    const other: DmParticipant = listing ? { name: profile.name, enrollment: profile.enrollment } : { name: profile.name };
     return {
       id: c.id,
-      listing: { id: listing.id, title: listing.title, pricePaise: listing.pricePaise, status: listing.status },
-      role,
-      other: { name: other.name, enrollment: other.enrollment },
+      subject,
+      role: listing ? (isStarter ? 'buyer' : 'seller') : isStarter ? 'player' : 'organizer',
+      other,
       lastMessage: o.lastMessage
         ? {
             text: o.lastMessage.text,
@@ -77,24 +104,6 @@ export function createChatService({ repo, market, accounts, now }: ChatServiceDe
   }
 
   return {
-    async openForListing(viewer, listingId) {
-      const listing = await market.getSummary(listingId);
-      if (!listing) throw new AppError('not_found', 'Listing not found');
-      if (listing.sellerAccountId === viewer.accountId) {
-        throw new AppError('forbidden', "You can't message yourself about your own listing");
-      }
-      const existing = await repo.findByListingAndBuyer(listingId, viewer.accountId);
-      if (existing) return { conversationId: existing.id };
-      if (listing.status !== 'active') throw new AppError('conflict', 'This listing is no longer available');
-      const created = await repo.getOrCreate({
-        listingId,
-        buyerAccountId: viewer.accountId,
-        sellerAccountId: listing.sellerAccountId,
-        createdAt: now(),
-      });
-      return { conversationId: created.id };
-    },
-
     async list(viewer) {
       const overviews = await repo.listOverviews(viewer.accountId);
       return Promise.all(overviews.map((o) => toConversation(viewer, o)));

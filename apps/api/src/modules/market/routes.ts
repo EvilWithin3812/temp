@@ -22,5 +22,10 @@ export function marketRouter(market: MarketService, requireUser: RequestHandler)
     res.json(await market.markSold(viewerOf(req), idOf(req)));
   });
 
+  // "Message seller": opens (get-or-create) my DM about the listing.
+  router.post('/listings/:id/conversation', validate(idParams, 'params'), async (req, res) => {
+    res.json(await market.openConversation(viewerOf(req), idOf(req)));
+  });
+
   return router;
 }

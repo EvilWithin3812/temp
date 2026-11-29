@@ -6,16 +6,12 @@ import { validate } from '../../http/validate';
 import type { ChatService } from './service';
 
 /**
- * Mounted at `/api`. Owns `/messages/*` plus the "Message seller" entry point
- * `POST /market/listings/:id/conversation` (the market router doesn't know about chat, so
- * chat → market stays the only dependency direction).
+ * Mounted at `/api`. Owns `/messages/*`. DMs are opened by the subject's own module
+ * (`POST /market/listings/:id/conversation`, `POST /sports/matches/:id/requests|conversation`)
+ * through chat's `DmDirectory`.
  */
 export function chatRouter(chat: ChatService, requireUser: RequestHandler): Router {
   const router = Router();
-
-  router.post('/market/listings/:id/conversation', requireUser, validate(idParams, 'params'), async (req, res) => {
-    res.json(await chat.openForListing(viewerOf(req), idOf(req)));
-  });
 
   router.get('/messages', requireUser, async (req, res) => {
     res.json(await chat.list(viewerOf(req)));

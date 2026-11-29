@@ -1,13 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { ChatRepository } from './repository';
-import type { ConversationOverview, ConversationRecord, MessageRecord } from './types';
+import type { ConversationOverview, ConversationRecord, MessageRecord, SubjectRef } from './types';
 
 export function createMemoryChatRepository(): ChatRepository {
   const conversations = new Map<string, ConversationRecord>();
   const messages: MessageRecord[] = []; // insertion order = send order
   const reads = new Map<string, Date>(); // `${conversationId}:${accountId}` → last_read_at
 
-  const copyC = (c: ConversationRecord): ConversationRecord => ({ ...c });
+  const copyC = (c: ConversationRecord): ConversationRecord => ({ ...c, subject: { ...c.subject } });
+  const sameSubject = (a: SubjectRef, b: SubjectRef) => a.kind === b.kind && a.id === b.id;
+  const find = (subject: SubjectRef, starterAccountId: string) => {
+    for (const c of conversations.values()) {
+      if (sameSubject(c.subject, subject) && c.starterAccountId === starterAccountId) return c;
+    }
+    return null;
+  };
   const copyM = (m: MessageRecord): MessageRecord => ({ ...m });
   const activity = (c: ConversationRecord) => (c.lastMessageAt ?? c.createdAt).getTime();
 
@@ -27,23 +34,27 @@ export function createMemoryChatRepository(): ChatRepository {
       const c = conversations.get(id);
       return c ? copyC(c) : null;
     },
-    async findByListingAndBuyer(listingId, buyerAccountId) {
+    async findBySubjectAndStarter(subject, starterAccountId) {
+      const c = find(subject, starterAccountId);
+      return c ? copyC(c) : null;
+    },
+    async idsByStarter(starterAccountId, kind) {
+      const ids = new Map<string, string>();
       for (const c of conversations.values()) {
-        if (c.listingId === listingId && c.buyerAccountId === buyerAccountId) return copyC(c);
+        if (c.starterAccountId === starterAccountId && c.subject.kind === kind) ids.set(c.subject.id, c.id);
       }
-      return null;
+      return ids;
     },
     async getOrCreate(n) {
-      for (const c of conversations.values()) {
-        if (c.listingId === n.listingId && c.buyerAccountId === n.buyerAccountId) return copyC(c);
-      }
-      const c: ConversationRecord = { ...n, id: randomUUID(), lastMessageAt: null };
+      const existing = find(n.subject, n.starterAccountId);
+      if (existing) return copyC(existing);
+      const c: ConversationRecord = { ...n, subject: { ...n.subject }, id: randomUUID(), lastMessageAt: null };
       conversations.set(c.id, c);
       return copyC(c);
     },
     async listOverviews(accountId) {
       return [...conversations.values()]
-        .filter((c) => c.buyerAccountId === accountId || c.sellerAccountId === accountId)
+        .filter((c) => c.starterAccountId === accountId || c.ownerAccountId === accountId)
         .sort((a, b) => activity(b) - activity(a))
         .map((c) => overview(c, accountId));
     },

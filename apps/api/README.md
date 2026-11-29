@@ -1,6 +1,7 @@
 # @circle/api
 
-Express 5 backend. First module: Buy & Sell (listings + DMs). Spec: `docs/TECH.md` → Buy & Sell API.
+Express 5 backend. Modules so far: Buy & Sell (listings), Sports (matches + join requests) and DMs
+about either. Spec: `docs/TECH.md` → Buy & Sell API (the table includes the `/api/sports/*` rows).
 
 ## Local setup
 
@@ -14,11 +15,16 @@ Needs a local PostgreSQL (13+; we use 18) and Node 22.
 ```bash
 npm install
 npm run migrate -w @circle/api    # applies apps/api/migrations/*.sql (tracked in schema_migrations)
-npm run seed:dev -w @circle/api   # 6 test students + a few listings (safe to re-run)
+npm run seed:dev -w @circle/api   # 6 test students, a few listings and matches (safe to re-run)
 npm run dev -w @circle/api        # http://localhost:3000/api (restarts on change)
 ```
 
-Try it: `curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/market/listings`.
+After pulling new migrations (e.g. `002_sports.sql`), re-run `migrate` and then `seed:dev`. The seed
+only adds what's missing; seeded games are relative to now, so re-seeding after they've passed adds
+fresh ones.
+
+Try it: `curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/market/listings` or
+`.../api/sports/matches`.
 `GET /api/dev/accounts` lists the test students (only with `AUTH_MODE=dev`).
 
 ## Environment
@@ -40,7 +46,17 @@ Try it: `curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/market/list
   Each module owns its tables; others import only its `index.ts`.
   - `accounts`: identity. Never returns an email; others get `{ name, enrollment }`.
   - `market`: listings and their state machine (`listingState.ts`).
-  - `chat`: Buy & Sell DMs, read cursors. Uses market's `getSummary` and accounts' `getPublicProfile`.
+  - `sports`: matches and join requests, two state machines (`matchState.ts`, `requestState.ts`).
+    Routes: `GET|POST /sports/matches`, `POST /sports/matches/:id/requests` ("I'm in"),
+    `POST /sports/matches/:id/conversation` ("Message organizer"),
+    `POST /sports/requests/:id/accept|decline|withdraw` (204), `GET /sports/mine`. Accepting locks
+    the match row (`withLockedMatch`, `SELECT … FOR UPDATE`) so the last spot can't be overfilled.
+    Shows the organizer's display name only.
+  - `chat`: DMs about a subject (listing or match), read cursors. Market and sports open DMs
+    through chat's `DmDirectory` (`openFor` get-or-create; they own the "may a new DM open?" rules,
+    chat owns one-per-(subject, starter) and never-with-yourself). Chat reads subjects through its
+    own ports (`ListingSubjects`, `MatchSubjects`), wired in `container.ts`, so it imports neither
+    market nor sports. Listing DMs show name + enrollment; match DMs the name only.
 - `migrations/`: plain SQL, applied in name order.
 
 ## Tests

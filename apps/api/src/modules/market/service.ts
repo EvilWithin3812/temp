@@ -1,29 +1,37 @@
 import { isListingVisible, SOLD_LISTING_VISIBLE_MS, type CreateListingInput, type Listing } from '@circle/shared';
 import type { Clock } from '../../clock';
 import type { AccountsService } from '../accounts';
+import type { DmDirectory } from '../chat';
 import type { Viewer } from '../../auth/requireUser';
 import { AppError } from '../../http/errors';
 import { transition } from './listingState';
 import type { MarketRepository } from './repository';
 import type { ListingRecord, ListingSummary } from './types';
 
-/** Public interface of the market module (the chat module uses `getSummary` only). */
+/** Public interface of the market module (the chat module reads listings via `getSummary` only). */
 export interface MarketService {
   /** Visible listings (`isListingVisible`), newest first. */
   list(viewer: Viewer): Promise<Listing[]>;
   create(viewer: Viewer, input: CreateListingInput): Promise<Listing>;
   /** Seller only (403), must be active (409), unknown id → 404. */
   markSold(viewer: Viewer, listingId: string): Promise<Listing>;
+  /**
+   * "Message seller": get-or-create the viewer's DM about a listing. 404 unknown, 403 own
+   * listing, 409 not active (unless the DM already exists). Market decides whether a new DM may
+   * be opened (it owns the listing's state); chat's `DmDirectory` owns the conversation itself.
+   */
+  openConversation(viewer: Viewer, listingId: string): Promise<{ conversationId: string }>;
   getSummary(listingId: string): Promise<ListingSummary | null>;
 }
 
 export interface MarketServiceDeps {
   repo: MarketRepository;
   accounts: AccountsService;
+  dms: DmDirectory;
   now: Clock;
 }
 
-export function createMarketService({ repo, accounts, now }: MarketServiceDeps): MarketService {
+export function createMarketService({ repo, accounts, dms, now }: MarketServiceDeps): MarketService {
   async function toListings(viewer: Viewer, rows: ListingRecord[]): Promise<Listing[]> {
     const profiles = await accounts.getPublicProfiles(rows.map((r) => r.sellerAccountId));
     return rows.flatMap((r) => {
@@ -88,6 +96,19 @@ export function createMarketService({ repo, accounts, now }: MarketServiceDeps):
       const updated = await repo.updateStatus(listingId, current.status, next, now());
       if (!updated) throw new AppError('conflict', 'This listing changed meanwhile; refresh and try again');
       return toListing(viewer, updated);
+    },
+
+    async openConversation(viewer, listingId) {
+      const listing = await repo.findById(listingId);
+      if (!listing) throw new AppError('not_found', 'Listing not found');
+      if (listing.sellerAccountId === viewer.accountId) {
+        throw new AppError('forbidden', "You can't message yourself about your own listing");
+      }
+      const subject = { kind: 'listing', id: listingId } as const;
+      const existing = await dms.findFor(subject, viewer.accountId);
+      if (existing) return { conversationId: existing };
+      if (listing.status !== 'active') throw new AppError('conflict', 'This listing is no longer available');
+      return dms.openFor({ subject, starterAccountId: viewer.accountId, ownerAccountId: listing.sellerAccountId });
     },
 
     async getSummary(listingId) {

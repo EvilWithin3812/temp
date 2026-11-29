@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AARAV, createHarness, KABIR, listingInput, MEERA } from './testing/harness';
+import { AARAV, createHarness, KABIR, listingInput, matchInput, MEERA, RIYA } from './testing/harness';
+
+const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
+const EMAIL = /[^\s"@]+@[^\s"@]+\.[a-z]{2,}/i;
+const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 
 /**
  * Privacy: account ids and emails never leave the server (docs/TECH.md → Buy & Sell API,
@@ -35,6 +39,38 @@ describe('privacy', () => {
     await h.post(`/api/market/listings/${listingId}/sold`, AARAV);
     await h.post(`/api/market/listings/${listingId}/sold`, AARAV); // 409
     await h.post(`/api/market/listings/${listingId}/conversation`, MEERA); // 409
+
+    // Sports: every endpoint, success and error paths.
+    const m = await h.post('/api/sports/matches', KABIR, matchInput(h, { playersTotal: 3, playersAlreadyIn: 1 }));
+    const matchId = m.body.id as string;
+    await h.post('/api/sports/matches', KABIR, matchInput(h, { sport: 'Nope' })); // 400
+    await h.get('/api/sports/matches', KABIR);
+    await h.get('/api/sports/matches', RIYA);
+    const joined = await h.post(`/api/sports/matches/${matchId}/requests`, RIYA);
+    const mcid = joined.body.conversationId as string;
+    await h.post(`/api/sports/matches/${matchId}/requests`, RIYA); // idempotent
+    await h.post(`/api/sports/matches/${matchId}/requests`, KABIR); // 403
+    await h.post(`/api/sports/matches/${UNKNOWN}/requests`, RIYA); // 404
+    await h.post(`/api/sports/matches/${matchId}/conversation`, MEERA);
+    await h.post(`/api/sports/matches/${matchId}/conversation`, KABIR); // 403
+    await h.post(`/api/messages/${mcid}/messages`, RIYA, { text: 'Can I join?' });
+    const asOrganizer = await h.get(`/api/messages/${mcid}`, KABIR);
+    const requestId = asOrganizer.body.subject.request.id as string;
+    await h.get(`/api/messages/${mcid}`, RIYA);
+    await h.get(`/api/messages/${mcid}/messages`, KABIR);
+    await h.post(`/api/sports/requests/${requestId}/accept`, RIYA); // 404
+    await h.post(`/api/sports/requests/${requestId}/withdraw`, KABIR); // 404
+    await h.post(`/api/sports/requests/${requestId}/decline`, KABIR);
+    await h.post(`/api/sports/requests/${requestId}/accept`, KABIR); // 409
+    await h.post(`/api/sports/matches/${matchId}/requests`, RIYA); // ask again
+    await h.post(`/api/sports/requests/${requestId}/withdraw`, RIYA);
+    await h.post(`/api/sports/matches/${matchId}/requests`, RIYA);
+    await h.post(`/api/sports/requests/${requestId}/accept`, KABIR);
+    await h.get('/api/sports/mine', KABIR);
+    await h.get('/api/sports/mine', RIYA);
+    await h.get('/api/messages', RIYA);
+    await h.get('/api/messages', KABIR);
+
     await h.get('/api/market/listings', 'E99XXXU9999'); // 401
     await h.get('/api/nope'); // 404
 
@@ -45,5 +81,39 @@ describe('privacy', () => {
     expect(all.toLowerCase()).not.toContain('@bennett.edu.in');
     for (const id of h.accountIds) expect(all).not.toContain(id);
     expect(all).not.toMatch(/accountId|account_id|email/i);
+  });
+
+  it('sports responses never carry an enrollment number or an email (display name only)', async () => {
+    const h = await createHarness();
+    const scanned: unknown[] = [];
+    const scan = (body: unknown) => {
+      scanned.push(body);
+      const text = JSON.stringify(body);
+      expect(text).not.toMatch(ENROLLMENT);
+      expect(text).not.toMatch(EMAIL);
+      expect(text).not.toMatch(/enrollment/i);
+    };
+
+    const m = await h.post('/api/sports/matches', KABIR, matchInput(h, { playersTotal: 3, playersAlreadyIn: 1 }));
+    scan(m.body);
+    const matchId = m.body.id as string;
+    const joined = await h.post(`/api/sports/matches/${matchId}/requests`, RIYA);
+    scan(joined.body);
+    scan((await h.post(`/api/sports/matches/${matchId}/conversation`, AARAV)).body);
+    const cid = joined.body.conversationId as string;
+    await h.post(`/api/messages/${cid}/messages`, RIYA, { text: 'Can I join?' });
+    const asOrganizer = await h.get(`/api/messages/${cid}`, KABIR);
+    scan(asOrganizer.body);
+    scan((await h.get(`/api/messages/${cid}`, RIYA)).body);
+    scan((await h.get(`/api/messages/${cid}/messages`, KABIR)).body);
+    await h.post(`/api/sports/requests/${asOrganizer.body.subject.request.id}/accept`, KABIR);
+    for (const as of [KABIR, RIYA, AARAV]) {
+      scan((await h.get('/api/sports/matches', as)).body);
+      scan((await h.get('/api/sports/mine', as)).body);
+      const inbox = (await h.get('/api/messages', as)).body as Array<{ subject: { kind: string } }>;
+      scan(inbox.filter((c) => c.subject.kind === 'match'));
+    }
+    expect(scanned.length).toBeGreaterThan(10);
+    expect(JSON.stringify(scanned)).toContain('Kabir'); // sanity: the display name is shown
   });
 });

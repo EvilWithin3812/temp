@@ -14,8 +14,8 @@ if (config.nodeEnv === 'production') {
 const pool = createPool(config.databaseUrl);
 try {
   const repos = createPgRepositories(pool);
-  const result = await seedDev(repos, createServices(repos, systemClock));
-  console.warn(`Seeded ${result.accounts} dev accounts, ${result.listings} new listings.`);
+  const result = await seedDev(repos, createServices(repos, systemClock), systemClock);
+  console.warn(`Seeded ${result.accounts} dev accounts, ${result.listings} new listings, ${result.matches} new matches.`);
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   process.exitCode = 1;

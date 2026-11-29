@@ -54,7 +54,7 @@ describe('Buy & Sell DMs', () => {
       expect(again.body.conversationId).toBe(existing.body.conversationId);
       expect((await send(KABIR, existing.body.conversationId as string, 'Still there?')).status).toBe(201);
       const seen = await h.get(`/api/messages/${existing.body.conversationId}`, AARAV);
-      expect(seen.body.listing.status).toBe('sold');
+      expect(seen.body.subject).toMatchObject({ kind: 'listing', status: 'sold' });
     });
   });
 
@@ -65,7 +65,7 @@ describe('Buy & Sell DMs', () => {
       id: conversationId,
       role: 'buyer',
       other: { name: 'Aarav S.', enrollment: AARAV },
-      listing: { id: listingId, title: 'Casio fx-991EX calculator', pricePaise: 90000, status: 'active' },
+      subject: { kind: 'listing', id: listingId, title: 'Casio fx-991EX calculator', pricePaise: 90000, status: 'active' },
       lastMessage: null,
       unread: 0,
     });

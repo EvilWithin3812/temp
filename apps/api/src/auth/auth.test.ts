@@ -10,6 +10,14 @@ const PROTECTED: Array<['get' | 'post', string]> = [
   ['get', '/api/messages/00000000-0000-4000-8000-000000000000'],
   ['get', '/api/messages/00000000-0000-4000-8000-000000000000/messages'],
   ['post', '/api/messages/00000000-0000-4000-8000-000000000000/messages'],
+  ['get', '/api/sports/matches'],
+  ['post', '/api/sports/matches'],
+  ['post', '/api/sports/matches/00000000-0000-4000-8000-000000000000/requests'],
+  ['post', '/api/sports/matches/00000000-0000-4000-8000-000000000000/conversation'],
+  ['post', '/api/sports/requests/00000000-0000-4000-8000-000000000000/accept'],
+  ['post', '/api/sports/requests/00000000-0000-4000-8000-000000000000/decline'],
+  ['post', '/api/sports/requests/00000000-0000-4000-8000-000000000000/withdraw'],
+  ['get', '/api/sports/mine'],
 ];
 
 describe('auth', () => {
