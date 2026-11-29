@@ -67,5 +67,5 @@ Each one changes only through its owning module. Store the state as a single `st
 | 5 | Anonymous by default; identity separated from content |
 | 6 | Buy & Sell is never anonymous (shows enrollment number) |
 | 7 | Hangouts removed; Explore = Rides, Buy & Sell, Sports, Lost & Found |
-| 8 | Fork + branches `ansh` / `nitesh`; owners merge to `main` |
+| 8 | One repo (`evilwithin3812/temp`), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
 | 9 | Opus orchestrator, max 2 Opus builders + 1 Sonnet helper |
