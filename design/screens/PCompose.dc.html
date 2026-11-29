@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compose · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+textarea::placeholder,input::placeholder{color:#A3A19B}
+button:focus-visible,a:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #FFFFFF; color: #121212; font-family: Inter, system-ui, sans-serif;">
+
+  <header style="flex: none; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 24px;">
+    <a href="PFeed.dc.html" style="height: 44px; display: flex; align-items: center; font-size: 16px; color: #6B6A66;">Cancel</a>
+    <sc-if value="{{ canPost }}" hint-placeholder-val="{{ false }}">
+      <a href="PFeed.dc.html" style="height: 40px; padding: 0 22px; border-radius: 999px; background: #2B44FF; color: #FFFFFF; font-size: 15px; font-weight: 600; display: flex; align-items: center;">Post</a>
+    </sc-if>
+    <sc-if value="{{ cannotPost }}" hint-placeholder-val="{{ true }}">
+      <button disabled="{{ yes }}" style="height: 40px; padding: 0 22px; border-radius: 999px; background: #F0EEEA; color: #8A8984; font-size: 15px; font-weight: 600; cursor: default;">Post</button>
+    </sc-if>
+  </header>
+
+  <main class="ns" style="flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 24px;">
+    <div role="radiogroup" aria-label="Post as" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 999px; background: #F3F2EF;">
+      <button role="radio" aria-checked="{{ anonStr }}" onClick="{{ setAnon }}" style="height: 40px; border-radius: 999px; font-size: 14px; font-weight: 600; background: {{ anonBg }}; color: {{ anonFg }}; box-shadow: {{ anonShadow }};">Anonymous</button>
+      <button role="radio" aria-checked="{{ namedStr }}" onClick="{{ setNamed }}" style="height: 40px; border-radius: 999px; font-size: 14px; font-weight: 600; background: {{ namedBg }}; color: {{ namedFg }}; box-shadow: {{ namedShadow }};">E23BBAU0107</button>
+    </div>
+    <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6B6A66;">
+      <span>{{ readerLine }}</span>
+      <button onClick="{{ toggleInfo }}" aria-expanded="{{ infoStr }}" style="margin-left: auto; height: 32px; font-size: 13px; font-weight: 600; color: #1F33D6;">{{ infoLabel }}</button>
+    </div>
+    <sc-if value="{{ infoOpen }}" hint-placeholder-val="{{ false }}">
+      <ul style="margin: 6px 0 0; padding: 14px 16px; list-style: none; border-radius: 16px; background: #F6F5F2; display: flex; flex-direction: column; gap: 8px;">
+        <sc-for list="{{ facts }}" as="f" hint-placeholder-count="4">
+          <li style="font-size: 13px; line-height: 18px; color: #3E3D3A; display: flex; gap: 10px;">
+            <span style="width: 5px; height: 5px; border-radius: 50%; background: {{ f.dot }}; margin-top: 7px; flex: none;"></span>{{ f.text }}
+          </li>
+        </sc-for>
+      </ul>
+    </sc-if>
+
+    <label for="body" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Post text</label>
+    <textarea id="body" value="{{ text }}" onChange="{{ onText }}" placeholder="{{ placeholder }}" rows="5" style="margin-top: 28px; width: 100%; border: 0; outline: none; resize: none; padding: 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 24px; line-height: 32px; letter-spacing: -0.015em; min-height: 160px; background: transparent;"></textarea>
+
+    <sc-if value="{{ pollOn }}" hint-placeholder-val="{{ false }}">
+      <div style="border: 1px solid #E8E6E1; border-radius: 16px; overflow: hidden;">
+        <sc-for list="{{ options }}" as="o" hint-placeholder-count="2">
+          <label style="height: 50px; display: flex; align-items: center; padding: 0 16px; border-top: {{ o.sep }};">
+            <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">{{ o.aria }}</span>
+            <input value="{{ o.value }}" onChange="{{ o.onChange }}" placeholder="{{ o.placeholder }}" style="flex: 1; border: 0; outline: none; font-size: 15px; background: transparent;">
+          </label>
+        </sc-for>
+      </div>
+      <div style="display: flex; justify-content: space-between; margin-top: 8px;">
+        <button onClick="{{ addOption }}" style="height: 36px; font-size: 14px; font-weight: 600; color: {{ addColor }};">Add option</button>
+        <span style="height: 36px; display: flex; align-items: center; font-size: 13px; color: #6B6A66;">Ends in 1 day · votes are private</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ mediaOn }}" hint-placeholder-val="{{ false }}">
+      <div role="img" aria-label="Attached photo" style="height: 200px; border-radius: 18px; background: #EFEDE8; display: flex; align-items: flex-end; justify-content: space-between; padding: 14px;">
+        <span style="font-size: 12px; color: #5E5D59;">Photo attached</span>
+        <button onClick="{{ toggleMedia }}" style="height: 30px; padding: 0 12px; border-radius: 999px; background: #FFFFFF; font-size: 12px; font-weight: 600;">Remove</button>
+      </div>
+    </sc-if>
+  </main>
+
+  <footer style="flex: none; border-top: 1px solid #F0EEEA; padding: 14px 0 18px;">
+    <div class="ns" style="display: flex; gap: 6px; overflow-x: auto; padding: 0 24px;">
+      <sc-for list="{{ topics }}" as="t" hint-placeholder-count="6">
+        <button onClick="{{ t.pick }}" aria-pressed="{{ t.pressed }}" style="flex: none; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; background: {{ t.bg }}; color: {{ t.fg }};">{{ t.label }}</button>
+      </sc-for>
+    </div>
+    <div style="display: flex; align-items: center; gap: 4px; padding: 10px 14px 0;">
+      <button onClick="{{ toggleMedia }}" aria-label="Add photo or short video" aria-pressed="{{ mediaStr }}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{ mediaC }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M20.5 15.5l-4.5-4.5-8.5 8.5"></path></svg>
+      </button>
+      <button onClick="{{ togglePoll }}" aria-label="Create a poll" aria-pressed="{{ pollStr }}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{ pollC }}" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 19v-6M12 19V5M18 19v-9"></path></svg>
+      </button>
+      <span style="margin-left: auto; padding-right: 10px; font-size: 13px; color: {{ countC }};">{{ count }}</span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { named: false, info: false, topic: 'General', text: '', poll: false, media: false, opts: ['', ''] };
+
+  renderVals() {
+    const s = this.state;
+    const TOPICS = ['General', 'Academics', 'Hostel life', 'Food', 'Lost & Found', 'Marketplace', 'Events', 'Campus feedback'];
+    const pollOk = !s.poll || s.opts.filter(o => o.trim()).length >= 2;
+    const canPost = s.text.trim().length > 0 && s.text.length <= 500 && pollOk;
+    const seg = (on) => ({ bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#121212' : '#6B6A66', sh: on ? '0 1px 3px rgba(18,18,18,0.10)' : 'none' });
+    const a = seg(!s.named), n = seg(s.named);
+    return {
+      yes: true,
+      anonStr: s.named ? 'false' : 'true', namedStr: s.named ? 'true' : 'false',
+      anonBg: a.bg, anonFg: a.fg, anonShadow: a.sh, namedBg: n.bg, namedFg: n.fg, namedShadow: n.sh,
+      setAnon: () => this.setState({ named: false }), setNamed: () => this.setState({ named: true }),
+      readerLine: s.named ? 'Readers see your enrollment number with a check.' : 'Readers see “Anonymous”. Nothing else.',
+      infoOpen: s.info, infoStr: s.info ? 'true' : 'false', infoLabel: s.info ? 'Hide' : 'What stays private',
+      toggleInfo: () => this.setState({ info: !s.info }),
+      facts: (s.named ? [
+        { dot: '#2B44FF', text: 'Shown: E23BBAU0107 and a verified check' },
+        { dot: '#B5B3AD', text: 'Hidden: your name and photo' }
+      ] : [
+        { dot: '#B5B3AD', text: 'Hidden: name, photo and enrollment number' },
+        { dot: '#B5B3AD', text: 'Faculty can\'t look up who wrote it' },
+        { dot: '#B5B3AD', text: 'Moderators act on reports without seeing you' }
+      ]).concat([{ dot: '#B5B3AD', text: 'Your sign-in email is never shown, to anyone' }]),
+      text: s.text,
+      placeholder: s.poll ? 'Ask campus a question' : 'Say something to campus',
+      onText: (e) => this.setState({ text: e.target.value }),
+      pollOn: s.poll, pollStr: s.poll ? 'true' : 'false', pollC: s.poll ? '#2B44FF' : '#6B6A66',
+      togglePoll: () => this.setState({ poll: !s.poll, media: false }),
+      options: s.opts.map((v, i) => ({ value: v, aria: 'Option ' + (i + 1), placeholder: 'Option ' + (i + 1), sep: i === 0 ? '0' : '1px solid #F0EEEA',
+        onChange: (e) => { const o = s.opts.slice(); o[i] = e.target.value; this.setState({ opts: o }); } })),
+      addOption: () => { if (s.opts.length < 4) this.setState({ opts: s.opts.concat(['']) }); },
+      addColor: s.opts.length < 4 ? '#1F33D6' : '#A3A19B',
+      mediaOn: s.media, mediaStr: s.media ? 'true' : 'false', mediaC: s.media ? '#2B44FF' : '#6B6A66',
+      toggleMedia: () => this.setState({ media: !s.media, poll: false }),
+      topics: TOPICS.map(t => {
+        const on = s.topic === t;
+        return { label: t, pressed: on ? 'true' : 'false', bg: on ? '#121212' : '#F3F2EF', fg: on ? '#FFFFFF' : '#3E3D3A', pick: () => this.setState({ topic: t }) };
+      }),
+      count: (500 - s.text.length) + '', countC: s.text.length > 500 ? '#C62828' : '#6B6A66',
+      canPost, cannotPost: !canPost
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feed · premium</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Inter+Tight:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+input::placeholder{color:#8A8984}
+button:focus-visible,a:focus-visible{outline:2px solid #2B44FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #F6F5F2; color: #121212; font-family: Inter, system-ui, sans-serif;">
+
+  <header style="flex: none; padding: 12px 12px 0 24px;">
+    <div style="height: 48px; display: flex; align-items: center; gap: 4px;">
+      <span style="flex: 1; font-family: 'Inter Tight', Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.03em;">circle<span style="color: #2B44FF;">.</span></span>
+      <button onClick="{{ toggleSearch }}" aria-label="Search" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4-4"></path></svg>
+      </button>
+      <button onClick="{{ toggleBell }}" aria-label="Notifications, 3 new" aria-expanded="{{ bellStr }}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; position: relative;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 5 2 6.5 2 6.5h-15s2-1.5 2-6.5z"></path><path d="M10.2 19.5a2 2 0 0 0 3.6 0"></path></svg>
+        <span style="position: absolute; top: 11px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: #2B44FF;"></span>
+      </button>
+    </div>
+    <div style="padding: 28px 12px 20px 0;">
+      <h1 style="margin: 0; font-family: 'Inter Tight', Inter, sans-serif; font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.035em;">{{ heading }}</h1>
+      <button onClick="{{ openTopics }}" style="margin-top: 8px; height: 32px; display: flex; align-items: center; gap: 6px; font-size: 15px; color: #6B6A66;">
+        {{ topicSub }}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6A66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+      </button>
+      <sc-if value="{{ searchOpen }}" hint-placeholder-val="{{ false }}">
+        <label style="margin-top: 12px; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E8E6E1;">
+          <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Search</span>
+          <input value="{{ q }}" onChange="{{ onQuery }}" placeholder="Search campus" style="flex: 1; border: 0; outline: none; background: transparent; font-size: 16px;">
+        </label>
+      </sc-if>
+    </div>
+  </header>
+
+  <main class="ns" style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 120px; display: flex; flex-direction: column; gap: 12px;">
+    <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+      <div style="padding: 48px 24px; text-align: center; font-size: 15px; line-height: 22px; color: #6B6A66;">Quiet here. Nothing matches yet.</div>
+    </sc-if>
+    <sc-for list="{{ posts }}" as="p" hint-placeholder-count="3">
+      <article style="flex: none; background: #FFFFFF; border-radius: 24px; padding: 20px 20px 16px 22px; box-shadow: 0 1px 2px rgba(18,18,18,0.04);">
+        <div style="display: flex; align-items: center; gap: 8px; height: 24px;">
+          <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: #6B6A66;">{{ p.topic }}</span>
+          <span style="width: 3px; height: 3px; border-radius: 50%; background: #B5B3AD;"></span>
+          <span style="font-size: 13px; color: #6B6A66;">{{ p.time }}</span>
+          <button onClick="{{ p.openMenu }}" aria-label="More" style="margin-left: auto; width: 36px; height: 36px; margin-right: -8px; display: flex; align-items: center; justify-content: center;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#8A8984" aria-hidden="true"><circle cx="6" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="18" cy="12" r="1.5"></circle></svg>
+          </button>
+        </div>
+
+        <a href="PThread.dc.html" style="display: block; margin: 10px 0 0; font-size: 17px; line-height: 26px; letter-spacing: -0.005em;">{{ p.text }}</a>
+
+        <sc-if value="{{ p.hasImage }}" hint-placeholder-val="{{ false }}">
+          <div role="img" aria-label="{{ p.imageLabel }}" style="margin-top: 14px; height: 196px; border-radius: 16px; background: #EFEDE8; display: flex; align-items: flex-end; padding: 14px;">
+            <span style="font-size: 12px; color: #5E5D59;">{{ p.imageLabel }}</span>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ p.isPoll }}" hint-placeholder-val="{{ false }}">
+          <div style="margin-top: 14px; border: 1px solid #E8E6E1; border-radius: 16px; overflow: hidden;">
+            <sc-if value="{{ p.notVoted }}" hint-placeholder-val="{{ true }}">
+              <sc-for list="{{ p.options }}" as="o" hint-placeholder-count="4">
+                <button onClick="{{ o.vote }}" style="width: 100%; height: 50px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; text-align: left; border-top: {{ o.sep }};">{{ o.label }}
+                  <span style="width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #C9C7C1;"></span>
+                </button>
+              </sc-for>
+            </sc-if>
+            <sc-if value="{{ p.voted }}" hint-placeholder-val="{{ false }}">
+              <sc-for list="{{ p.options }}" as="o" hint-placeholder-count="4">
+                <div style="padding: 12px 16px 13px; border-top: {{ o.sep }};">
+                  <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: {{ o.weight }}; color: {{ o.fg }};">
+                    <span>{{ o.label }}</span><span>{{ o.pct }}%</span>
+                  </div>
+                  <div style="margin-top: 8px; height: 3px; border-radius: 2px; background: #F0EEEA;">
+                    <div style="height: 3px; border-radius: 2px; width: {{ o.pct }}%; background: {{ o.bar }};"></div>
+                  </div>
+                </div>
+              </sc-for>
+            </sc-if>
+          </div>
+          <div style="margin-top: 10px; font-size: 13px; color: #6B6A66;">{{ p.pollMeta }}</div>
+        </sc-if>
+
+        <div style="display: flex; align-items: center; gap: 8px; margin-top: 16px;">
+          <span style="flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0;">
+            <sc-if value="{{ p.anon }}" hint-placeholder-val="{{ true }}">
+              <span style="width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed #B5B3AD;" aria-hidden="true"></span>
+            </sc-if>
+            <sc-if value="{{ p.named }}" hint-placeholder-val="{{ false }}">
+              <svg width="18" height="18" viewBox="0 0 24 24" role="img" aria-label="Verified student"><circle cx="12" cy="12" r="11" fill="#2B44FF"></circle><path d="M7 12.5l3.3 3.2L17 9" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </sc-if>
+            <span style="font-size: 13px; font-weight: 500; color: #3E3D3A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ p.name }}</span>
+          </span>
+          <a href="PThread.dc.html" aria-label="{{ p.replyAria }}" style="height: 36px; padding: 0 8px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: #3E3D3A;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#3E3D3A" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1.1-4.1A8 8 0 1 1 20 12z"></path></svg>
+            {{ p.replies }}
+          </a>
+          <button onClick="{{ p.toggleUp }}" aria-pressed="{{ p.upPressed }}" aria-label="Upvote" style="height: 36px; padding: 0 14px 0 11px; border-radius: 999px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; background: {{ p.upBg }}; color: {{ p.upFg }}; border: 1px solid {{ p.upBd }};">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="{{ p.upFg }}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"></path></svg>
+            {{ p.upCount }}
+          </button>
+        </div>
+      </article>
+    </sc-for>
+  </main>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0;">
+    <dc-import name="PNav" active="feed" hint-size="390px,96px"></dc-import>
+  </div>
+
+  <sc-if value="{{ bellOpen }}" hint-placeholder-val="{{ false }}">
+    <button onClick="{{ toggleBell }}" aria-label="Close notifications" style="position: absolute; inset: 0; background: rgba(18,18,18,0.08);"></button>
+    <div role="dialog" aria-label="Notifications" style="position: absolute; top: 64px; right: 16px; left: 40px; background: #FFFFFF; border-radius: 22px; padding: 8px; box-shadow: 0 20px 48px rgba(18,18,18,0.14);">
+      <sc-for list="{{ notes }}" as="n" hint-placeholder-count="3">
+        <a href="{{ n.href }}" style="display: flex; gap: 12px; padding: 12px; border-radius: 14px;">
+          <span style="width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; flex: none; background: {{ n.dot }};"></span>
+          <span style="display: flex; flex-direction: column; gap: 2px;">
+            <span style="font-size: 14px; font-weight: 600; line-height: 19px;">{{ n.title }}</span>
+            <span style="font-size: 13px; line-height: 18px; color: #6B6A66;">{{ n.body }}</span>
+          </span>
+        </a>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ topicsOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(18,18,18,0.24); display: flex; flex-direction: column; justify-content: flex-end;">
+      <button onClick="{{ closeTopics }}" aria-label="Close" style="flex: 1;"></button>
+      <div role="dialog" aria-label="Choose a topic" style="background: #FFFFFF; border-radius: 28px 28px 0 0; padding: 24px 12px 28px;">
+        <div style="padding: 0 12px 12px; font-family: 'Inter Tight', Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.02em;">Topics</div>
+        <sc-for list="{{ topics }}" as="t" hint-placeholder-count="9">
+          <button onClick="{{ t.pick }}" aria-pressed="{{ t.pressed }}" style="width: 100%; height: 48px; padding: 0 12px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: {{ t.weight }};">{{ t.label }}
+            <sc-if value="{{ t.on }}" hint-placeholder-val="{{ false }}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B44FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+            </sc-if>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: rgba(18,18,18,0.24); display: flex; flex-direction: column; justify-content: flex-end;">
+      <button onClick="{{ closeMenu }}" aria-label="Close" style="flex: 1;"></button>
+      <div role="dialog" aria-label="Post options" style="background: #FFFFFF; border-radius: 28px 28px 0 0; padding: 16px 12px 28px;">
+        <button onClick="{{ menuSave }}" style="width: 100%; height: 52px; padding: 0 12px; text-align: left; font-size: 16px;">Save for later</button>
+        <button onClick="{{ menuHide }}" style="width: 100%; height: 52px; padding: 0 12px; text-align: left; font-size: 16px;">Show me less of this</button>
+        <button onClick="{{ menuBlock }}" style="width: 100%; padding: 14px 12px; text-align: left; display: flex; flex-direction: column; gap: 3px;">
+          <span style="font-size: 16px;">Block author</span>
+          <span style="font-size: 13px; line-height: 18px; color: #6B6A66;">They won't know. You still won't see who they are.</span>
+        </button>
+        <button onClick="{{ menuReport }}" style="width: 100%; height: 52px; padding: 0 12px; text-align: left; font-size: 16px; color: #C62828;">Report</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; left: 24px; right: 24px; bottom: 104px; padding: 14px 18px; border-radius: 18px; background: #121212; color: #FFFFFF; font-size: 14px; line-height: 19px;">{{ toast }}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { topic: 'all', up: {}, poll: {}, hidden: {}, menu: null, topics: false, bell: false, searchOpen: false, q: '', toast: '' };
+
+  flash(msg) {
+    this.setState({ toast: msg, menu: null });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const TOPICS = [['all', 'Everything'], ['academics', 'Academics'], ['hostel', 'Hostel life'], ['food', 'Food'], ['lost', 'Lost & Found'],
+      ['market', 'Marketplace'], ['events', 'Events'], ['feedback', 'Campus feedback'], ['general', 'General']];
+    const topicName = TOPICS.find(t => t[0] === s.topic)[1];
+    const POSTS = [
+      { id: 'p1', anon: true, key: 'food', topic: 'Food', time: '34m', up: 91, replies: 40,
+        text: 'Best late-night food within walking distance? Settle this.',
+        poll: { left: '6h left', options: [['Kathi', 143], ['Night canteen', 88], ['Ordering in', 61], ['Honestly, sleep', 20]] } },
+      { id: 'p2', anon: false, enroll: 'E22CSEU0451', key: 'academics', topic: 'Academics', time: '1h', up: 126, replies: 23,
+        text: 'Made a one-page summary of DBMS Unit 3, normalization up to BCNF with two solved PYQs. Reply if you want it.' },
+      { id: 'p3', anon: true, key: 'hostel', topic: 'Hostel life', time: '2h', up: 48, replies: 17,
+        text: "Is anyone else's geyser in B-block cold since Monday? Raised a ticket twice already." },
+      { id: 'p4', anon: true, key: 'lost', topic: 'Lost & Found', time: '3h', up: 19, replies: 4,
+        text: 'Found a black earbuds case on the library stairs. Tell me the sticker on the back and it\'s yours.',
+        image: 'Earbuds case, library stairs' },
+      { id: 'p5', anon: true, key: 'feedback', topic: 'Campus feedback', time: '8h', up: 212, replies: 31,
+        text: 'Shaded benches between the sports complex and the academic blocks, please.' }
+    ];
+    const q = (s.q || '').toLowerCase().trim();
+    const posts = POSTS.filter(p => !s.hidden[p.id] && (s.topic === 'all' || p.key === s.topic) && (!q || p.text.toLowerCase().includes(q))).map(p => {
+      const on = !!s.up[p.id];
+      const o = {
+        anon: p.anon, named: !p.anon, name: p.anon ? 'Anonymous' : p.enroll, topic: p.topic, time: p.time, text: p.text,
+        replies: p.replies, replyAria: p.replies + ' replies',
+        upCount: p.up + (on ? 1 : 0), upPressed: on ? 'true' : 'false',
+        upBg: on ? '#2B44FF' : '#FFFFFF', upFg: on ? '#FFFFFF' : '#121212', upBd: on ? '#2B44FF' : '#E8E6E1',
+        hasImage: !!p.image, imageLabel: p.image || '', isPoll: !!p.poll,
+        toggleUp: () => this.setState({ up: { ...s.up, [p.id]: !on } }),
+        openMenu: () => this.setState({ menu: p.id })
+      };
+      if (p.poll) {
+        const mine = s.poll[p.id];
+        const voted = mine !== undefined;
+        const counts = p.poll.options.map(([, v], i) => v + (voted && i === mine ? 1 : 0));
+        const total = counts.reduce((a, b) => a + b, 0);
+        o.voted = voted; o.notVoted = !voted;
+        o.options = p.poll.options.map(([label], i) => ({
+          label, sep: i === 0 ? '0' : '1px solid #F0EEEA',
+          pct: Math.round(counts[i] * 100 / total),
+          weight: voted && i === mine ? 600 : 400,
+          fg: voted && i === mine ? '#1F33D6' : '#121212',
+          bar: voted && i === mine ? '#2B44FF' : '#CFCDC7',
+          vote: () => this.setState({ poll: { ...s.poll, [p.id]: i } })
+        }));
+        o.pollMeta = total + ' votes · ' + p.poll.left + (voted ? ' · Your vote is private' : ' · Results after you vote');
+      }
+      return o;
+    });
+    return {
+      heading: s.topic === 'all' ? 'Campus' : topicName,
+      topicSub: s.topic === 'all' ? 'Everything · newest first' : 'Showing ' + topicName.toLowerCase(),
+      posts, empty: posts.length === 0,
+      searchOpen: s.searchOpen, q: s.q,
+      toggleSearch: () => this.setState({ searchOpen: !s.searchOpen, q: '' }),
+      onQuery: (e) => this.setState({ q: e.target.value }),
+      bellOpen: s.bell, bellStr: s.bell ? 'true' : 'false',
+      toggleBell: () => this.setState({ bell: !s.bell }),
+      notes: [
+        { title: 'Metro ride now leaves 4:45 PM', body: 'Campus → KP II · Gate 2 unchanged', href: 'PPlans.dc.html', dot: '#2B44FF' },
+        { title: 'Board games night was cancelled', body: 'The organizer called it off', href: 'PPlans.dc.html', dot: '#2B44FF' },
+        { title: '4 replies on your post', body: 'You posted anonymously in Hostel life', href: 'PFeed.dc.html', dot: '#2B44FF' }
+      ],
+      topicsOpen: s.topics,
+      openTopics: () => this.setState({ topics: true }),
+      closeTopics: () => this.setState({ topics: false }),
+      topics: TOPICS.map(([k, label]) => ({ label, on: s.topic === k, pressed: s.topic === k ? 'true' : 'false', weight: s.topic === k ? 600 : 400,
+        pick: () => this.setState({ topic: k, topics: false }) })),
+      menuOpen: !!s.menu,
+      closeMenu: () => this.setState({ menu: null }),
+      menuSave: () => this.flash('Saved'),
+      menuHide: () => { this.setState({ hidden: { ...s.hidden, [s.menu]: true } }); this.flash('You\'ll see less like this'); },
+      menuBlock: () => { this.setState({ hidden: { ...s.hidden, [s.menu]: true } }); this.flash('Blocked. Undo in You › Privacy.'); },
+      menuReport: () => this.flash('Reported. Moderators won\'t see who posted it.'),
+      toastOn: !!s.toast, toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

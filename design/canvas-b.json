@@ -1,0 +1,190 @@
+{
+  "title": "Bennett Circle · Design B",
+  "boards": {
+    "PSignIn.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Sign in",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PFeed.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Feed",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PCompose.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Compose",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PThread.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Thread · replying",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PExplore.dc.html": {
+      "x": 0,
+      "y": 1244,
+      "w": 390,
+      "h": 844,
+      "title": "Explore",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PTrip.dc.html": {
+      "x": 470,
+      "y": 1244,
+      "w": 390,
+      "h": 844,
+      "title": "Trip",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PChat.dc.html": {
+      "x": 940,
+      "y": 1244,
+      "w": 390,
+      "h": 844,
+      "title": "Plan chat",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PPlans.dc.html": {
+      "x": 0,
+      "y": 2488,
+      "w": 390,
+      "h": 844,
+      "title": "Plans",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PProfile.dc.html": {
+      "x": 470,
+      "y": 2488,
+      "w": 390,
+      "h": 844,
+      "title": "You · privacy",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PNav.dc.html": {
+      "x": 940,
+      "y": 2488,
+      "w": 390,
+      "h": 96,
+      "title": "Floating nav (shared)",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PNewRide.dc.html": {
+      "x": 0,
+      "y": 3732,
+      "w": 390,
+      "h": 844,
+      "title": "Create · ride",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PNewSell.dc.html": {
+      "x": 470,
+      "y": 3732,
+      "w": 390,
+      "h": 844,
+      "title": "Create · sell",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PNewLost.dc.html": {
+      "x": 940,
+      "y": 3732,
+      "w": 390,
+      "h": 844,
+      "title": "Create · lost / found",
+      "is_interactive": true,
+      "page": "premium"
+    },
+    "PNewMatch.dc.html": {
+      "x": 1410,
+      "y": 3732,
+      "w": 390,
+      "h": 844,
+      "title": "Create · find players",
+      "is_interactive": true,
+      "page": "premium"
+    }
+  },
+  "order": [
+    "PSignIn.dc.html",
+    "PFeed.dc.html",
+    "PCompose.dc.html",
+    "PThread.dc.html",
+    "PExplore.dc.html",
+    "PTrip.dc.html",
+    "PChat.dc.html",
+    "PPlans.dc.html",
+    "PProfile.dc.html",
+    "PNav.dc.html",
+    "PNewRide.dc.html",
+    "PNewSell.dc.html",
+    "PNewLost.dc.html",
+    "PNewMatch.dc.html"
+  ],
+  "notes": {
+    "prow1": {
+      "x": 0,
+      "y": -300,
+      "text": "Arrive → read → say something → reply",
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "premium"
+    },
+    "prow2": {
+      "x": 0,
+      "y": 944,
+      "text": "Find a ride → join → talk",
+      "kind": "title1",
+      "maxW": 1330,
+      "page": "premium"
+    },
+    "prow3": {
+      "x": 0,
+      "y": 2188,
+      "text": "Your plans and your privacy",
+      "kind": "title1",
+      "maxW": 1330,
+      "page": "premium"
+    },
+    "prow4": {
+      "x": 0,
+      "y": 3432,
+      "text": "Create from + : ride · sell · lost/found · players",
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "premium"
+    },
+    "pux": {
+      "x": 940,
+      "y": 2664,
+      "w": 390,
+      "size": "m",
+      "fill": "blue",
+      "page": "premium",
+      "text": "B: one idea per screen. Warm paper ground, ink type, a single cobalt accent. Topics collapse into one picker, actions shrink to an upvote pill and a reply count, navigation floats as a dark pill. Notifications drop down from the bell instead of taking a tab."
+    }
+  }
+}
