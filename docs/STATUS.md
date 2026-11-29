@@ -15,6 +15,16 @@ Each developer's Claude updates **only its own section** at the end of a session
   `seatsTotal`, `isOrganizer`/`isMine`, ride close/cancel endpoints, grey tokens).
 - Notes for Nitesh: Ansh owns `auth` and `accounts`. `Me` now has `kind` and nullable
   enrollment/course/year. Don't build auth endpoints.
+- Done later the same day: real Microsoft sign-in tested end to end on localhost with Ansh's
+  Bennett account. First name only (no "Kabir M." choice). Security review: no critical or high
+  issues; 8 low ones fixed (suspension ends sessions, `requireActiveAccount`, atomic rate limit,
+  state check on `?error=`, column-level grants, `no-store`, malformed cookies, atomic sign-out-all).
+- Before launch (from the security review):
+  - Rate limits are per IP: campus Wi-Fi shares a few IPs, so redesign them and set `trust proxy`.
+  - Host web and API under one domain; `__Host-` cookie prefix.
+  - Passwords and SSL for the DB roles, auth and TLS for Redis.
+  - Clean up `unverified` accounts that never confirm.
+  - Verify the Microsoft publisher, or register the app in Bennett's directory.
 
 **2026-11-29 (sign-in + localhost)**
 - Done: frontend merged to `main` by Nitesh (https://github.com/EvilWithin3812/temp/pull/5).
