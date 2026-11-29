@@ -57,10 +57,11 @@ Each one changes only through its owning module. Store the state as a single `st
 | Poll / vote | poll `open → closed` · per student `not_voted → voted` (once; results shown after voting) |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (organizer), → `completed` (time passed) |
 | Listing | `active → sold / withdrawn / expired`; `expired → active` (relist). Only the seller marks it sold (sets `soldAt`). Shown while `isListingVisible()`: active, or sold for 3 days after `soldAt`; hidden after that, never deleted. Owner: `apps/api/src/modules/market` |
-| DM conversation | One per (listing, buyer), created by "Message seller" (`get-or-create`); never with yourself; new ones only while the listing is `active`; existing ones stay open after it sells. Per participant: `unread ⇄ read` (read cursor). Owner: `apps/api/src/modules/chat` |
+| DM conversation | One-to-one, about one subject: a listing (one per listing and buyer) or a match (one per match and player). Created get-or-create by "Message seller", "I'm in" or "Message organizer"; never with yourself. Listing DMs: new ones only while the listing is `active`. Match DMs: allowed while the match is upcoming (recruiting or full), messaging only when full. Existing ones stay open. Per participant: `unread ⇄ read` (read cursor). Owner: `apps/api/src/modules/chat` |
 | Lost item | `open → resolved / expired` |
 | Found item | `open → claim_pending (check question) → returned`, or back to `open`; → `expired` |
-| Match | `recruiting ⇄ full → played`; → `cancelled` |
+| Match | `recruiting ⇄ full → played`; → `cancelled`. `full` when accepted players fill `playersTotal`. Matches more than 2 h past their start drop out of the list. Owner: `apps/api/src/modules/sports` |
+| Join request | One per (match, player): `requested → accepted / declined / withdrawn`; `declined / withdrawn → requested` (ask again). Organizer accepts or declines; player withdraws. Accept is refused unless the match is `recruiting`; it fills one spot. Owner: `apps/api/src/modules/sports` |
 | Plan membership | `member → left / removed`; chat `active → archived` when the plan ends; mute never blocks plan-change alerts |
 | Report | `filed → in_review → actioned / dismissed` (moderators never see identity) |
 | Create flow (UI) | `closed → menu_open → sheet_open → submitting → done / error`; error → sheet_open (retry); can't close while submitting. Owner: `apps/web/src/app/create/createFlow.ts` |
@@ -85,17 +86,25 @@ Each one changes only through its owning module. Store the state as a single `st
 | `GET /api/messages/:id` | → `Conversation` | Participants only (404 for anyone else) |
 | `GET /api/messages/:id/messages` | → `DmMessage[]`, oldest first | Participants only; marks it read for me |
 | `POST /api/messages/:id/messages` | `SendDmInput` → 201 `DmMessage` | Participants only |
+| `GET /api/sports/matches` | → `Match[]` | Upcoming only; recruiting first, full last (`compareMatches`) |
+| `POST /api/sports/matches` | `CreateMatchInput` → 201 `Match` | Organizer = me |
+| `POST /api/sports/matches/:id/requests` | → `{ conversationId }` | "I'm in": DM + join request. Not my own (403); recruiting only (409); idempotent while requested/accepted |
+| `POST /api/sports/matches/:id/conversation` | → `{ conversationId }` | DM without a request. Not my own (403); upcoming only (409) |
+| `POST /api/sports/requests/:id/accept` · `/decline` | → 204 | Organizer only (404 for others); must be `requested`; accept needs `recruiting` (409) |
+| `POST /api/sports/requests/:id/withdraw` | → 204 | The player only; must be `requested` |
+| `GET /api/sports/mine` | → `Match[]`, soonest first | Upcoming matches I organize or was accepted into (Plans) |
 | `GET /api/dev/accounts` | → `{ enrollment, name }[]` | Only when `AUTH_MODE=dev` |
 | `GET /api/health` | → `{ ok: true }` | |
 
 - **Auth until Microsoft sign-in exists:** `AUTH_MODE=dev` accepts an `X-Dev-User: <enrollment>`
   header naming a seeded test student. The server refuses to start with `AUTH_MODE=dev` when
   `NODE_ENV=production`. Any other mode answers 401 for now.
-- **Privacy:** account ids and emails never leave the server. A DM shows each side the other's
-  chosen display name ("Kabir" or "Kabir M.") and enrollment number.
+- **Privacy:** account ids and emails never leave the server. A Buy & Sell DM shows each side
+  the other's chosen display name ("Kabir" or "Kabir M.") and enrollment number; a Sports DM and
+  a match card show the display name only.
 - **Real-time:** the web app polls an open DM every few seconds for now; Socket.IO comes later.
 - **Web app wiring:** with `VITE_API_URL` set (e.g. `/api`, proxied by Vite to `localhost:3000`),
-  `market` and `messages` use the real API and the other modules stay on the mock. A dev-only
+  `market`, `messages` and `sports` use the real API and the other modules stay on the mock. A dev-only
   "Testing as" picker on You sets `X-Dev-User` per browser tab (sessionStorage).
 
 ## Decisions
@@ -114,3 +123,4 @@ Each one changes only through its owning module. Store the state as a single `st
 | 10 | No hosted preview for now: both developers check changes on localhost (`npm run dev`, mock data) |
 | 11 | Buy & Sell DMs are one-to-one (per listing and buyer), live under Plans → Messages, and show name + enrollment number to both sides |
 | 12 | Sold listings show as SOLD for 3 days, then are hidden (kept in the database) |
+| 13 | Sports has no group chat: joining is a request in a DM with the organizer, who accepts (Need −1) or declines; full matches sort last; Sports DMs show the display name only |

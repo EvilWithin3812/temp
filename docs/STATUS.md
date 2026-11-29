@@ -40,6 +40,22 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-11-29 (Sports)**
+- Done: Sports joins by request, no group chat.
+  - "I'm in" files a join request and opens a DM with the organizer. The organizer accepts
+    (Need −1; the last spot makes it Full, sorted last) or declines; the player can withdraw or
+    ask again. Full games can still be messaged ("Message").
+  - Backend `apps/api`: `sports` module (match + join-request state machines, locked accept so
+    two accepts can't overfill), migration `002_sports.sql`. DMs are generalised: one-to-one about
+    a listing or a match (`chat` owns `DmDirectory`; market and sports decide when one may open).
+  - Sports DMs and cards show the display name only, never the enrollment number (privacy tests).
+  - Web: request banner in the DM, match strip, Plans lists rides + my matches (organizer or
+    accepted). Match group-chat plans removed from the mock.
+- Notes for Ansh: `Match` lost `members`/`joinedByMe` (now `playersIn`, `organizer`, `isMine`,
+  `myRequest`, `conversationId`); `Conversation.listing` became `subject` (listing | match);
+  `sports.join` is replaced by `requestToJoin`, `messageOrganizer`, `decideRequest`,
+  `withdrawRequest`, `mine`. Re-run `migrate` and `seed:dev` on local databases.
+
 **2026-11-29 (Buy & Sell)**
 - Done: Explore filters are dropdowns (`ui/FilterMenu`) as in design B; heart save on listings.
 - Done: Buy & Sell end to end.
