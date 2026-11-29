@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { UNIVERSITY_DOMAIN, type SignInError } from '@circle/shared';
 import { Button } from '../../ui';
 import { MicrosoftLogo } from './MicrosoftLogo';
@@ -9,11 +8,9 @@ interface WelcomeStepProps {
   /** Why the last Microsoft sign-in ended without a session. */
   notice?: SignInError;
   onMicrosoft: () => void;
-  /** Shown under the Microsoft button (the dev-only "Testing as" picker). */
-  footer?: ReactNode;
 }
 
-export function WelcomeStep({ notice, onMicrosoft, footer }: WelcomeStepProps) {
+export function WelcomeStep({ notice, onMicrosoft }: WelcomeStepProps) {
   return (
     <div className={s.step}>
       <h1 className={s.hero}>Where campus<br />actually talks.</h1>
@@ -25,7 +22,6 @@ export function WelcomeStep({ notice, onMicrosoft, footer }: WelcomeStepProps) {
         Continue with Microsoft
       </Button>
       <p className={s.note}>Use your university account, <strong>{UNIVERSITY_DOMAIN}</strong></p>
-      {footer}
     </div>
   );
 }
