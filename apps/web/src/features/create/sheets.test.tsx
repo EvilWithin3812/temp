@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api';
 import { createMockApi } from '../../api/mock';
+import { mockApiWithAuth, staffMe } from '../../test/fixtures';
 import { renderApp } from '../../test/render';
 
 async function openSheet(path: string, button: string, dialog: string) {
@@ -81,7 +82,16 @@ describe('create sheets', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Listed. Buyers can message you.');
       expect(within(item).getByText('E23BBAU0107')).toBeInTheDocument();
-      expect(within(item).getByText('Your listing')).toBeInTheDocument();
+      expect(within(item).getByRole('button', { name: 'Mark as sold' })).toBeInTheDocument();
+    });
+
+    it("tells staff they can't list (no enrollment number) and keeps the button disabled", async () => {
+      const { user } = renderApp({ path: '/explore/sell', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+      await user.click(await screen.findByRole('button', { name: 'Sell something' }));
+      const sheet = screen.getByRole('dialog', { name: 'Sell something' });
+      expect(within(sheet).getByText(/staff and faculty accounts don't have one/)).toBeInTheDocument();
+      await user.type(within(sheet).getByRole('textbox', { name: 'What are you selling?' }), 'Desk lamp');
+      expect(within(sheet).getByRole('button', { name: 'Students only for now' })).toBeDisabled();
     });
 
     it('allows at most 5 photos', async () => {

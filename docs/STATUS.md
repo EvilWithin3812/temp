@@ -4,6 +4,19 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-11-29 (merge with Buy & Sell)**
+- Done: merged `main` (Nitesh's Buy & Sell API and UI) into `ansh`. There is now one API in
+  `apps/api`: Ansh's `auth` and `accounts` plus Nitesh's `market` and `chat`. Everything is under
+  `/api` on port 3000; auth endpoints are `/api/auth/...`. Content moved to author ids and the
+  `content` schema (migrations are one fresh set: `001_identity.sql`, `002_market_dm.sql`).
+- Both devs must reset local DBs once: `dropdb circle && createdb circle && npm run db:migrate &&
+  npm run db:seed`.
+- Azure needs the new redirect URI `http://localhost:5173/api/auth/microsoft/callback`.
+- Decided: staff can't create listings or open Buy & Sell DMs (403, clear message in the web app).
+- Notes for Nitesh: accounts no longer store email or `name_style`; names are first name only. Use
+  `accounts.getPublicProfile(s)` by author id. The dev header (`AUTH_MODE=dev`,
+  `X-Dev-User`) still works for local testing. See `apps/api/README.md`.
+
 **2026-11-29 (auth backend)**
 - Done: auth backend (`apps/api`) and the web app wired to it. 60 API tests, 150 web tests, 6 shared.
 - Decided: anyone with a Bennett account can join (students, staff, faculty). Staff have no
@@ -61,6 +74,22 @@ Each developer's Claude updates **only its own section** at the end of a session
   Claude cloud environment.
 
 ## Nitesh (`nitesh`)
+
+**2026-11-29 (Buy & Sell)**
+- Done: Explore filters are dropdowns (`ui/FilterMenu`) as in design B; heart save on listings.
+- Done: Buy & Sell end to end.
+  - Shared: `listing.soldAt`, `isListingVisible()` (sold shows 3 days, then hidden), DM schemas.
+  - Backend `apps/api` (Express 5 + Postgres): `accounts`, `market` (listing state machine,
+    mark sold), `chat` (one-to-one DMs per listing and buyer, unread cursors). Dev-only
+    `X-Dev-User` auth (`AUTH_MODE=dev`). 51 tests incl. privacy (no email or account id leaves).
+  - Web: Mark as sold (confirm sheet), Message seller → DM screen `/messages/:id`, Plans |
+    Messages tab, nav badge includes DM unread, "Testing as" picker on You when `VITE_API_URL` is set.
+    Mock implements the same rules, so previews still work.
+- In progress: first run against the local Postgres (needs `apps/api/.env`, then `migrate` + `seed:dev`).
+  The Postgres repositories haven't run against a real database yet.
+- Notes for Ansh: `CircleApi` gained `market.markSold`, `market.messageSeller` and `messages.*`
+  (see `docs/TECH.md` → Buy & Sell API). Chats now come in two kinds: plan group chats and
+  Buy & Sell DMs. Backend commands are in `apps/api/README.md`.
 
 **2026-11-29**
 - Done: sign-in is now **Continue with Microsoft only**, Bennett directory and `@bennett.edu.in`

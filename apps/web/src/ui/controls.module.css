@@ -12,6 +12,13 @@
 .chip::before, .stepBtn::before { content: ''; position: absolute; inset: -4px -2px; }
 .chip[aria-pressed='true'], .chip[aria-checked='true'] { background: var(--ink); color: #fff; }
 
+/* Dropdown-style filter (design B: "Anywhere ⌄  Any time ⌄"). */
+.filterBar { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.filterMenu {
+  min-height: var(--touch); display: inline-flex; align-items: center; gap: 4px;
+  font-size: 14px; color: var(--ink-2);
+}
+
 .segmented {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   padding: 4px; border-radius: var(--radius-pill); background: var(--chip);

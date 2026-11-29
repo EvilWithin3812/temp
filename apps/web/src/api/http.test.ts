@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, PendingDetails } from '@circle/shared';
-import { createHttpApi } from './http';
+import { setDevUser } from './devUser';
+import { createHttpApi, devAccounts, toApiErrorCode } from './http';
 import { ApiError } from './types';
 
 const BASE = 'https://api.example.test';
@@ -10,6 +11,10 @@ const me: Me = {
   visibility: { photo: true, course: false, year: false, interests: false }, blockedCount: 0,
 };
 const details: PendingDetails = { kind: 'student', fullName: null, enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
+const listing = {
+  id: 's1', title: 'Lamp', pricePaise: 35000, category: 'Hostel', condition: 'Good', photoLabels: [],
+  seller: 'E23BBAU0107', status: 'active', createdAt: '2026-11-29T10:00:00.000Z', isMine: true,
+};
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -24,7 +29,10 @@ function stubFetch(...responses: Array<Response | Error>) {
   return fetchMock;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
 
 describe('HTTP client · auth', () => {
   it('maps GET /auth/session to getMe and getPendingDetails', async () => {
@@ -56,6 +64,7 @@ describe('HTTP client · auth', () => {
 
   it('redirects to the API for Microsoft sign-in', () => {
     expect(createHttpApi(BASE).auth.microsoft).toEqual({ kind: 'redirect', url: `${BASE}/auth/microsoft/start` });
+    expect(createHttpApi('/api/').auth.microsoft).toEqual({ kind: 'redirect', url: '/api/auth/microsoft/start' });
   });
 
   it('posts confirm, sign out and sign out everywhere with the session cookie', async () => {
@@ -74,13 +83,14 @@ describe('HTTP client · auth', () => {
     expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ fullName: 'Asha Rao' });
   });
 
-  it('turns error bodies into ApiError', async () => {
+  it('turns error bodies into ApiError, falling back to the HTTP status', async () => {
     const api = createHttpApi(BASE);
     stubFetch(
       json(401, { error: { code: 'unauthorized', message: 'Sign in first.' } }),
       json(429, { error: { code: 'rate_limited', message: 'Slow down.' } }),
       json(500, { error: { code: 'internal', message: 'Something went wrong.' } }),
       json(403),
+      json(503),
     );
     const err = await api.auth.signOut().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
@@ -88,6 +98,9 @@ describe('HTTP client · auth', () => {
     await expect(api.auth.signOutEverywhere()).rejects.toMatchObject({ code: 'rate_limited' });
     await expect(api.auth.getMe()).rejects.toMatchObject({ code: 'unavailable' });
     await expect(api.auth.signOut()).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(api.auth.signOut()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(toApiErrorCode('not_found', 500)).toBe('not_found');
+    expect(toApiErrorCode('teapot', 418)).toBe('unavailable');
   });
 
   it('reports a network failure as unavailable', async () => {
@@ -95,7 +108,65 @@ describe('HTTP client · auth', () => {
     await expect(createHttpApi(BASE).auth.getMe()).rejects.toMatchObject({ code: 'unavailable' });
   });
 
-  it('keeps every other module unavailable', async () => {
+  it('keeps modules the backend lacks unavailable', async () => {
     await expect(createHttpApi(BASE).feed.list({ topic: 'all' })).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP client · Buy & Sell', () => {
+  it('sends JSON with the session cookie, and X-Dev-User only once a dev user is picked', async () => {
+    const dm = { id: 'd1', conversationId: 'c1', mine: true, text: 'Hi', sentAt: '2026-11-29T10:00:00.000Z' };
+    const fetchMock = stubFetch(json(201, dm), json(201, dm));
+    const api = createHttpApi('/api/');
+    await api.messages.send('c1', 'Hi');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('/api/messages/c1/messages');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', body: JSON.stringify({ text: 'Hi' }) });
+    expect(init?.headers).toMatchObject({ 'Content-Type': 'application/json' });
+    expect(init?.headers).not.toHaveProperty('X-Dev-User');
+
+    setDevUser('E24BBAU0332');
+    await api.messages.send('c1', 'Hi');
+    expect(fetchMock.mock.calls[1]![1]?.headers).toMatchObject({ 'X-Dev-User': 'E24BBAU0332' });
+  });
+
+  it('calls the market endpoints', async () => {
+    const fetchMock = stubFetch(json(200, [listing]), json(200, { ...listing, status: 'sold', soldAt: listing.createdAt }), json(200, { conversationId: 'c1' }));
+    const api = createHttpApi('/api');
+    expect(await api.market.list()).toEqual([listing]);
+    expect((await api.market.markSold('s1')).status).toBe('sold');
+    expect(await api.market.messageSeller('s1')).toEqual({ conversationId: 'c1' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/market/listings', 'GET'],
+      ['/api/market/listings/s1/sold', 'POST'],
+      ['/api/market/listings/s1/conversation', 'POST'],
+    ]);
+  });
+
+  it('maps error replies to ApiError codes', async () => {
+    const api = createHttpApi('/api');
+    stubFetch(
+      json(403, { error: { code: 'forbidden', message: 'Not yours' } }),
+      json(409, { error: { code: 'conflict', message: 'Sold' } }),
+      json(401, { error: { code: 'unauthorized', message: 'Who?' } }),
+      json(500, { nope: true }),
+    );
+    await expect(api.market.markSold('s1')).rejects.toMatchObject({ code: 'forbidden', message: 'Not yours' });
+    await expect(api.market.messageSeller('s1')).rejects.toMatchObject({ code: 'conflict' });
+    await expect(api.messages.list()).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(api.messages.list()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('reports a malformed reply or a network failure as unavailable', async () => {
+    const api = createHttpApi('/api');
+    stubFetch(json(200, [{ id: 1 }]), new TypeError('Failed to fetch'));
+    await expect(api.market.list()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(api.messages.get('c1')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('loads the dev accounts', async () => {
+    const fetchMock = stubFetch(json(200, [{ enrollment: 'E23BBAU0107', name: 'Kabir' }]));
+    expect(await devAccounts('/api')).toEqual([{ enrollment: 'E23BBAU0107', name: 'Kabir' }]);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/dev/accounts');
   });
 });

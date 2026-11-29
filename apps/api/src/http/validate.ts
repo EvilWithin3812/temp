@@ -1,19 +1,24 @@
 import type { RequestHandler } from 'express';
-import type { z } from 'zod';
-import { AppError } from './errors';
+import type { ZodType } from 'zod';
+
+type Part = 'body' | 'params' | 'query';
 
 /**
- * Validates `req.body` and/or `req.query` with shared Zod schemas. Handlers read the parsed
- * values from `res.locals.body` / `res.locals.query`, never the raw request.
+ * Validates parts of the request with shared Zod schemas and puts the parsed values back where
+ * handlers read them (`req.body`, `req.params`, `req.query`), so trimming and defaults apply.
+ * A failure goes to the central error handler as 400 `invalid`.
  */
-export function validate(schemas: { body?: z.ZodType; query?: z.ZodType }): RequestHandler {
-  return (req, res, next) => {
-    for (const part of ['body', 'query'] as const) {
+export function validate(schemas: Partial<Record<Part, ZodType>>): RequestHandler {
+  return (req, _res, next) => {
+    for (const part of ['params', 'query', 'body'] as const) {
       const schema = schemas[part];
       if (!schema) continue;
       const parsed = schema.safeParse(req[part] ?? {});
-      if (!parsed.success) return next(new AppError('invalid', `Invalid ${part}.`));
-      res.locals[part] = parsed.data;
+      if (!parsed.success) return next(parsed.error);
+      if (part === 'body') req.body = parsed.data;
+      else if (part === 'params') req.params = parsed.data as typeof req.params;
+      // Express 5 exposes `req.query` as a getter only, so it is redefined on this request.
+      else Object.defineProperty(req, 'query', { value: parsed.data, enumerable: true, configurable: true });
     }
     next();
   };

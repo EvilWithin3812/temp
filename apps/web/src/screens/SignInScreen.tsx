@@ -6,6 +6,7 @@ import { parseNotice } from '../features/auth/notice';
 import { isPickerOpen, stepOf } from '../features/auth/signInMachine';
 import { useSignInFlow } from '../features/auth/useSignInFlow';
 import { WelcomeStep } from '../features/auth/WelcomeStep';
+import { TestingAs } from '../features/me/TestingAs';
 import s from '../features/auth/SignIn.module.css';
 
 /**
@@ -33,7 +34,11 @@ export function SignInScreen() {
       </div>
 
       {step === 'welcome' && (
-        <WelcomeStep notice={state.status === 'welcome' ? state.notice : undefined} onMicrosoft={flow.continueWithMicrosoft} />
+        <WelcomeStep
+          notice={state.status === 'welcome' ? state.notice : undefined}
+          onMicrosoft={flow.continueWithMicrosoft}
+          footer={<TestingAs onlyWhenAvailable label="Dev only · test as a seeded student" hint="Local API in AUTH_MODE=dev. Per browser tab." />}
+        />
       )}
 
       {(state.status === 'confirm_details' || state.status === 'entering') && (

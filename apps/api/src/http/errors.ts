@@ -6,9 +6,10 @@ export type ErrorCode =
   | 'conflict'
   | 'too_large'
   | 'rate_limited'
-  | 'internal';
+  | 'internal'
+  | 'unavailable';
 
-const STATUS: Record<ErrorCode, number> = {
+export const STATUS_BY_CODE: Record<ErrorCode, number> = {
   invalid: 400,
   unauthorized: 401,
   forbidden: 403,
@@ -17,6 +18,7 @@ const STATUS: Record<ErrorCode, number> = {
   too_large: 413,
   rate_limited: 429,
   internal: 500,
+  unavailable: 503,
 };
 
 /** Throw this from services and middleware; the central error handler turns it into a response. */
@@ -25,6 +27,6 @@ export class AppError extends Error {
   constructor(readonly code: ErrorCode, message: string) {
     super(message);
     this.name = 'AppError';
-    this.status = STATUS[code];
+    this.status = STATUS_BY_CODE[code];
   }
 }

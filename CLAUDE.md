@@ -99,8 +99,9 @@ npm install && npm run dev                               # → http://localhost:
 - **Until the backend is hosted,** the frontend runs on **mock data** (an in-browser mock API,
   on by default when `VITE_API_URL` is unset, or with `VITE_USE_MOCKS=true`), so every screen is
   clickable. Mocks live in the web app only, never in backend code.
-- **Real Microsoft sign-in locally:** run the API (`npm run dev:api`) and start the web app with
-  `VITE_API_URL=http://localhost:4000 VITE_API_MODULES=auth`.
+- **Real API locally:** run the API (`npm run dev:api`, port 3000) and start the web app with
+  `VITE_API_URL=/api` (Vite proxies it to `http://localhost:3000`). `auth`, `market` and
+  `messages` then use the real API; everything else stays on the mock. Setup: `apps/api/README.md`.
 - **Push small and often** (working, tested steps), so the other developer can pull and look.
 - **Never push a broken build.** Run `npm run check` before pushing.
 - When you finish a visible change, tell the developer which branch and screen to check.
@@ -114,8 +115,9 @@ npm workspaces: `apps/web` (frontend), `apps/api` (backend) and `packages/shared
 ```bash
 npm install          # install everything
 npm run dev          # web app on http://localhost:5173 (mock API unless VITE_API_URL is set)
-npm run dev:api      # API on http://localhost:4000 (needs apps/api/.env)
+npm run dev:api      # API on http://localhost:3000 (needs apps/api/.env)
 npm run db:migrate   # apply SQL migrations
+npm run db:seed      # test students and listings (dev only)
 npm test             # Vitest, all workspaces (needs local Postgres + Redis)
 npm run lint         # ESLint
 npm run typecheck    # tsc, all workspaces
@@ -124,6 +126,6 @@ npm run check        # all of the above; run before every push
 ```
 
 CI (`.github/workflows/ci.yml`) starts Postgres and Redis, then runs lint, typecheck, tests and the build on every push. It never deploys.
-Tests use the `circle_test` database and Redis db 1.
+API integration tests use the `circle_test` database and Redis db 1; in-memory unit tests need neither.
 
 The cloud environment installs Postgres 16 and Redis at startup. Node 22 is available.

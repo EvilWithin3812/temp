@@ -1,10 +1,10 @@
-import type { Pool, PoolClient } from 'pg';
 import type { ConfirmDetailsInput, Me, PendingDetails } from '@circle/shared';
+import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import { assertTransition, signInGate, type AccountStatus, type SignInGate } from './accountMachine';
 import { classifyEmail, courseName, maskEmail, yearOfStudy } from './enrollment';
-import * as repo from './repository';
-import { EnrollmentTaken, type Account } from './repository';
+import type { AccountsRepository } from './repository';
+import type { Account, AccountRef, PublicProfile } from './types';
 
 /** What Microsoft told us about the person, already verified and domain-checked by `auth`. */
 export type MicrosoftProfile = {
@@ -15,36 +15,29 @@ export type MicrosoftProfile = {
 };
 
 export type AccountsService = ReturnType<typeof createAccountsService>;
-export type { Account, AccountStatus, SignInGate };
-export { EnrollmentTaken };
+export type { SignInGate };
 
-/** The accounts module's public interface. Other modules never touch `identity.*` directly. */
+/** People are shown by first name only. */
+function firstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] ?? fullName;
+}
+
+/**
+ * The accounts module's public interface. Other modules never touch `identity.*` directly, and
+ * nothing here hands out an email: content gets an `AccountRef` (who is signed in) or a
+ * `PublicProfile` (first name + enrollment), both keyed by the random author id.
+ */
 export function createAccountsService(deps: {
-  pool: Pool;
-  now?: () => Date;
+  repo: AccountsRepository;
+  now?: Clock;
   /**
    * Called after an account moves to a status that may not hold sessions (suspended,
    * deactivated). The owner of sessions ends them here; accounts never touches sessions itself.
    */
   onRevoked: (accountId: string) => Promise<void>;
 }) {
-  const { pool } = deps;
+  const { repo } = deps;
   const now = deps.now ?? (() => new Date());
-
-  async function inTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const result = await fn(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
 
   function studentFields(a: Account) {
     if (a.kind !== 'student' || a.batchYear === null || a.programmeCode === null) {
@@ -58,7 +51,7 @@ export function createAccountsService(deps: {
     if (a.fullName === null) throw new Error('Active account without a name.');
     return {
       kind: a.kind,
-      firstName: a.fullName.split(/\s+/)[0] ?? a.fullName,
+      firstName: firstName(a.fullName),
       fullName: a.fullName,
       ...studentFields(a),
       maskedEmail: a.maskedEmail,
@@ -68,16 +61,26 @@ export function createAccountsService(deps: {
     };
   }
 
+  /** The viewer for an active account; null for any other status. */
+  function toRef(a: Account): AccountRef | null {
+    if (a.status !== 'active' || a.authorId === null) return null;
+    return { accountId: a.id, authorId: a.authorId, kind: a.kind, enrollment: a.enrollment };
+  }
+
+  function toPublic(a: Account): PublicProfile | null {
+    return a.fullName === null ? null : { name: firstName(a.fullName), enrollment: a.enrollment };
+  }
+
   return {
     /**
      * Finds the account for this Microsoft user, creating it as `unverified` on first sign-in.
      * Throws `EnrollmentTaken` if another Microsoft account already holds the enrollment.
      */
     async findOrCreate(profile: MicrosoftProfile): Promise<Account> {
-      const existing = await repo.findByOid(pool, profile.oid);
+      const existing = await repo.findByOid(profile.oid);
       if (existing) return existing;
       const identity = classifyEmail(profile.email);
-      await repo.insertIfAbsent(pool, {
+      await repo.insertIfAbsent({
         msOid: profile.oid,
         kind: identity.kind,
         fullName: profile.name,
@@ -86,13 +89,13 @@ export function createAccountsService(deps: {
         batchYear: identity.kind === 'student' ? identity.batchYear : null,
         maskedEmail: maskEmail(profile.email, identity),
       });
-      const created = await repo.findByOid(pool, profile.oid);
+      const created = await repo.findByOid(profile.oid);
       if (!created) throw new Error('Account insert did not persist.');
       return created;
     },
 
     getById(id: string): Promise<Account | null> {
-      return repo.findById(pool, id);
+      return repo.findById(id);
     },
 
     signInGate(account: Account): SignInGate {
@@ -104,17 +107,13 @@ export function createAccountsService(deps: {
      * when it didn't. The account's random author_id is created in the same transaction.
      */
     async confirmDetails(accountId: string, input: ConfirmDetailsInput): Promise<Me> {
-      const account = await inTransaction(async (client) => {
-        const current = await repo.findById(client, accountId, { forUpdate: true });
+      const account = await repo.withLockedAccount(accountId, async (current, tx) => {
         if (!current || current.status !== 'unverified') {
           throw new AppError('forbidden', 'Your details are already confirmed.');
         }
         assertTransition(current.status, 'active');
-        const updated = await repo.updateConfirmed(client, accountId, {
-          status: 'active',
-          fullName: current.fullName ?? input.fullName,
-        });
-        await repo.insertAuthorLink(client, accountId);
+        const updated = await tx.updateConfirmed({ status: 'active', fullName: current.fullName ?? input.fullName });
+        await tx.insertAuthorLink();
         return updated;
       });
       return toMe(account);
@@ -125,11 +124,10 @@ export function createAccountsService(deps: {
      * Moving to a status that can't sign in ends every session, after the change commits.
      */
     async changeStatus(accountId: string, to: Exclude<AccountStatus, 'unverified'>): Promise<void> {
-      await inTransaction(async (client) => {
-        const current = await repo.findById(client, accountId, { forUpdate: true });
+      await repo.withLockedAccount(accountId, async (current, tx) => {
         if (!current) throw new AppError('not_found', 'Account not found.');
         assertTransition(current.status, to);
-        await repo.updateStatus(client, accountId, to);
+        await tx.updateStatus(to);
       });
       if (signInGate(to) !== 'allowed') await deps.onRevoked(accountId);
     },
@@ -139,5 +137,33 @@ export function createAccountsService(deps: {
     },
 
     toMe,
+    toRef,
+
+    /** The active account with this enrollment number, as a viewer. Used by the dev login. */
+    async findByEnrollment(enrollment: string): Promise<AccountRef | null> {
+      const a = await repo.findByEnrollment(enrollment);
+      return a ? toRef(a) : null;
+    },
+
+    async getPublicProfile(authorId: string): Promise<PublicProfile | null> {
+      const [a] = await repo.findByAuthorIds([authorId]);
+      return a ? toPublic(a) : null;
+    },
+
+    /** Profiles keyed by author id. Unknown ids are simply absent. */
+    async getPublicProfiles(authorIds: readonly string[]): Promise<Map<string, PublicProfile>> {
+      const rows = await repo.findByAuthorIds([...new Set(authorIds)]);
+      const out = new Map<string, PublicProfile>();
+      for (const a of rows) {
+        const p = toPublic(a);
+        if (a.authorId !== null && p) out.set(a.authorId, p);
+      }
+      return out;
+    },
+
+    /** Every active account as `{ name, enrollment }`. Only for the dev "Testing as" picker. */
+    async listPublicProfiles(): Promise<PublicProfile[]> {
+      return (await repo.listActive()).flatMap((a) => toPublic(a) ?? []);
+    },
   };
 }

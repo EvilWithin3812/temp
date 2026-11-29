@@ -4,18 +4,15 @@ import type { Express } from 'express';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose';
 import request from 'supertest';
 import { createApp } from '../src/app';
+import type { AuthMode } from '../src/config';
+import { createPgRepositories, createServices } from '../src/container';
 import { createPool } from '../src/db/pool';
 import { createLogger } from '../src/log';
-import { createAccountsService } from '../src/modules/accounts/service';
-import { createFlowStore } from '../src/modules/auth/flowStore';
 import { BENNETT_TENANT_ID, createMicrosoftClient, MICROSOFT_ISSUER } from '../src/modules/auth/microsoft';
-import { createAuthService } from '../src/modules/auth/service';
-import { createSessionStore } from '../src/modules/auth/sessions';
 import { createRedis } from '../src/redis';
 import { testEnv } from './env';
 
-export const API_ORIGIN = 'http://localhost:4000';
-export const WEB_ORIGIN = 'http://localhost:5173';
+export const PUBLIC_ORIGIN = 'http://localhost:5173';
 export const CLIENT_ID = 'test-client-id';
 /** Fixed clock: Nov 2026, so batch 2023 is in year 4. */
 export const NOW = new Date('2026-11-15T10:00:00Z');
@@ -80,7 +77,11 @@ export function setCookieLine(res: request.Response, name: string): string | und
   return raw?.find((c) => c.startsWith(`${name}=`));
 }
 
-export async function createHarness() {
+/**
+ * The real app on Postgres (circle_identity and circle_content pools) and Redis, with a fake
+ * Microsoft. `microsoft: false` builds it as if MICROSOFT_CLIENT_ID/SECRET were not set.
+ */
+export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boolean } = {}) {
   const logLines: string[] = [];
   const logStream = new Writable({
     write(chunk, _enc, cb) {
@@ -90,33 +91,25 @@ export async function createHarness() {
   });
   const log = createLogger('debug', logStream);
   const identityPool = createPool(testEnv.identityDatabaseUrl);
+  const contentPool = createPool(testEnv.contentDatabaseUrl);
   const ownerPool = createPool(testEnv.databaseUrl);
   const redis = createRedis(testEnv.redisUrl);
   const ms = await createFakeMicrosoft();
-  const now = () => NOW;
-  const app: Express = createApp({
-    config: { API_ORIGIN, WEB_ORIGIN },
-    identityPool,
+  const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'off' } as const;
+  const repos = createPgRepositories({ identity: identityPool, content: contentPool });
+  const services = createServices({
+    repos,
     redis,
+    microsoft: opts.microsoft === false ? null : ms.client,
+    config,
     log,
-    microsoft: ms.client,
-    now,
+    now: () => NOW,
   });
-  // Wired like app.ts, sharing the same Postgres and Redis, so tests can drive the services directly.
-  const sessions = createSessionStore(redis);
-  const accounts = createAccountsService({ pool: identityPool, now, onRevoked: (id) => sessions.destroyAll(id) });
-  const auth = createAuthService({
-    config: { API_ORIGIN, WEB_ORIGIN },
-    microsoft: ms.client,
-    flows: createFlowStore(redis),
-    sessions,
-    accounts,
-    log,
-  });
+  const app: Express = createApp({ config, services, redis, log });
 
-  /** GET /auth/microsoft/start, returning what the browser and Microsoft would see. */
+  /** GET /api/auth/microsoft/start, returning what the browser and Microsoft would see. */
   async function start() {
-    const res = await request(app).get('/auth/microsoft/start');
+    const res = await request(app).get('/api/auth/microsoft/start');
     const url = new URL(res.headers.location ?? '');
     return {
       res,
@@ -129,7 +122,7 @@ export async function createHarness() {
   }
 
   function callback(query: Record<string, string>, flowCookie?: string) {
-    const req = request(app).get('/auth/microsoft/callback').query(query);
+    const req = request(app).get('/api/auth/microsoft/callback').query(query);
     return flowCookie ? req.set('Cookie', `circle_oauth=${flowCookie}`) : req;
   }
 
@@ -143,10 +136,11 @@ export async function createHarness() {
   }
 
   const withSession = (token?: string) => (token ? { Cookie: `circle_session=${token}` } : {});
-  const getSession = (token?: string) => request(app).get('/auth/session').set(withSession(token));
+  const getSession = (token?: string) => request(app).get('/api/auth/session').set(withSession(token));
+  const get = (path: string, token?: string) => request(app).get(path).set(withSession(token));
   const post = (path: string, token?: string) =>
-    request(app).post(path).set('Origin', WEB_ORIGIN).set(withSession(token));
-  const confirm = (token: string | undefined, body: object) => post('/auth/confirm', token).send(body);
+    request(app).post(path).set('Origin', PUBLIC_ORIGIN).set(withSession(token));
+  const confirm = (token: string | undefined, body: object) => post('/api/auth/confirm', token).send(body);
 
   /** Sign in and confirm details, leaving an active account and a live session. */
   async function signUpActive(user: Claims = STUDENT) {
@@ -160,23 +154,29 @@ export async function createHarness() {
     ms,
     redis,
     ownerPool,
-    accounts,
-    auth,
+    repos,
+    services,
+    accounts: services.accounts,
+    auth: services.auth,
     logLines,
     start,
     callback,
     signIn,
     getSession,
+    get,
     post,
     confirm,
     signUpActive,
     async reset() {
-      await ownerPool.query('TRUNCATE identity.author_links, identity.accounts');
+      await ownerPool.query(
+        `TRUNCATE content.dm_reads, content.dm_messages, content.dm_conversations, content.listings,
+                  identity.author_links, identity.accounts`,
+      );
       await redis.flushdb();
       logLines.length = 0;
     },
     async close() {
-      await Promise.all([identityPool.end(), ownerPool.end(), redis.quit()]);
+      await Promise.all([identityPool.end(), contentPool.end(), ownerPool.end(), redis.quit()]);
     },
   };
 }

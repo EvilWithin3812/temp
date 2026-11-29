@@ -40,6 +40,50 @@ describe('identity is separated from content by Postgres roles', () => {
   });
 });
 
+describe('circle_content can use content tables, never identity', () => {
+  const AUTHOR = '00000000-0000-4000-8000-0000000000a1';
+
+  it('can insert, read and update listings and DMs', async () => {
+    const url = testEnv.contentDatabaseUrl;
+    const { rows } = await asRole(
+      url,
+      `INSERT INTO content.listings (seller_author_id, title, price_paise, category, condition)
+       VALUES ('${AUTHOR}', 'Lamp', 100, 'Hostel', 'Good') RETURNING id`,
+    );
+    const id = rows[0].id as string;
+    await asRole(url, `UPDATE content.listings SET status = 'sold', sold_at = now() WHERE id = '${id}'`);
+    const c = await asRole(
+      url,
+      `INSERT INTO content.dm_conversations (listing_id, buyer_author_id, seller_author_id)
+       VALUES ('${id}', '00000000-0000-4000-8000-0000000000b2', '${AUTHOR}') RETURNING id`,
+    );
+    const cid = c.rows[0].id as string;
+    await asRole(url, `INSERT INTO content.dm_messages (conversation_id, sender_author_id, text) VALUES ('${cid}', '${AUTHOR}', 'Hi')`);
+    await asRole(url, `INSERT INTO content.dm_reads (conversation_id, author_id, last_read_at) VALUES ('${cid}', '${AUTHOR}', now())`);
+    expect((await asRole(url, 'SELECT count(*)::int AS n FROM content.dm_messages')).rows[0].n).toBe(1);
+  });
+
+  it('cannot delete content (nothing is ever deleted)', async () => {
+    await expect(asRole(testEnv.contentDatabaseUrl, 'DELETE FROM content.listings')).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it.each(['content.listings', 'content.dm_conversations', 'content.dm_messages', 'content.dm_reads'])(
+    'circle_identity cannot read %s',
+    async (table) => {
+      await expect(asRole(testEnv.identityDatabaseUrl, `SELECT * FROM ${table}`)).rejects.toMatchObject({ code: '42501' });
+    },
+  );
+
+  it('content has no foreign key into identity', async () => {
+    const { rows } = await h.ownerPool.query(
+      `SELECT conname FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+       JOIN pg_class t ON t.oid = c.confrelid JOIN pg_namespace tn ON tn.oid = t.relnamespace
+       WHERE n.nspname = 'content' AND c.contype = 'f' AND tn.nspname = 'identity'`,
+    );
+    expect(rows).toEqual([]);
+  });
+});
+
 describe('circle_identity can update only the columns the app changes', () => {
   it.each([
     ['ms_oid', `'someone-else'`],
@@ -105,7 +149,7 @@ describe('logs', () => {
     await h.confirm(token, { fullName: 'Typed Name' }).expect(200);
     await h.getSession(token);
     await h.signIn({ ...STUDENT, preferred_username: 'e23cseu2281@gmail.com' }); // rejected path too
-    await h.post('/auth/signout', token).expect(204);
+    await h.post('/api/auth/signout', token).expect(204);
 
     const out = h.logLines.join('\n');
     expect(h.logLines.length).toBeGreaterThan(5);

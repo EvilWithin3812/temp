@@ -48,7 +48,7 @@ export async function migrate(databaseUrl: string, dir = DEFAULT_DIR): Promise<s
   }
 }
 
-// `npm run db:migrate -w @circle/api`
+// `npm run db:migrate` (root) or `npm run migrate -w @circle/api`
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const url = process.env.DATABASE_URL;
   if (!url) {

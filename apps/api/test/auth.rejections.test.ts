@@ -1,7 +1,7 @@
 import { generateKeyPair } from 'jose';
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cookieFrom, createHarness, setCookieLine, STUDENT, WEB_ORIGIN, type Harness } from './harness';
+import { cookieFrom, createHarness, setCookieLine, STUDENT, PUBLIC_ORIGIN, type Harness } from './harness';
 
 let h: Harness;
 beforeAll(async () => {
@@ -10,7 +10,7 @@ beforeAll(async () => {
 beforeEach(() => h.reset());
 afterAll(() => h.close());
 
-const failedWith = (code: string) => `${WEB_ORIGIN}/sign-in?error=${code}`;
+const failedWith = (code: string) => `${PUBLIC_ORIGIN}/sign-in?error=${code}`;
 
 async function expectNoAccountOrSession(res: Response) {
   expect(cookieFrom(res, 'circle_session')).toBeUndefined();
@@ -39,7 +39,7 @@ describe('callback rejections', () => {
     const s = await h.start();
     const first = h.ms.issueCode(await h.ms.idToken({ ...STUDENT, nonce: s.nonce }), s.challenge);
     const ok = await h.callback({ state: s.state, code: first }, s.flowCookie);
-    expect(ok.headers.location).toBe(`${WEB_ORIGIN}/sign-in`);
+    expect(ok.headers.location).toBe(`${PUBLIC_ORIGIN}/sign-in`);
 
     const second = h.ms.issueCode(await h.ms.idToken({ ...STUDENT, nonce: s.nonce }), s.challenge);
     const replay = await h.callback({ state: s.state, code: second }, s.flowCookie);
@@ -87,7 +87,7 @@ describe('callback rejections', () => {
     // The real sign-in still completes.
     const code = h.ms.issueCode(await h.ms.idToken({ ...STUDENT, nonce: s.nonce }), s.challenge);
     const ok = await h.callback({ state: s.state, code }, s.flowCookie);
-    expect(ok.headers.location).toBe(`${WEB_ORIGIN}/sign-in`);
+    expect(ok.headers.location).toBe(`${PUBLIC_ORIGIN}/sign-in`);
     expect(cookieFrom(ok, 'circle_session')).toBeTruthy();
   });
 

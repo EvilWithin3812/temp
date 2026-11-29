@@ -1,7 +1,8 @@
 -- Identity lives apart from content (docs/PRODUCT.md → Privacy), enforced by Postgres roles:
 --   circle_identity: the only role that can read identity.*
---   circle_content:  content.* only; can never see who anyone is.
--- No passwords here. Local Postgres uses trust auth; hosted databases set them out of band.
+--   circle_content:  content.* only (002); can never see who anyone is.
+-- No passwords here. Local Postgres with trust auth needs none; with password auth, set them
+-- yourself (apps/api/README.md). Hosted databases set them out of band.
 
 DO $$
 BEGIN
@@ -14,7 +15,6 @@ BEGIN
 END
 $$;
 
--- ── identity ────────────────────────────────────────────────────────────────
 CREATE SCHEMA identity;
 REVOKE ALL ON SCHEMA identity FROM PUBLIC;
 GRANT USAGE ON SCHEMA identity TO circle_identity;
@@ -31,7 +31,6 @@ CREATE TABLE identity.accounts (
   batch_year      int  NULL,
   -- Only the masked form is ever stored; the shape makes a raw email impossible to save.
   masked_email    text NOT NULL CHECK (masked_email ~ '^.••••••@bennett\.edu\.in$'),
-  ride_name_style text NOT NULL DEFAULT 'first' CHECK (ride_name_style IN ('first', 'first_initial')),
   visibility      jsonb NOT NULL DEFAULT '{"photo":true,"course":true,"year":true,"interests":false}',
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
@@ -50,12 +49,8 @@ CREATE TABLE identity.author_links (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-GRANT SELECT, INSERT, UPDATE ON identity.accounts TO circle_identity;
+GRANT SELECT, INSERT ON identity.accounts TO circle_identity;
+-- Only the columns the app changes. Who someone is (ms_oid, enrollment, kind, programme, batch,
+-- masked email) is fixed at sign-up and can't be rewritten, even by a bug in the identity role.
+GRANT UPDATE (status, full_name, visibility, updated_at) ON identity.accounts TO circle_identity;
 GRANT SELECT, INSERT ON identity.author_links TO circle_identity;
-
--- ── content ─────────────────────────────────────────────────────────────────
-CREATE SCHEMA content;
-REVOKE ALL ON SCHEMA content FROM PUBLIC;
-GRANT USAGE ON SCHEMA content TO circle_content;
-ALTER DEFAULT PRIVILEGES IN SCHEMA content GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO circle_content;
-ALTER DEFAULT PRIVILEGES IN SCHEMA content GRANT USAGE, SELECT ON SEQUENCES TO circle_content;

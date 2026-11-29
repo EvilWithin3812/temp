@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { AppLayout, SignedOutOnly } from './AppLayout';
 import { ChatScreen } from '../screens/ChatScreen';
 import { ComposeScreen } from '../screens/ComposeScreen';
+import { DmScreen } from '../screens/DmScreen';
 import { ExploreScreen } from '../screens/ExploreScreen';
 import { FeedScreen } from '../screens/FeedScreen';
 import { PlansScreen } from '../screens/PlansScreen';
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
       { path: '/post/:postId', element: <ThreadScreen /> },
       { path: '/rides/:rideId', element: <RideDetailScreen /> },
       { path: '/plans/:planId', element: <ChatScreen /> },
+      { path: '/messages/:conversationId', element: <DmScreen /> },
     ],
   },
   { path: '*', element: <AppLayout withNav /> },

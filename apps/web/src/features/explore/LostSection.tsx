@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { LostItem, PublicAuthor } from '@circle/shared';
-import { ChipGroup, useToast, VerifiedCheck } from '../../ui';
+import { FilterBar, FilterMenu, useToast, VerifiedCheck } from '../../ui';
 import { cx } from '../../lib/cx';
 import { timeAgo } from '../../lib/format';
 import { LOST_FILTERS, type LostFilter } from './filters';
@@ -18,7 +18,9 @@ export function LostSection() {
   return (
     <>
       <div className={s.filters}>
-        <ChipGroup label="Lost or found" options={LOST_FILTERS} value={kind} onChange={setKind} scroll />
+        <FilterBar>
+          <FilterMenu label="Lost or found" options={LOST_FILTERS} value={kind} onChange={setKind} />
+        </FilterBar>
       </div>
       <ListState
         isPending={items.isPending}

@@ -1,6 +1,6 @@
 import pg from 'pg';
 
-/** A pool for one database role. The app gets the `circle_identity` pool; content gets its own later. */
+/** A pool for one database role: `circle_identity` (accounts), `circle_content` (content) or the owner (migrations, seed). */
 export function createPool(connectionString: string): pg.Pool {
   return new pg.Pool({ connectionString, max: 10 });
 }

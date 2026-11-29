@@ -3,32 +3,28 @@ import { createMockApi } from './mock';
 import type { CircleApi } from './types';
 
 export { ApiProvider, useApi } from './ApiProvider';
+export { getDevUser, setDevUser } from './devUser';
+export { devAccounts, type DevAccount } from './http';
 export * from './types';
 
-/**
- * Picks the API implementation from the environment:
- * - mocks when VITE_USE_MOCKS=true, or when no VITE_API_URL is configured (backend not hosted yet);
- * - with VITE_API_URL and VITE_API_MODULES (e.g. `auth`), only the listed modules use HTTP and
- *   the rest use a signed-in mock, so real sign-in can be tested while the feed is still mocked;
- * - otherwise everything uses HTTP.
- */
-export function createApi(env: ImportMetaEnv = import.meta.env): CircleApi {
-  if (env.VITE_USE_MOCKS === 'true' || !env.VITE_API_URL) return createMockApi();
-  const http = createHttpApi(env.VITE_API_URL);
-  const only = env.VITE_API_MODULES?.split(',').map((m) => m.trim()).filter(Boolean);
-  if (!only?.length) return http;
+type ApiEnv = Pick<ImportMetaEnv, 'VITE_USE_MOCKS' | 'VITE_API_URL'>;
 
-  const mock = createMockApi({ signedIn: true });
-  const pick = <K extends keyof CircleApi>(key: K): CircleApi[K] => (only.includes(key) ? http[key] : mock[key]);
-  return {
-    auth: pick('auth'),
-    feed: pick('feed'),
-    notifications: pick('notifications'),
-    rides: pick('rides'),
-    market: pick('market'),
-    sports: pick('sports'),
-    lostFound: pick('lostFound'),
-    plans: pick('plans'),
-    me: pick('me'),
-  };
+/**
+ * The backend URL, or null for the full mock (VITE_USE_MOCKS=true, or no VITE_API_URL: the
+ * default, which Cloudflare previews rely on).
+ */
+export function liveApiUrl(env: ApiEnv = import.meta.env): string | null {
+  if (env.VITE_USE_MOCKS === 'true' || !env.VITE_API_URL) return null;
+  return env.VITE_API_URL;
+}
+
+/**
+ * Full mock by default. With VITE_API_URL set, the modules the backend has (`auth`, `market`,
+ * `messages`) use HTTP and everything else uses a signed-in mock.
+ */
+export function createApi(env: ApiEnv = import.meta.env): CircleApi {
+  const url = liveApiUrl(env);
+  if (!url) return createMockApi();
+  const http = createHttpApi(url);
+  return { ...createMockApi({ signedIn: true }), auth: http.auth, market: http.market, messages: http.messages };
 }

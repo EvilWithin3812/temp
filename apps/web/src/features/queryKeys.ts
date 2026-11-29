@@ -17,4 +17,9 @@ export const qk = {
   plan: (id: string) => ['plan', id] as const,
   messages: (id: string) => ['messages', id] as const,
   myPosts: ['myPosts'] as const,
+  /** Buy & Sell DMs (Plans → Messages). Separate from plan group chat (`messages`). */
+  conversations: ['conversations'] as const,
+  conversation: (id: string) => ['conversation', id] as const,
+  dmMessages: (id: string) => ['dmMessages', id] as const,
+  devAccounts: ['devAccounts'] as const,
 };
