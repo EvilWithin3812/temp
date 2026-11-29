@@ -31,16 +31,12 @@ export function CreateFlowProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo<CreateFlowApi>(
-    () => ({
-      state,
-      openMenu: () => dispatch({ type: 'OPEN_MENU' }),
-      close: () => dispatch({ type: 'CLOSE' }),
-      pick: (kind) => dispatch({ type: 'PICK', kind }),
-      submit,
-    }),
-    [state, submit],
-  );
+  // Stable callbacks: sheets key effects (focus, Escape) on these, so they must not change per state.
+  const openMenu = useCallback(() => dispatch({ type: 'OPEN_MENU' }), []);
+  const close = useCallback(() => dispatch({ type: 'CLOSE' }), []);
+  const pick = useCallback((kind: CreateKind) => dispatch({ type: 'PICK', kind }), []);
+
+  const value = useMemo<CreateFlowApi>(() => ({ state, openMenu, close, pick, submit }), [state, openMenu, close, pick, submit]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

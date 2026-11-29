@@ -7,6 +7,9 @@
   font-size: 14px; font-weight: 500; background: var(--chip); color: var(--ink);
   display: inline-flex; align-items: center; gap: 6px; transition: background 120ms, color 120ms;
 }
+.chip, .stepBtn { position: relative; }
+/* Visual size follows design B; the hit area is expanded to the 44px minimum. */
+.chip::before, .stepBtn::before { content: ''; position: absolute; inset: -4px -2px; }
 .chip[aria-pressed='true'], .chip[aria-checked='true'] { background: var(--ink); color: #fff; }
 
 .segmented {

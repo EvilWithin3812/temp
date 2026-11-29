@@ -20,13 +20,18 @@ interface SheetProps {
 /** Bottom sheet with grabber. Escape or tapping the scrim closes it; focus returns to the opener. */
 export function Sheet({ open, onClose, title, variant = 'auto', showTitle, closeLabel = 'Cancel', footer, children }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Latest onClose without re-running the open effect (which moves focus) when the prop changes.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
     const opener = document.activeElement as HTMLElement | null;
     panelRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     const { overflow } = document.body.style;
@@ -36,7 +41,7 @@ export function Sheet({ open, onClose, title, variant = 'auto', showTitle, close
       document.body.style.overflow = overflow;
       opener?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
