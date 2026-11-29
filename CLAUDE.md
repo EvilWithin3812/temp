@@ -108,10 +108,20 @@ Both developers check each other's link before anything is merged to `main`.
 
 ## 7. Commands
 
-The codebase isn't set up yet. Fill these in when it is:
+npm workspaces: `apps/web` (frontend) and `packages/shared` (Zod schemas and types). Run from the repo root:
 
 ```bash
-# install / dev / test / lint / typecheck: TBD
+npm install          # install everything
+npm run dev          # web app on http://localhost:5173 (mock API unless VITE_API_URL is set)
+npm test             # Vitest, all workspaces
+npm run lint         # ESLint
+npm run typecheck    # tsc, all workspaces
+npm run build        # production build → apps/web/dist
+npm run check        # all of the above; run before every push
 ```
+
+Preview hosting (Cloudflare Pages, set up by Ansh): build command `npm run build`, output
+`apps/web/dist`, env `VITE_USE_MOCKS=true`. `public/_redirects` handles client-side routes.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the build on every push. It never deploys.
 
 The cloud environment installs Postgres 16 and Redis at startup. Node 22 is available.
