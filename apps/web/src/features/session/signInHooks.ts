@@ -9,15 +9,3 @@ export function useSignInWithMicrosoft() {
   const api = useApi();
   return useMutation({ mutationFn: (account: string) => api.auth.signInWithMicrosoft(account) });
 }
-
-export function useRequestEmailCode() {
-  const api = useApi();
-  return useMutation({ mutationFn: (localPart: string) => api.auth.requestEmailCode(localPart) });
-}
-
-export function useVerifyEmailCode() {
-  const api = useApi();
-  return useMutation({
-    mutationFn: ({ localPart, code }: { localPart: string; code: string }) => api.auth.verifyEmailCode(localPart, code),
-  });
-}

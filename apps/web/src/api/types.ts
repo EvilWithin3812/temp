@@ -14,7 +14,7 @@ export interface PendingDetails {
 
 export type SignInResult =
   | { ok: true; details: PendingDetails }
-  | { ok: false; reason: 'personal_account' | 'wrong_code' | 'code_expired' | 'locked' };
+  | { ok: false; reason: 'personal_account' };
 
 export interface ConfirmDetailsInput {
   fullName: string;
@@ -34,9 +34,6 @@ export interface CircleApi {
     getMe(): Promise<Me | null>;
     /** Simulated Microsoft account picker → verifies the account is in Bennett's directory. */
     signInWithMicrosoft(account: string): Promise<SignInResult>;
-    /** Always resolves the same way, whether the account exists or not. */
-    requestEmailCode(localPart: string): Promise<void>;
-    verifyEmailCode(localPart: string, code: string): Promise<SignInResult>;
     confirmDetails(input: ConfirmDetailsInput): Promise<Me>;
     signOut(): Promise<void>;
   };

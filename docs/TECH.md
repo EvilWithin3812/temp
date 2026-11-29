@@ -63,7 +63,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | Plan membership | `member → left / removed`; chat `active → archived` when the plan ends; mute never blocks plan-change alerts |
 | Report | `filed → in_review → actioned / dismissed` (moderators never see identity) |
 | Create flow (UI) | `closed → menu_open → sheet_open → submitting → done / error`; error → sheet_open (retry); can't close while submitting. Owner: `apps/web/src/app/create/createFlow.ts` |
-| Sign-in (UI) | `welcome → ms_picking → ms_checking → personal_rejected / confirm_details` · `welcome → email_entry → code_sending → code_entry → code_verifying → code_rejected (retry, or resend after 30 s) / confirm_details` · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
+| Sign-in (UI) | `welcome → ms_picking → ms_checking → personal_rejected / confirm_details` · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
 | Session (UI) | `loading → signed_out ⇄ signed_in`, derived from GET me. Owner: `apps/web/src/features/session/hooks.ts` |
 | Ride / Match (UI view) | Derived, never stored: `rideAction()` maps status + joined to `join / open_chat / full / closed / cancelled / completed`; `matchAction()` likewise. Owner: `apps/web/src/features/explore/{rideView,matchView}.ts` |
 

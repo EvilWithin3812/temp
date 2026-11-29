@@ -3,11 +3,9 @@ import type { Me } from '@circle/shared';
 import type { ConfirmDetailsInput, PendingDetails } from '../../api';
 import { Button, Segmented, VerifiedCheck } from '../../ui';
 import { batchLabel, initials, rideNameOptions } from './details';
-import type { SignInVia } from './signInMachine';
 import s from './SignIn.module.css';
 
 interface ConfirmDetailsStepProps {
-  via: SignInVia;
   details: PendingDetails;
   entering: boolean;
   error: string | null;
@@ -18,7 +16,7 @@ interface ConfirmDetailsStepProps {
  * "Check your details." The name comes from Microsoft when it could be verified; otherwise the
  * student types it. Course and batch come from the enrollment record. No email is shown here.
  */
-export function ConfirmDetailsStep({ via, details, entering, error, onConfirm }: ConfirmDetailsStepProps) {
+export function ConfirmDetailsStep({ details, entering, error, onConfirm }: ConfirmDetailsStepProps) {
   const verifiedName = details.fullName;
   const [typedName, setTypedName] = useState('');
   const [style, setStyle] = useState<Me['rideNameStyle']>('first');
@@ -71,7 +69,7 @@ export function ConfirmDetailsStep({ via, details, entering, error, onConfirm }:
         <dl className={s.facts}>
           <div className={s.fact}><dt>Course</dt><dd>{details.course}</dd></div>
           <div className={s.fact}><dt>Batch</dt><dd>{batchLabel(details.enrollment, details.year)}</dd></div>
-          <div className={s.fact}><dt>Account</dt><dd>{via === 'microsoft' ? 'Microsoft · university' : 'Email code'}</dd></div>
+          <div className={s.fact}><dt>Account</dt><dd>Microsoft · university</dd></div>
         </dl>
       </div>
 
