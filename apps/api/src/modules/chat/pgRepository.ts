@@ -1,0 +1,164 @@
+import type { Pool } from 'pg';
+import type { ChatRepository } from './repository';
+import type { ConversationOverview, ConversationRecord, MessageRecord } from './types';
+
+interface ConversationRow {
+  id: string;
+  listing_id: string;
+  buyer_account_id: string;
+  seller_account_id: string;
+  created_at: Date;
+  last_message_at: Date | null;
+}
+
+interface MessageRow {
+  id: string;
+  conversation_id: string;
+  sender_account_id: string;
+  text: string;
+  sent_at: Date;
+}
+
+interface OverviewRow extends ConversationRow {
+  lm_id: string | null;
+  lm_sender_account_id: string | null;
+  lm_text: string | null;
+  lm_sent_at: Date | null;
+  unread: string; // count() comes back as a bigint string
+}
+
+const C_COLUMNS = 'c.id, c.listing_id, c.buyer_account_id, c.seller_account_id, c.created_at, c.last_message_at';
+const M_COLUMNS = 'id, conversation_id, sender_account_id, text, sent_at';
+
+/** Conversations with their last message and the unread count for account $1. */
+const OVERVIEW_SQL = `
+  SELECT ${C_COLUMNS},
+         lm.id AS lm_id, lm.sender_account_id AS lm_sender_account_id, lm.text AS lm_text, lm.sent_at AS lm_sent_at,
+         (SELECT count(*) FROM dm_messages m
+            WHERE m.conversation_id = c.id
+              AND m.sender_account_id <> $1
+              AND m.sent_at > COALESCE(r.last_read_at, '-infinity'::timestamptz)) AS unread
+  FROM dm_conversations c
+  LEFT JOIN dm_reads r ON r.conversation_id = c.id AND r.account_id = $1
+  LEFT JOIN LATERAL (
+    SELECT id, sender_account_id, text, sent_at FROM dm_messages
+    WHERE conversation_id = c.id
+    ORDER BY sent_at DESC, id DESC
+    LIMIT 1
+  ) lm ON true`;
+
+function toConversation(r: ConversationRow): ConversationRecord {
+  return {
+    id: r.id,
+    listingId: r.listing_id,
+    buyerAccountId: r.buyer_account_id,
+    sellerAccountId: r.seller_account_id,
+    createdAt: r.created_at,
+    lastMessageAt: r.last_message_at,
+  };
+}
+
+function toMessage(r: MessageRow): MessageRecord {
+  return {
+    id: r.id,
+    conversationId: r.conversation_id,
+    senderAccountId: r.sender_account_id,
+    text: r.text,
+    sentAt: r.sent_at,
+  };
+}
+
+function toOverview(r: OverviewRow): ConversationOverview {
+  const lastMessage =
+    r.lm_id && r.lm_sender_account_id && r.lm_text !== null && r.lm_sent_at
+      ? { id: r.lm_id, conversationId: r.id, senderAccountId: r.lm_sender_account_id, text: r.lm_text, sentAt: r.lm_sent_at }
+      : null;
+  return { conversation: toConversation(r), lastMessage, unread: Number(r.unread) };
+}
+
+export function createPgChatRepository(pool: Pool): ChatRepository {
+  const repo: ChatRepository = {
+    async findById(id) {
+      const { rows } = await pool.query<ConversationRow>(`SELECT ${C_COLUMNS} FROM dm_conversations c WHERE c.id = $1`, [id]);
+      return rows[0] ? toConversation(rows[0]) : null;
+    },
+    async findByListingAndBuyer(listingId, buyerAccountId) {
+      const { rows } = await pool.query<ConversationRow>(
+        `SELECT ${C_COLUMNS} FROM dm_conversations c WHERE c.listing_id = $1 AND c.buyer_account_id = $2`,
+        [listingId, buyerAccountId],
+      );
+      return rows[0] ? toConversation(rows[0]) : null;
+    },
+    async getOrCreate(n) {
+      // ON CONFLICT DO NOTHING returns no row when it already existed; then read it back.
+      const inserted = await pool.query<ConversationRow>(
+        `INSERT INTO dm_conversations AS c (listing_id, buyer_account_id, seller_account_id, created_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (listing_id, buyer_account_id) DO NOTHING
+         RETURNING ${C_COLUMNS}`,
+        [n.listingId, n.buyerAccountId, n.sellerAccountId, n.createdAt],
+      );
+      if (inserted.rows[0]) return toConversation(inserted.rows[0]);
+      const existing = await repo.findByListingAndBuyer(n.listingId, n.buyerAccountId);
+      if (!existing) throw new Error('Conversation get-or-create found no row');
+      return existing;
+    },
+    async listOverviews(accountId) {
+      const { rows } = await pool.query<OverviewRow>(
+        `${OVERVIEW_SQL}
+         WHERE c.buyer_account_id = $1 OR c.seller_account_id = $1
+         ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id`,
+        [accountId],
+      );
+      return rows.map(toOverview);
+    },
+    async getOverview(conversationId, accountId) {
+      const { rows } = await pool.query<OverviewRow>(`${OVERVIEW_SQL} WHERE c.id = $2`, [accountId, conversationId]);
+      return rows[0] ? toOverview(rows[0]) : null;
+    },
+    async listMessages(conversationId) {
+      const { rows } = await pool.query<MessageRow>(
+        `SELECT ${M_COLUMNS} FROM dm_messages WHERE conversation_id = $1 ORDER BY sent_at, id`,
+        [conversationId],
+      );
+      return rows.map(toMessage);
+    },
+    async insertMessage(n) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows } = await client.query<MessageRow>(
+          `INSERT INTO dm_messages (conversation_id, sender_account_id, text, sent_at)
+           VALUES ($1, $2, $3, $4)
+           RETURNING ${M_COLUMNS}`,
+          [n.conversationId, n.senderAccountId, n.text, n.sentAt],
+        );
+        await client.query(
+          `UPDATE dm_conversations
+           SET last_message_at = GREATEST(COALESCE(last_message_at, $2), $2)
+           WHERE id = $1`,
+          [n.conversationId, n.sentAt],
+        );
+        await client.query('COMMIT');
+        const row = rows[0];
+        if (!row) throw new Error('Message insert returned no row');
+        return toMessage(row);
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    async advanceReadCursor(conversationId, accountId, at) {
+      await pool.query(
+        `INSERT INTO dm_reads (conversation_id, account_id, last_read_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (conversation_id, account_id)
+         DO UPDATE SET last_read_at = GREATEST(dm_reads.last_read_at, EXCLUDED.last_read_at)`,
+        [conversationId, accountId, at],
+      );
+    },
+  };
+  return repo;
+}
