@@ -13,13 +13,28 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+const SESS_PREFIX = 'sess:';
+
+/**
+ * Reads the account's session set, deletes every session in it and the set, in one step, so a
+ * sign-in landing in between can't leave a live session that sign-out-all no longer knows about.
+ * KEYS[1] = acct_sess:<id>, ARGV[1] = session key prefix.
+ */
+const DESTROY_ALL = `
+local hashes = redis.call('SMEMBERS', KEYS[1])
+for _, hash in ipairs(hashes) do
+  redis.call('DEL', ARGV[1] .. hash)
+end
+redis.call('DEL', KEYS[1])
+return #hashes
+`;
+
 export function createSessionStore(redis: Redis) {
-  const sessKey = (hash: string) => `sess:${hash}`;
+  const sessKey = (hash: string) => `${SESS_PREFIX}${hash}`;
   const acctKey = (accountId: string) => `acct_sess:${accountId}`;
 
   async function destroyAll(accountId: string): Promise<void> {
-    const hashes = await redis.smembers(acctKey(accountId));
-    await redis.del(acctKey(accountId), ...hashes.map(sessKey));
+    await redis.eval(DESTROY_ALL, 1, acctKey(accountId), SESS_PREFIX);
   }
 
   return {

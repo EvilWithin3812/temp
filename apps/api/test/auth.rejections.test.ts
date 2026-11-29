@@ -1,7 +1,7 @@
 import { generateKeyPair } from 'jose';
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cookieFrom, createHarness, STUDENT, WEB_ORIGIN, type Harness } from './harness';
+import { cookieFrom, createHarness, setCookieLine, STUDENT, WEB_ORIGIN, type Harness } from './harness';
 
 let h: Harness;
 beforeAll(async () => {
@@ -65,6 +65,44 @@ describe('callback rejections', () => {
     const s = await h.start();
     const res = await h.callback({ state: s.state, error: 'access_denied', error_description: 'cancelled' }, s.flowCookie);
     expect(res.headers.location).toBe(failedWith('cancelled'));
+  });
+
+  it('cancelling consumes the flow and clears its cookie', async () => {
+    const s = await h.start();
+    const res = await h.callback({ state: s.state, error: 'access_denied' }, s.flowCookie);
+    expect(setCookieLine(res, 'circle_oauth')).toMatch(/Expires=Thu, 01 Jan 1970/);
+    expect(await h.redis.exists(`oauth:${s.state}`)).toBe(0);
+  });
+
+  it.each([
+    ['a state that does not match the cookie', (state: string) => ({ state: `${state}x`, error: 'access_denied' })],
+    ['no state', () => ({ error: 'access_denied' })],
+  ])('an error with %s → failed, and the sign-in in progress survives', async (_label, query) => {
+    const s = await h.start();
+    const res = await h.callback(query(s.state), s.flowCookie);
+    expect(res.headers.location).toBe(failedWith('failed'));
+    expect(setCookieLine(res, 'circle_oauth')).toBeUndefined();
+    expect(await h.redis.exists(`oauth:${s.state}`)).toBe(1);
+
+    // The real sign-in still completes.
+    const code = h.ms.issueCode(await h.ms.idToken({ ...STUDENT, nonce: s.nonce }), s.challenge);
+    const ok = await h.callback({ state: s.state, code }, s.flowCookie);
+    expect(ok.headers.location).toBe(`${WEB_ORIGIN}/sign-in`);
+    expect(cookieFrom(ok, 'circle_session')).toBeTruthy();
+  });
+
+  it('a state mismatch with a code leaves the flow cookie alone too', async () => {
+    const s = await h.start();
+    const res = await h.callback({ state: 'attacker-state', code: 'attacker-code' }, s.flowCookie);
+    expect(res.headers.location).toBe(failedWith('failed'));
+    expect(setCookieLine(res, 'circle_oauth')).toBeUndefined();
+  });
+
+  it('a malformed flow cookie → failed, never a 500', async () => {
+    const s = await h.start();
+    const res = await h.callback({ state: s.state, code: 'x' }, 'j:{"a":1}');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(failedWith('failed'));
   });
 
   it('any other Microsoft error → failed', async () => {

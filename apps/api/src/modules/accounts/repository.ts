@@ -56,13 +56,28 @@ function toAccount(r: Row): Account {
   };
 }
 
+/** Another Microsoft account already holds this enrollment number. Carries no values. */
+export class EnrollmentTaken extends Error {
+  constructor() {
+    super('Enrollment already belongs to another account.');
+    this.name = 'EnrollmentTaken';
+  }
+}
+
 export async function insertIfAbsent(db: Db, a: NewAccount): Promise<void> {
-  await db.query(
-    `INSERT INTO identity.accounts (ms_oid, kind, full_name, enrollment, programme_code, batch_year, masked_email)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (ms_oid) DO NOTHING`,
-    [a.msOid, a.kind, a.fullName, a.enrollment, a.programmeCode, a.batchYear, a.maskedEmail],
-  );
+  try {
+    await db.query(
+      `INSERT INTO identity.accounts (ms_oid, kind, full_name, enrollment, programme_code, batch_year, masked_email)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (ms_oid) DO NOTHING`,
+      [a.msOid, a.kind, a.fullName, a.enrollment, a.programmeCode, a.batchYear, a.maskedEmail],
+    );
+  } catch (err) {
+    // pg's error detail includes the enrollment value; drop it rather than pass it on.
+    const e = err as { code?: unknown; constraint?: unknown };
+    if (e.code === '23505' && e.constraint === 'accounts_enrollment_key') throw new EnrollmentTaken();
+    throw err;
+  }
 }
 
 export async function findByOid(db: Db, msOid: string): Promise<Account | null> {

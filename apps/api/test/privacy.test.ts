@@ -40,6 +40,28 @@ describe('identity is separated from content by Postgres roles', () => {
   });
 });
 
+describe('circle_identity can update only the columns the app changes', () => {
+  it.each([
+    ['ms_oid', `'someone-else'`],
+    ['enrollment', `'E23CSEU0001'`],
+    ['kind', `'staff'`],
+  ])('updating %s is denied', async (column, value) => {
+    await h.signIn(STUDENT);
+    await expect(
+      asRole(testEnv.identityDatabaseUrl, `UPDATE identity.accounts SET ${column} = ${value}`),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('status, full_name, visibility and updated_at can still be updated', async () => {
+    await h.signIn(STUDENT);
+    const res = await asRole(
+      testEnv.identityDatabaseUrl,
+      `UPDATE identity.accounts SET status = 'active', full_name = 'X', visibility = '{}', updated_at = now()`,
+    );
+    expect(res.rowCount).toBe(1);
+  });
+});
+
 describe('what we store', () => {
   it('never stores the raw email, tenant, subject or any token', async () => {
     const { token } = await h.signIn({ ...STUDENT, sub: 'subject-claim-xyz' });

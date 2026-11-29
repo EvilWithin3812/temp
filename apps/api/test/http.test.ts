@@ -38,6 +38,50 @@ describe('rate limits', () => {
   });
 });
 
+describe('rate limit keys always expire', () => {
+  it('a counter left without a TTL (crash between INCR and EXPIRE) gets one on the next request', async () => {
+    await request(h.app).get('/auth/microsoft/start').expect(302);
+    const [key] = await h.redis.keys('rl:auth_start:*');
+    await h.redis.persist(key!);
+    expect(await h.redis.ttl(key!)).toBe(-1);
+
+    await request(h.app).get('/auth/microsoft/start').expect(302);
+    expect(await h.redis.get(key!)).toBe('2');
+    const ttl = await h.redis.ttl(key!);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(60);
+  });
+
+  it('later requests in the window do not extend it', async () => {
+    await request(h.app).get('/auth/microsoft/start').expect(302);
+    const [key] = await h.redis.keys('rl:auth_start:*');
+    await h.redis.expire(key!, 5);
+    await request(h.app).get('/auth/microsoft/start').expect(302);
+    expect(await h.redis.ttl(key!)).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('auth responses are never cached', () => {
+  it('sets Cache-Control: no-store on every /auth response', async () => {
+    const responses = [
+      await request(h.app).get('/auth/microsoft/start'),
+      await request(h.app).get('/auth/microsoft/callback'),
+      await request(h.app).get('/auth/session'),
+      await request(h.app).post('/auth/confirm').set('Origin', WEB_ORIGIN).send({ fullName: 'X' }),
+      await request(h.app).post('/auth/signout').set('Origin', WEB_ORIGIN),
+      await request(h.app).post('/auth/signout-all').set('Origin', WEB_ORIGIN),
+      await request(h.app).get('/auth/nope'),
+    ];
+    for (const res of responses) expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('including a rate-limited one', async () => {
+    for (let i = 0; i < 20; i++) await request(h.app).get('/auth/microsoft/start').expect(302);
+    const res = await request(h.app).get('/auth/microsoft/start').expect(429);
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+});
+
 describe('app basics', () => {
   it('unknown routes are a JSON 404', async () => {
     const res = await request(h.app).get('/nope').expect(404);

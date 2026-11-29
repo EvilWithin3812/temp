@@ -4,7 +4,7 @@ import { AppError } from '../../http/errors';
 import { assertTransition, signInGate, type AccountStatus, type SignInGate } from './accountMachine';
 import { classifyEmail, courseName, maskEmail, yearOfStudy } from './enrollment';
 import * as repo from './repository';
-import type { Account } from './repository';
+import { EnrollmentTaken, type Account } from './repository';
 
 /** What Microsoft told us about the person, already verified and domain-checked by `auth`. */
 export type MicrosoftProfile = {
@@ -16,9 +16,18 @@ export type MicrosoftProfile = {
 
 export type AccountsService = ReturnType<typeof createAccountsService>;
 export type { Account, AccountStatus, SignInGate };
+export { EnrollmentTaken };
 
 /** The accounts module's public interface. Other modules never touch `identity.*` directly. */
-export function createAccountsService(deps: { pool: Pool; now?: () => Date }) {
+export function createAccountsService(deps: {
+  pool: Pool;
+  now?: () => Date;
+  /**
+   * Called after an account moves to a status that may not hold sessions (suspended,
+   * deactivated). The owner of sessions ends them here; accounts never touches sessions itself.
+   */
+  onRevoked: (accountId: string) => Promise<void>;
+}) {
   const { pool } = deps;
   const now = deps.now ?? (() => new Date());
 
@@ -60,7 +69,10 @@ export function createAccountsService(deps: { pool: Pool; now?: () => Date }) {
   }
 
   return {
-    /** Finds the account for this Microsoft user, creating it as `unverified` on first sign-in. */
+    /**
+     * Finds the account for this Microsoft user, creating it as `unverified` on first sign-in.
+     * Throws `EnrollmentTaken` if another Microsoft account already holds the enrollment.
+     */
     async findOrCreate(profile: MicrosoftProfile): Promise<Account> {
       const existing = await repo.findByOid(pool, profile.oid);
       if (existing) return existing;
@@ -108,7 +120,10 @@ export function createAccountsService(deps: { pool: Pool; now?: () => Date }) {
       return toMe(account);
     },
 
-    /** Status changes other than confirming (moderation, deactivation) go through the machine. */
+    /**
+     * Status changes other than confirming (moderation, deactivation) go through the machine.
+     * Moving to a status that can't sign in ends every session, after the change commits.
+     */
     async changeStatus(accountId: string, to: Exclude<AccountStatus, 'unverified'>): Promise<void> {
       await inTransaction(async (client) => {
         const current = await repo.findById(client, accountId, { forUpdate: true });
@@ -116,6 +131,7 @@ export function createAccountsService(deps: { pool: Pool; now?: () => Date }) {
         assertTransition(current.status, to);
         await repo.updateStatus(client, accountId, to);
       });
+      if (signInGate(to) !== 'allowed') await deps.onRevoked(accountId);
     },
 
     toPendingDetails(a: Account): PendingDetails {

@@ -56,7 +56,8 @@ code or config until that's written here.
 - **Flow:** server-side authorization-code flow with PKCE (confidential client) against Bennett's
   tenant endpoints.
   - `state` is kept in Redis (10 minutes, one-time use) and bound to the browser by a
-    `circle_oauth` cookie.
+    `circle_oauth` cookie. Nothing in the callback (including `?error=`) is acted on unless its
+    `state` matches that cookie; on a mismatch the flow and its cookie are left alone.
   - **Id token checks:** signature (Microsoft JWKS, RS256), issuer, audience, `tid`, `nonce`,
     expiry, and `preferred_username` ends with `@bennett.edu.in`.
   - Nothing from Microsoft is stored: no tokens, no `tid`, no `sub`, no raw email.
@@ -75,11 +76,22 @@ code or config until that's written here.
 - **Rejections** go back to the web app as `/sign-in?error=not_bennett|suspended|cancelled|failed`.
 - **Sessions:** a random token in an httpOnly, SameSite=Lax cookie `circle_session`. Only its
   SHA-256 hash is stored in Redis. Fixed 30 days, then sign in with Microsoft again.
+  - Suspending or deactivating an account ends all its sessions at once (accounts calls its
+    `onRevoked` hook; auth wires it to `sessions.destroyAll`, an atomic Lua script).
+  - Signed-in routes use `auth.requireActiveAccount`: 401 unless the account is `active`;
+    suspended, deactivated or missing accounts also lose every session. Only `confirm` (needs
+    `unverified`) and `signout-all` use a plain session.
+  - A cookie that isn't a non-empty string (e.g. cookie-parser's `j:` JSON) counts as absent.
+- **Enrollment collision:** a second Microsoft account with an enrollment already taken is
+  rejected as `failed` (log detail `enrollment_taken`, no values).
 - **Security:** Origin check on every non-GET request, CORS only for the web origin, helmet, rate
-  limits (20/min/IP on start and callback), 10kb JSON limit, one central error handler.
+  limits (20/min/IP on start and callback, `INCR` + `EXPIRE NX` in one transaction), 10kb JSON
+  limit, one central error handler. Every `/auth` response is `Cache-Control: no-store`.
 - **Identity data stays separate from content** (see Privacy in `PRODUCT.md`).
   - Postgres schema `identity` can be read only by role `circle_identity`. Schema `content` uses
     role `circle_content`, which cannot read `identity`.
+  - `circle_identity` can update only `status`, `full_name`, `visibility` and `updated_at` on
+    `identity.accounts` (migration 003); `ms_oid`, `enrollment`, `kind` etc. are fixed at sign-up.
   - Content uses a random `author_id` from `identity.author_links`, created at confirm.
   - A CHECK stops raw emails being stored. Logs redact identity fields, and request logs drop
     query strings.

@@ -1,3 +1,4 @@
+import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { authSession, me } from '@circle/shared';
 import { hashToken, SESSION_TTL_SEC } from '../src/modules/auth/sessions';
@@ -202,11 +203,87 @@ describe('sessions', () => {
     expect(fresh).toBeUndefined();
   });
 
+  it.each(['suspended', 'deactivated'] as const)('becoming %s ends every session at once', async (to) => {
+    const a = await h.signUpActive();
+    const { token: b } = await h.signIn(STUDENT);
+    const id = (await h.ownerPool.query('SELECT id FROM identity.accounts')).rows[0].id;
+    await h.accounts.changeStatus(id, to);
+
+    // Checked in Redis directly: nothing has to read the session for it to be gone.
+    expect(await h.redis.exists(`acct_sess:${id}`)).toBe(0);
+    expect(await h.redis.exists(`sess:${hashToken(a)}`, `sess:${hashToken(b!)}`)).toBe(0);
+  });
+
+  it('reactivating a suspended account does not touch sessions', async () => {
+    await h.signUpActive();
+    const id = (await h.ownerPool.query('SELECT id FROM identity.accounts')).rows[0].id;
+    await h.accounts.changeStatus(id, 'suspended');
+    const { token } = await h.signIn(STAFF);
+    await h.accounts.changeStatus(id, 'active');
+    expect((await h.getSession(token)).body.status).toBe('pending');
+  });
+
+  it('sign out from all devices works for a pending account', async () => {
+    const { token } = await h.signIn(STUDENT);
+    await h.post('/auth/signout-all', token).expect(204);
+    expect((await h.getSession(token)).body.status).toBe('signed_out');
+  });
+
+  it('a malformed session cookie is signed out, never a 500', async () => {
+    const res = await request(h.app).get('/auth/session').set('Cookie', 'circle_session=j:{"a":1}').expect(200);
+    expect(res.body).toEqual({ status: 'signed_out' });
+    await h.post('/auth/signout').set('Cookie', 'circle_session=j:{"a":1}').expect(204);
+    await h.post('/auth/confirm').set('Cookie', 'circle_session=j:{"a":1}').send({ fullName: 'X' }).expect(401);
+  });
+
   it('a deactivated account cannot sign in', async () => {
     await h.signUpActive();
     const id = (await h.ownerPool.query('SELECT id FROM identity.accounts')).rows[0].id;
     await h.accounts.changeStatus(id, 'deactivated');
     const { res } = await h.signIn(STUDENT);
     expect(res.headers.location).toBe(`${WEB_ORIGIN}/sign-in?error=failed`);
+  });
+});
+
+describe('requireActiveAccount', () => {
+  const idOf = async () => (await h.ownerPool.query('SELECT id FROM identity.accounts')).rows[0].id as string;
+
+  it('returns the account for an active session', async () => {
+    const token = await h.signUpActive();
+    const account = await h.auth.requireActiveAccount(token);
+    expect(account).toMatchObject({ id: await idOf(), status: 'active' });
+  });
+
+  it('is 401 without a live session', async () => {
+    await expect(h.auth.requireActiveAccount(undefined)).rejects.toMatchObject({ status: 401 });
+    await expect(h.auth.requireActiveAccount('not-a-real-token')).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('is 401 for a pending account, which keeps its session to confirm', async () => {
+    const { token } = await h.signIn(STUDENT);
+    await expect(h.auth.requireActiveAccount(token)).rejects.toMatchObject({ status: 401 });
+    expect((await h.getSession(token)).body.status).toBe('pending');
+  });
+
+  it('is 401 for a suspended account and ends its sessions', async () => {
+    const token = await h.signUpActive();
+    const id = await idOf();
+    // Straight to the database, as if the session outlived the status change.
+    await h.ownerPool.query(`UPDATE identity.accounts SET status = 'suspended' WHERE id = $1`, [id]);
+    await expect(h.auth.requireActiveAccount(token)).rejects.toMatchObject({ status: 401 });
+    expect(await h.redis.exists(`acct_sess:${id}`, `sess:${hashToken(token)}`)).toBe(0);
+  });
+});
+
+describe('enrollment already taken by another Microsoft account', () => {
+  it('rejects with enrollment_taken and logs no values', async () => {
+    await h.signIn(STUDENT);
+    const { res, token } = await h.signIn({ ...STUDENT, oid: 'oid-student-9999' });
+    expect(res.headers.location).toBe(`${WEB_ORIGIN}/sign-in?error=failed`);
+    expect(token).toBeUndefined();
+    const out = h.logLines.join('');
+    expect(out).toContain('"detail":"enrollment_taken"');
+    expect(out.toLowerCase()).not.toContain('e23cseu2281');
+    expect(out).not.toContain('oid-student-9999');
   });
 });

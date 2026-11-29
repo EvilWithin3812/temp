@@ -3,7 +3,7 @@ import { UNIVERSITY_DOMAIN, type AuthSession, type ConfirmDetailsInput, type Me,
 import type { Config } from '../../config';
 import { AppError } from '../../http/errors';
 import type { Logger } from '../../log';
-import type { AccountsService } from '../accounts/service';
+import { EnrollmentTaken, type Account, type AccountsService } from '../accounts/service';
 import type { FlowStore } from './flowStore';
 import { MicrosoftRejected, type MicrosoftClient } from './microsoft';
 import type { SessionStore } from './sessions';
@@ -11,9 +11,15 @@ import type { SessionStore } from './sessions';
 /** What Microsoft sends back to the callback (already shape-checked by the route). */
 export type CallbackQuery = { state?: string; code?: string; error?: string };
 
+/**
+ * `flowConsumed` is false only when the callback's state didn't match the browser's flow cookie:
+ * then the request may not be this browser's, so the sign-in in progress is left alone.
+ */
 export type SignInResult =
-  | { ok: true; token: string; redirectTo: string }
-  | { ok: false; reason: SignInError; redirectTo: string };
+  | { ok: true; token: string; redirectTo: string; flowConsumed: true }
+  | { ok: false; reason: SignInError; redirectTo: string; flowConsumed: boolean };
+
+const STATE_MISMATCH = 'state_mismatch';
 
 /** A sign-in that ends without a session. `detail` is a fixed code for logs; never identity. */
 class Rejection extends Error {
@@ -37,13 +43,14 @@ export function createAuthService(deps: {
   const random = () => randomBytes(32).toString('base64url');
 
   async function signIn(cookieState: string | undefined, query: CallbackQuery) {
+    // Nothing in the query is acted on, errors included, until its state matches this browser's flow.
+    if (!query.state || !cookieState || cookieState !== query.state) throw new Rejection('failed', STATE_MISMATCH);
+    const flow = await flows.take(query.state);
     if (query.error) {
       throw query.error === 'access_denied'
         ? new Rejection('cancelled', 'access_denied')
         : new Rejection('failed', 'microsoft_error');
     }
-    if (!query.state || !cookieState || cookieState !== query.state) throw new Rejection('failed', 'state_mismatch');
-    const flow = await flows.take(query.state);
     if (!flow) throw new Rejection('failed', 'flow_missing');
     if (!query.code) throw new Rejection('failed', 'code_missing');
 
@@ -57,7 +64,13 @@ export function createAuthService(deps: {
     }
     if (!claims.preferredUsername?.endsWith(UNIVERSITY_DOMAIN)) throw new Rejection('not_bennett', 'domain');
 
-    const account = await accounts.findOrCreate({ oid: claims.oid, email: claims.preferredUsername, name: claims.name });
+    let account;
+    try {
+      account = await accounts.findOrCreate({ oid: claims.oid, email: claims.preferredUsername, name: claims.name });
+    } catch (err) {
+      if (err instanceof EnrollmentTaken) throw new Rejection('failed', 'enrollment_taken');
+      throw err;
+    }
     const gate = accounts.signInGate(account);
     if (gate === 'suspended') throw new Rejection('suspended', 'suspended');
     if (gate === 'deactivated') throw new Rejection('failed', 'deactivated');
@@ -66,9 +79,12 @@ export function createAuthService(deps: {
     return { token, redirectTo: account.status === 'active' ? `${config.WEB_ORIGIN}/` : `${config.WEB_ORIGIN}/sign-in` };
   }
 
-  async function requireAccountId(token: string | undefined): Promise<string> {
+  const signInToContinue = () => new AppError('unauthorized', 'Sign in to continue.');
+
+  /** The account id behind a live session, whatever the account's status. */
+  async function requireSession(token: string | undefined): Promise<string> {
     const accountId = token ? await sessions.resolve(token) : null;
-    if (!accountId) throw new AppError('unauthorized', 'Sign in to continue.');
+    if (!accountId) throw signInToContinue();
     return accountId;
   }
 
@@ -88,7 +104,7 @@ export function createAuthService(deps: {
       try {
         const { token, redirectTo } = await signIn(cookieState, query);
         log.info({ outcome: 'signed_in' }, 'sign-in');
-        return { ok: true, token, redirectTo };
+        return { ok: true, token, redirectTo, flowConsumed: true };
       } catch (err) {
         // Reason codes only. Error messages can carry identity (e.g. DB constraint details).
         if (err instanceof Rejection) {
@@ -97,7 +113,12 @@ export function createAuthService(deps: {
           log.error({ outcome: 'rejected', reason: 'failed', detail: 'internal', errType: (err as Error)?.name }, 'sign-in');
         }
         const rejection = err instanceof Rejection ? err : new Rejection('failed', 'internal');
-        return { ok: false, reason: rejection.reason, redirectTo: `${config.WEB_ORIGIN}/sign-in?error=${rejection.reason}` };
+        return {
+          ok: false,
+          reason: rejection.reason,
+          redirectTo: `${config.WEB_ORIGIN}/sign-in?error=${rejection.reason}`,
+          flowConsumed: rejection.detail !== STATE_MISMATCH,
+        };
       }
     },
 
@@ -112,8 +133,21 @@ export function createAuthService(deps: {
       return { status: 'signed_out' };
     },
 
+    /**
+     * The gate for every signed-in route except confirm and sign-out: a live session on an
+     * `active` account, else 401. A suspended, deactivated or missing account also loses every
+     * session. A pending account keeps its session so it can still confirm.
+     */
+    async requireActiveAccount(token: string | undefined): Promise<Account> {
+      const accountId = await requireSession(token);
+      const account = await accounts.getById(accountId);
+      if (account?.status === 'active') return account;
+      if (account?.status !== 'unverified') await sessions.destroyAll(accountId);
+      throw signInToContinue();
+    },
+
     async confirm(token: string | undefined, input: ConfirmDetailsInput): Promise<Me> {
-      const accountId = await requireAccountId(token);
+      const accountId = await requireSession(token);
       return accounts.confirmDetails(accountId, input);
     },
 
@@ -122,7 +156,7 @@ export function createAuthService(deps: {
     },
 
     async signOutAll(token: string | undefined): Promise<void> {
-      const accountId = await requireAccountId(token);
+      const accountId = await requireSession(token);
       await sessions.destroyAll(accountId);
     },
   };

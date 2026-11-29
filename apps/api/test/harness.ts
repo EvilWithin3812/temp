@@ -7,7 +7,10 @@ import { createApp } from '../src/app';
 import { createPool } from '../src/db/pool';
 import { createLogger } from '../src/log';
 import { createAccountsService } from '../src/modules/accounts/service';
+import { createFlowStore } from '../src/modules/auth/flowStore';
 import { BENNETT_TENANT_ID, createMicrosoftClient, MICROSOFT_ISSUER } from '../src/modules/auth/microsoft';
+import { createAuthService } from '../src/modules/auth/service';
+import { createSessionStore } from '../src/modules/auth/sessions';
 import { createRedis } from '../src/redis';
 import { testEnv } from './env';
 
@@ -99,7 +102,17 @@ export async function createHarness() {
     microsoft: ms.client,
     now,
   });
-  const accounts = createAccountsService({ pool: identityPool, now });
+  // Wired like app.ts, sharing the same Postgres and Redis, so tests can drive the services directly.
+  const sessions = createSessionStore(redis);
+  const accounts = createAccountsService({ pool: identityPool, now, onRevoked: (id) => sessions.destroyAll(id) });
+  const auth = createAuthService({
+    config: { API_ORIGIN, WEB_ORIGIN },
+    microsoft: ms.client,
+    flows: createFlowStore(redis),
+    sessions,
+    accounts,
+    log,
+  });
 
   /** GET /auth/microsoft/start, returning what the browser and Microsoft would see. */
   async function start() {
@@ -148,6 +161,7 @@ export async function createHarness() {
     redis,
     ownerPool,
     accounts,
+    auth,
     logLines,
     start,
     callback,

@@ -30,12 +30,17 @@ export type AppDeps = {
 export function createApp(deps: AppDeps): Express {
   const { config, redis, log } = deps;
 
-  const accounts = createAccountsService({ pool: deps.identityPool, ...(deps.now && { now: deps.now }) });
+  const sessions = createSessionStore(redis);
+  const accounts = createAccountsService({
+    pool: deps.identityPool,
+    ...(deps.now && { now: deps.now }),
+    onRevoked: (accountId) => sessions.destroyAll(accountId),
+  });
   const auth = createAuthService({
     config,
     microsoft: deps.microsoft,
     flows: createFlowStore(redis),
-    sessions: createSessionStore(redis),
+    sessions,
     accounts,
     log,
   });
