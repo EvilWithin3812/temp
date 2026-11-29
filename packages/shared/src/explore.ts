@@ -48,6 +48,8 @@ export const listing = z.object({
   seller: enrollmentNumber,
   status: listingStatus,
   createdAt: z.string(),
+  /** Set when the seller marks it sold. The listing then shows SOLD for 3 days, then disappears. */
+  soldAt: z.string().optional(),
   isMine: z.boolean(),
 });
 export type Listing = z.infer<typeof listing>;
