@@ -13,7 +13,7 @@ export function createHttpApi(baseUrl: string): CircleApi {
     Object.fromEntries(keys.map((k) => [k, async () => unavailable()])) as T;
 
   return {
-    auth: stub(['getMe', 'signInWithMicrosoft', 'requestEmailCode', 'verifyEmailCode', 'confirmDetails', 'signOut']),
+    auth: stub(['getMe', 'signInWithMicrosoft', 'confirmDetails', 'signOut']),
     feed: stub(['list', 'get', 'create', 'toggleUpvote', 'vote', 'act', 'replies', 'reply', 'toggleReplyUpvote', 'reportReply']),
     notifications: stub(['list', 'markAllRead']),
     rides: stub(['list', 'get', 'create', 'join']),

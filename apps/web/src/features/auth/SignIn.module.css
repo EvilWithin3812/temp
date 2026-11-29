@@ -21,47 +21,16 @@
   font-weight: 600; letter-spacing: -0.035em;
 }
 .lead { margin: 20px 0 0; font-size: 17px; line-height: 25px; color: var(--ink-2); }
-.leadSmall { margin: 12px 0 0; font-size: 16px; line-height: 23px; color: var(--ink-2); }
 .note { margin: 12px 0 0; text-align: center; font-size: 13px; line-height: 18px; color: var(--ink-2); }
 .note strong { font-weight: 600; color: var(--ink); }
 .fine { margin: 14px 0 0; text-align: center; font-size: 12px; line-height: 17px; color: var(--muted); }
 
 .cta { height: 56px; }
-.divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 6px; font-size: 12px; color: var(--muted); }
-.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--hairline); }
-.textLink { height: var(--touch); font-size: 15px; font-weight: 600; color: var(--cobalt-text); }
-.textLink:disabled { color: var(--muted); cursor: default; }
 
-/* Email */
+/* Shared form bits */
 .label { margin-top: 36px; font-size: 13px; color: var(--muted); }
-.emailBox {
-  margin-top: 8px; height: 56px; display: flex; align-items: center; gap: 4px;
-  background: var(--card); border-radius: 18px; padding: 0 18px; border: 1.5px solid transparent;
-}
-.emailBox:focus-within { border-color: var(--cobalt); }
-.emailBoxInvalid, .emailBoxInvalid:focus-within { border-color: var(--danger); }
-.emailInput { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px; }
-.emailInput:focus-visible { outline: none; }
-.domain { font-size: 16px; color: var(--muted); }
 .error { margin-top: 8px; font-size: 13px; color: var(--danger); }
-
-/* Code */
-.codeWrap { position: relative; margin-top: 32px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.codeBox {
-  height: 60px; border-radius: 16px; background: var(--card); border: 1.5px solid transparent;
-  display: flex; align-items: center; justify-content: center;
-  font-family: var(--font-display); font-size: 26px; font-weight: 600;
-}
-.codeBoxActive { border-color: var(--cobalt); }
-.codeBoxError { border-color: var(--danger); }
-.codeInput {
-  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px;
-  border: 0; caret-color: transparent;
-}
-.codeRow { margin-top: 14px; min-height: var(--touch); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .hint { font-size: 13px; color: var(--muted); }
-.resend { min-height: var(--touch); font-size: 13px; font-weight: 600; color: var(--cobalt-text); }
-.resend:disabled { color: var(--muted); cursor: default; }
 
 /* Confirm */
 .card { margin-top: 28px; background: var(--card); border-radius: var(--radius-card); padding: 20px; }

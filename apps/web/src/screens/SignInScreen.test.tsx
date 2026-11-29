@@ -38,36 +38,10 @@ describe('Sign in', () => {
     expect(screen.queryByRole('heading', { name: /Check your details/ })).not.toBeInTheDocument();
   });
 
-  it('signs in with an email code, typing the name', async () => {
-    const { user, router, api } = renderApp({ path: '/sign-in', signedIn: false });
-    await user.click(await screen.findByRole('button', { name: 'Email me a code instead' }));
-    expect(screen.getByText("Your email only proves you're a student. It's never shown to anyone.")).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Send code' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter the part before @bennett.edu.in');
-
-    await user.type(screen.getByLabelText('University email'), 'e23bbau0107');
-    await user.click(screen.getByRole('button', { name: 'Send code' }));
-
-    expect(await screen.findByRole('heading', { name: 'Enter the code' })).toBeInTheDocument();
-    expect(screen.getByText(/Sent to e23•••07@bennett\.edu\.in/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Resend in 0:\d\d/ })).toBeDisabled();
-    const verify = screen.getByRole('button', { name: 'Verify' });
-    expect(verify).toBeDisabled();
-
-    await user.type(screen.getByLabelText('Verification code'), '12a3456');
-    expect(screen.getByLabelText('Verification code')).toHaveValue('123456');
-    await user.click(verify);
-
-    expect(await screen.findByRole('heading', { name: /Check your details\./ })).toBeInTheDocument();
-    expect(screen.getByText('Email code')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Type your name' })).toBeDisabled();
-    await user.type(screen.getByLabelText('Your full name'), 'Kabir Malhotra');
-    expect(screen.getByRole('radio', { name: 'Kabir' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(screen.getByRole('button', { name: 'Enter Circle' }));
-
-    await screen.findByRole('heading', { name: 'Campus' });
-    expect(router.state.location.pathname).toBe('/');
-    expect((await api.auth.getMe())?.fullName).toBe('Kabir Malhotra');
+  it('offers no other way in than Microsoft', async () => {
+    renderApp({ path: '/sign-in', signedIn: false });
+    await screen.findByRole('button', { name: 'Continue with Microsoft' });
+    expect(screen.queryByText(/code/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });

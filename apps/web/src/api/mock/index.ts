@@ -147,9 +147,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       getMe: () => wait(db.me),
       signInWithMicrosoft: (account) =>
         account.toLowerCase().endsWith(UNIVERSITY_DOMAIN) ? wait(signInOk(self.fullName)) : wait<SignInResult>({ ok: false, reason: 'personal_account' }),
-      requestEmailCode: () => wait(undefined),
-      verifyEmailCode: (_localPart, code) =>
-        /^\d{6}$/.test(code) ? wait(signInOk(null)) : wait<SignInResult>({ ok: false, reason: 'wrong_code' }),
       confirmDetails: ({ fullName, rideNameStyle }) => {
         if (!db.pending) return fail('forbidden', 'Sign in first');
         db.me = buildMe(fullName.trim(), rideNameStyle);
