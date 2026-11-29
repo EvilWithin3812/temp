@@ -86,7 +86,27 @@ switch to it (create it from `main` if needed). Never start work on `main`.
 
 **Deploys:** never from a Claude session. They run from GitHub Actions after the owners merge.
 
-## 6. Commands
+## 6. Previews (see the UI before merging)
+
+Every push to a branch automatically publishes the frontend to a fixed link (Cloudflare Pages).
+Both developers check each other's link before anything is merged to `main`.
+
+| Branch | Preview link |
+|---|---|
+| `ansh` | `https://circle-ansh.pages.dev` *(once connected)* |
+| `nitesh` | `https://nitesh.circle.pages.dev` *(once connected)* |
+| `main` | `https://circle.pages.dev` *(once connected)* |
+
+- **Push small and often** (working, tested steps), so the preview stays current.
+- **Never push a broken build.** Run the production build locally before pushing; a failed
+  build means the preview doesn't update.
+- **Until the backend is hosted,** the frontend runs on **mock data** (an in-browser mock API,
+  switched on by `VITE_USE_MOCKS=true`), so every screen is clickable in the preview. Mocks live
+  in the web app only, never in backend code.
+- When you finish a visible change, tell the developer which preview link and screen to check.
+- Never open tunnels or expose ports from a Claude session. Previews come only from pushes.
+
+## 7. Commands
 
 The codebase isn't set up yet. Fill these in when it is:
 
