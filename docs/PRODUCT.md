@@ -12,10 +12,12 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - **+** opens a Create menu: Post (includes polls), Ride, Sell, Lost / Found, Find players.
   - Notifications drop down from the Feed bell.
   - Chats live inside Plans.
-- **Sign in:** "Where campus actually talks." **Continue with Microsoft** (primary), or
-  **Email me a code instead**.
-  - Personal Microsoft accounts are rejected.
-  - Then **confirm details**: the name (verified via Microsoft, or typed in), course and year
+- **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
+  - Only Bennett accounts (`@bennett.edu.in`) are accepted. Personal Microsoft accounts and any
+    other organisation are rejected.
+  - There is no email-code sign-in. The mockup in `design/screens/PSignIn.dc.html` still shows
+    "Email me a code instead"; ignore those screens.
+  - Then **confirm details**: the name (from Microsoft), course and year
     from the enrollment number, and whether rides show "Kabir" or "Kabir M.".
 - **Feed:** a large "Campus" title, a topic picker, search and the bell.
   - Each post card shows: topic · time · text · optional photo or poll · author · replies · upvote.
