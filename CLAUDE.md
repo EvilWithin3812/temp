@@ -27,18 +27,20 @@ Only three docs. Read the one that matches your task before you start:
 
 ## 2. Who am I working for?
 
-At the start of every session, run `git remote get-url origin`:
+There is **one repo**: `evilwithin3812/temp`. No forks. Each developer's cloud environment sets
+`DEV_NAME`. At the start of every session, run `echo $DEV_NAME`:
 
-| `origin` | Developer | Branch | Commit as (`user.name` / `user.email`) | PR target |
+| `DEV_NAME` | Developer | Branch | Commit as (`user.name` / `user.email`) | PR |
 |---|---|---|---|---|
-| `theanshsonkar/temp` (fork) | Ansh | `ansh` | `theanshsonkar` / `theanshsonkar@users.noreply.github.com` | `evilwithin3812/temp` → `main` |
-| `evilwithin3812/temp` | Nitesh | `nitesh` | `evilwithin3812` / *(his GitHub noreply email)* | `main` |
+| `ansh` | Ansh | `ansh` | `theanshsonkar` / `theanshsonkar@users.noreply.github.com` | `ansh` → `main` |
+| `nitesh` | Nitesh | `nitesh` | `evilwithin3812` / *(his GitHub noreply email)* | `nitesh` → `main` |
 
 The commit name is **always the GitHub username**. Before your first commit, run
 `git config user.name … && git config user.email …`. Never commit as "Claude".
 
-If you can't tell who you're working for, ask. If you're not on your developer's branch,
-switch to it (create it from `main` if needed). Never start work on `main`.
+If `DEV_NAME` is empty or unknown, **ask who you're working for** before doing anything. If
+you're not on your developer's branch, switch to it (create it from `main` if needed). Never
+start work on `main`.
 
 ## 3. Engineering principles
 
@@ -68,11 +70,8 @@ switch to it (create it from `main` if needed). Never start work on `main`.
 
 **Start**
 1. Identify the developer and branch (§2).
-2. Sync with `main`. Merge, never rebase:
-   - **Nitesh:** `git fetch origin && git merge origin/main`
-   - **Ansh:** `git fetch upstream && git merge upstream/main`. If upstream isn't reachable,
-     Ansh clicks **Sync fork** on GitHub, then `git fetch origin && git merge origin/main`.
-   - Unsure about a conflict? Ask.
+2. Sync with `main`. Merge, never rebase: `git fetch origin && git merge origin/main`.
+   Unsure about a conflict? Ask.
 3. Read `docs/STATUS.md` and the doc for your area.
 
 **End**
@@ -93,7 +92,7 @@ Both developers check each other's link before anything is merged to `main`.
 
 | Branch | Preview link |
 |---|---|
-| `ansh` | `https://circle-ansh.pages.dev` *(once connected)* |
+| `ansh` | `https://ansh.circle.pages.dev` *(once connected)* |
 | `nitesh` | `https://nitesh.circle.pages.dev` *(once connected)* |
 | `main` | `https://circle.pages.dev` *(once connected)* |
 
