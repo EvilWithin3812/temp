@@ -1,0 +1,46 @@
+/* Ride detail (design B: PTrip). */
+.body { padding: 20px 8px 24px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.time {
+  margin-top: 14px; font-family: var(--font-display); font-size: 64px; line-height: 64px;
+  font-weight: 600; letter-spacing: -0.045em;
+}
+.ampm { font-size: 24px; letter-spacing: -0.02em; margin-left: 6px; }
+.heading {
+  margin: 16px 0 0; font-family: var(--font-display); font-size: 28px; line-height: 33px;
+  font-weight: 600; letter-spacing: -0.025em;
+}
+.timeLine { margin: 8px 0 0; font-size: 15px; color: var(--muted); }
+
+.facts { margin: 32px 0 0; background: var(--card); border-radius: var(--radius-card); padding: 4px 20px; }
+.fact { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; }
+.fact + .fact { border-top: 1px solid var(--hairline-soft); }
+.fact dt { font-size: 14px; color: var(--muted); }
+.fact dd { margin: 0; font-size: 14px; font-weight: 600; text-align: right; }
+.seats { display: flex; align-items: center; gap: 10px; }
+
+.going { margin-top: 28px; }
+.going .eyebrow { margin-bottom: 12px; }
+.members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.member { display: flex; align-items: center; gap: 12px; }
+.avatar {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; background: #e3e1dc;
+  display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600;
+}
+.avatarOrganizer { background: var(--ink); color: #fff; }
+.memberText { flex: 1; display: flex; flex-direction: column; }
+.memberName { font-size: 15px; font-weight: 600; }
+.memberMeta { font-size: 13px; color: var(--muted); }
+
+.note {
+  margin: 28px 0 0; font-family: var(--font-display); font-size: 19px; line-height: 27px;
+  letter-spacing: -0.01em; color: #2a2a28;
+}
+.disclaimer { margin: 28px 0 0; font-size: 12px; line-height: 17px; color: var(--muted); }
+
+.footer {
+  position: sticky; bottom: 0; padding: 12px 8px 24px; background: var(--paper);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.hint { text-align: center; font-size: 12px; color: var(--muted); }
+.organizer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
