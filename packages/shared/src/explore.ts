@@ -64,18 +64,34 @@ export const SPORTS = [
   'Lawn tennis', 'Padel', 'Squash', 'Pickleball', 'Swimming', 'Pool',
 ] as const;
 
-/** Match: recruiting ⇄ full → played; → cancelled. */
+/**
+ * Match ("activity"): recruiting ⇄ full → played; → cancelled. Owned by the sports module.
+ * Players join by request: a request the organizer accepts fills one spot (see `./sports`).
+ */
 export const matchStatus = z.enum(['recruiting', 'full', 'played', 'cancelled']);
+export type MatchStatus = z.infer<typeof matchStatus>;
+
+/** My side of a match's join request. `none` = never asked (or withdrew). */
+export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined']);
+export type MyJoinRequest = z.infer<typeof myJoinRequest>;
+
 export const match = z.object({
   id: z.string(),
   sport: z.enum(SPORTS),
   startsAt: z.string(),
   playersTotal: z.number().int().min(2).max(30),
-  members: z.array(planMember),
+  /** Players in so far: the organizer, the ones they brought, and accepted requests. */
+  playersIn: z.number().int().min(1),
   venue: z.string().optional(),
   level: z.string().optional(),
   status: matchStatus,
-  joinedByMe: z.boolean(),
+  /** The organizer's chosen display name ("Kabir" / "Kabir M."). Never an enrollment number or email. */
+  organizer: z.object({ name: z.string().min(1).max(40) }),
+  isMine: z.boolean(),
+  /** Always `none` on my own match. */
+  myRequest: myJoinRequest,
+  /** My DM with the organizer about this match, if one exists (never set on my own match). */
+  conversationId: z.string().nullable(),
 });
 export type Match = z.infer<typeof match>;
 
