@@ -1,7 +1,8 @@
-import { MATCH_LIST_GRACE_MS, type CreateListingInput, type CreateMatchInput } from '@circle/shared';
+import { MATCH_LIST_GRACE_MS, type CreateListingInput, type CreateMatchInput, type CreateRideInput } from '@circle/shared';
 import type { Clock } from '../clock';
 import type { ModuleServices, Repositories } from '../container';
 import { DEV_ACCOUNTS, devMicrosoftProfile, type AccountRef, type AccountsService } from '../modules/accounts';
+import { RIDE_LIST_GRACE_MS } from '../modules/rides';
 
 interface SeedListing {
   seller: string;
@@ -18,6 +19,24 @@ export const DEV_LISTINGS: readonly SeedListing[] = [
   { seller: 'E25CSEU0907', input: { title: 'Casio fx-991EX calculator', pricePaise: rupees(900), category: 'Electronics', condition: 'Like new', photoLabels: ['Calculator'] } },
   { seller: 'E23BBAU0107', input: { title: 'Study lamp + extension board', pricePaise: rupees(350), category: 'Hostel', condition: 'Good', photoLabels: ['Lamp'] } },
   { seller: 'E21ECEU0213', input: { title: 'Mini fridge, 50 L', pricePaise: rupees(4500), category: 'Hostel', condition: 'Used', photoLabels: ['Fridge'] }, sold: true },
+];
+
+interface SeedLostItem {
+  poster: string;
+  kind: 'lost' | 'found';
+  what: string;
+  where: string;
+  hoursAgo: number;
+  checkQuestion?: string;
+  anonymous: boolean;
+}
+
+/** Lost & Found posts (no photos). Riya's found earbuds are anonymous and ask a check question. */
+export const DEV_LOST_ITEMS: readonly SeedLostItem[] = [
+  { poster: 'E24BBAU0332', kind: 'found', what: 'Black earbuds case', where: 'Library, 2nd floor stairs', hoursAgo: 2, checkQuestion: 'What sticker is on the back?', anonymous: true },
+  { poster: 'E23MECU0118', kind: 'lost', what: 'Blue steel water bottle', where: 'Block C, room 104', hoursAgo: 26, anonymous: false },
+  { poster: 'E21ECEU0213', kind: 'found', what: 'Student ID card, CSE', where: 'Mess counter', hoursAgo: 5, checkQuestion: 'What is the name on the card?', anonymous: false },
+  { poster: 'E25CSEU0907', kind: 'lost', what: 'Grey hoodie', where: 'Near the cricket nets', hoursAgo: 50, anonymous: true },
 ];
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
@@ -71,6 +90,40 @@ export const DEV_MATCHES: readonly SeedMatch[] = [
   },
 ];
 
+interface SeedRide {
+  owner: string;
+  input: Omit<CreateRideInput, 'departAt'>;
+  when: [dayOffset: number, hh: number, mm: number];
+  /** Riders who "Ask for a seat", in order; `accepted` ones the owner accepts. */
+  requests?: Array<{ rider: string; accepted?: boolean; message?: string }>;
+}
+
+export const DEV_RIDES: readonly SeedRide[] = [
+  // Aarav's airport run.
+  {
+    owner: 'E22CSEU0451',
+    input: { direction: 'leaving', destination: 'IGI Airport, T3', seatsTotal: 4, note: 'Booking an Uber XL around 5:20. Small bags only.' },
+    when: [2, 5, 30],
+  },
+  // Meera to the metro.
+  { owner: 'E21ECEU0213', input: { direction: 'leaving', destination: 'Knowledge Park II Metro', seatsTotal: 3 }, when: [1, 16, 45] },
+  // Kabir's mall trip, with Riya's waiting request and her DM.
+  {
+    owner: 'E23BBAU0107',
+    input: { direction: 'leaving', destination: 'DLF Mall of India', seatsTotal: 4 },
+    when: [3, 18, 0],
+    requests: [{ rider: 'E24BBAU0332', message: "Hi! Can I take a seat? I'll split the fare." }],
+  },
+  // Full: Ishaan + Dev. Meera asked first; accepting Dev took the last seat and auto-declined her
+  // (`declinedBecauseFull`), so her DM with Ishaan is read-only.
+  {
+    owner: 'E25CSEU0907',
+    input: { direction: 'leaving', destination: 'New Delhi Railway Stn', seatsTotal: 2 },
+    when: [1, 21, 0],
+    requests: [{ rider: 'E21ECEU0213' }, { rider: 'E23MECU0118', accepted: true }],
+  },
+];
+
 /**
  * Makes every dev test student an active account, the way a real one becomes active: a
  * (fake, `dev:` oid) Microsoft sign-in creates it, then confirming creates its author id.
@@ -92,17 +145,19 @@ export async function seedDevAccounts(accounts: AccountsService): Promise<Accoun
 }
 
 /**
- * Seeds the dev test students, a few listings and a few matches. Idempotent: a listing is skipped
+ * Seeds the dev test students, a few listings, matches, rides and Lost & Found posts. Idempotent
+ * (a Lost & Found post is skipped while its poster has an open one with the same text): a listing is skipped
  * when its seller already has one with the same title; a match when its organizer already has an
- * upcoming (recruiting / full) match of that sport, so re-running after the seeded games have
- * passed creates fresh ones. Everything goes through the services, so status changes still use
- * the state machines. Match times are relative to `now`, in Indian time.
+ * upcoming (recruiting / full) match of that sport; a ride when its owner already has an upcoming
+ * ride to that destination. So re-running after the seeded games and rides have passed creates
+ * fresh ones. Everything goes through the services, so status changes still use the state
+ * machines. Match and ride times are relative to `now`, in Indian time.
  */
 export async function seedDev(
   repos: Repositories,
   services: ModuleServices,
   now: Clock = () => new Date(),
-): Promise<{ accounts: number; listings: number; matches: number }> {
+): Promise<{ accounts: number; listings: number; matches: number; rides: number; lostItems: number }> {
   const refs = await seedDevAccounts(services.accounts);
   const byEnrollment = new Map(refs.map((r) => [r.enrollment, r]));
   const ref = (enrollment: string) => {
@@ -149,5 +204,47 @@ export async function seedDev(
     }
     matches++;
   }
-  return { accounts: refs.length, listings, matches };
+  let rides = 0;
+  for (const r of DEV_RIDES) {
+    const owner = ref(r.owner);
+    const since = now().getTime() - RIDE_LIST_GRACE_MS;
+    const existing = await repos.rides.listByOwner(owner.authorId);
+    const upcoming = existing.some(
+      (e) =>
+        e.destination === r.input.destination &&
+        (e.status === 'open' || e.status === 'full' || e.status === 'closed') &&
+        e.departAt.getTime() > since,
+    );
+    if (upcoming) continue;
+
+    const ride = await services.rides.create(owner, { ...r.input, departAt: istTime(now(), ...r.when).toISOString() });
+    for (const q of r.requests ?? []) {
+      const rider = ref(q.rider);
+      const { conversationId } = await services.rides.requestSeat(rider, ride.id);
+      if (q.message) await services.chat.send(rider, conversationId, q.message);
+      if (q.accepted) {
+        const request = await services.rides.getRequestOf(ride.id, rider.authorId);
+        if (!request) throw new Error('Seed seat request missing');
+        await services.rides.decide(owner, request.id, 'accept');
+      }
+    }
+    rides++;
+  }
+
+  let lostItems = 0;
+  for (const l of DEV_LOST_ITEMS) {
+    const poster = ref(l.poster);
+    const existing = await repos.lostFound.listByPoster(poster.authorId);
+    if (existing.some((e) => e.what === l.what && e.status === 'open')) continue;
+    await services.lostFound.create(poster, {
+      kind: l.kind,
+      what: l.what,
+      where: l.where,
+      when: new Date(now().getTime() - l.hoursAgo * 60 * 60 * 1000).toISOString(),
+      checkQuestion: l.checkQuestion,
+      anonymous: l.anonymous,
+    });
+    lostItems++;
+  }
+  return { accounts: refs.length, listings, matches, rides, lostItems };
 }

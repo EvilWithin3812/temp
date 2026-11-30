@@ -120,8 +120,14 @@ code or config until that's written here.
   `http://localhost:3000`), so everything is same-origin and there is no CORS. `PUBLIC_ORIGIN`
   (default `http://localhost:5173`) is the browser origin, used for the Microsoft redirect URI, the
   redirects and the Origin check.
-- **Migrations:** `001_identity.sql` (identity schema, author_links, column grants) and
-  `002_market_dm.sql` (listings and DM tables in `content`).
+- **Migrations:** `001_identity.sql` (identity schema, author_links, column grants),
+  `002_market_dm.sql` (listings and DM tables in `content`), `003_sports.sql` (matches, join
+  requests; DMs get a subject), `004_rides.sql` (rides, seat requests, ride DMs) and
+  `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs).
+- **Photos (Lost & Found):** one JPEG per post, stored in Postgres (`content.lost_item_photos`,
+  max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
+  on a canvas (max 1280 px), which drops EXIF/GPS; the API strips every APP1–APP15 and comment
+  segment again before storing (`lostfound/photo.ts`). Served only to signed-in users.
 
 ## State machines
 
@@ -132,14 +138,15 @@ Each one changes only through its owning module. Store the state as a single `st
 | Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
 | Post | `published ⇄ reported → hidden ⇄ published`; any → `removed` |
 | Poll / vote | poll `open → closed` · per student `not_voted → voted` (once; results shown after voting) |
-| Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (organizer), → `completed` (time passed) |
+| Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (owner), → `completed` (time passed). `full` when the owner + accepted riders fill `seatsTotal` (which counts the owner). Taking the last seat auto-declines every waiting request (`declinedBecauseFull`). Rides more than 2 h past departure drop out of the list. Owner: `apps/api/src/modules/rides` |
+| Seat request | One per (ride, rider): `requested → accepted / declined / withdrawn`; `accepted → left` (the rider leaves before departure; frees the seat, a `full` ride goes back to `open`); `declined / withdrawn / left → requested` while the ride is `open`. Owner accepts or declines; rider withdraws or leaves. Accept and leave run under a row lock on the ride. Owner: `apps/api/src/modules/rides` |
 | Listing | `active → sold / withdrawn / expired`; `expired → active` (relist). Only the seller marks it sold (sets `soldAt`). Shown while `isListingVisible()`: active, or sold for 3 days after `soldAt`; hidden after that, never deleted. Owner: `apps/api/src/modules/market` |
-| DM conversation | One-to-one, about one subject: a listing (one per listing and buyer) or a match (one per match and player). Created get-or-create by "Message seller" (market), "I'm in" or "Message organizer" (sports) through chat's `DmDirectory`; never with yourself. Listing DMs: new ones only while the listing is `active`. Match DMs: while the match is upcoming (recruiting or full; messaging only when full). Existing ones stay open. Per participant: `unread ⇄ read` (read cursor). Owner: `apps/api/src/modules/chat` |
-| Lost item | `open → resolved / expired` |
+| DM conversation | One-to-one, about one subject: a listing (one per listing and buyer), a match (one per match and player) or a ride (one per ride and rider) or a Lost & Found post (one per post and replier). Created get-or-create by "Message seller" (market), "I'm in" or "Message organizer" (sports), "Ask for a seat" (rides), "This is mine" / "I found it" (lostfound) through chat's `DmDirectory`; never with yourself. Listing DMs: new ones only while the listing is `active`. Match DMs: while the match is upcoming (recruiting or full; messaging only when full). Ride DMs: new ones only while the ride is `open`; once it isn't, only DMs with accepted riders can still be written in (`canReply`), the rest are read-only. Other existing DMs stay open. Per participant: `unread ⇄ read` (read cursor). Owner: `apps/api/src/modules/chat` |
+| Lost item | `open → resolved` (poster: "Got it back" / "Returned to owner"); `open → expired` is derived 30 days after posting, never stored. Resolved posts show 3 days (`isLostItemVisible`), then are hidden; closed posts take no new replies, existing DMs stay. Owner: `apps/api/src/modules/lostfound` (`itemState.ts`) |
 | Found item | `open → claim_pending (check question) → returned`, or back to `open`; → `expired` |
 | Match | `recruiting ⇄ full → played`; → `cancelled`. `full` when accepted players fill `playersTotal`. Matches more than 2 h past their start drop out of the list. Staff and faculty may organize and join (nothing in Sports needs an enrollment). Owner: `apps/api/src/modules/sports` |
 | Join request | One per (match, player): `requested → accepted / declined / withdrawn`; `declined / withdrawn → requested` (ask again). Organizer accepts or declines; player withdraws. Accept is refused unless the match is `recruiting`; it fills one spot under a row lock (`SELECT … FOR UPDATE`). Owner: `apps/api/src/modules/sports` |
-| Plan membership | `member → left / removed`; chat `active → archived` when the plan ends; mute never blocks plan-change alerts |
+| Plan membership | No group chats any more: Plans lists the upcoming rides and matches I own or was accepted into (`rides.mine`, `sports.mine`); each opens its DM(s) |
 | Report | `filed → in_review → actioned / dismissed` (moderators never see identity) |
 | Create flow (UI) | `closed → menu_open → sheet_open → submitting → done / error`; error → sheet_open (retry); can't close while submitting. Owner: `apps/web/src/app/create/createFlow.ts` |
 | Sign-in (UI) | `welcome(notice?) → ms_picking → ms_checking → personal_rejected / confirm_details` (simulated picker, mock only) · `welcome → confirm_details` (RESUME: account pending after the redirect back) · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
@@ -164,6 +171,22 @@ Each one changes only through its owning module. Store the state as a single `st
 | `GET /api/messages/:id` | → `Conversation` | Participants only (404 for anyone else) |
 | `GET /api/messages/:id/messages` | → `DmMessage[]`, oldest first | Participants only; marks it read for me |
 | `POST /api/messages/:id/messages` | `SendDmInput` → 201 `DmMessage` | Participants only |
+| `GET /api/rides` | → `Ride[]`, soonest first | Upcoming only; full rides included (shown as full) |
+| `GET /api/rides/:id` | → `Ride` | |
+| `POST /api/rides` | `CreateRideInput` → 201 `Ride` | Owner = me |
+| `POST /api/rides/:id/requests` | → `{ conversationId }` | "Ask for a seat": DM + seat request. Not my own (403); `open` only (409, no new DM); idempotent while requested/accepted |
+| `POST /api/rides/requests/:id/accept` · `/decline` | → 204 | Owner only (404 for others); must be `requested`; accept needs `open` (409); the last seat auto-declines the rest |
+| `POST /api/rides/requests/:id/withdraw` | → 204 | The rider only; must be `requested` |
+| `POST /api/rides/:id/leave` | → 204 | An accepted rider leaves before departure (409 if not accepted or departed; 404 unknown). Frees the seat; full → open |
+| `GET /api/rides/mine` | → `Ride[]`, soonest first | Upcoming rides I own or was accepted into (Plans) |
+| `GET /api/lost/items` | → `LostItem[]`, newest first | Open (≤ 30 days) and resolved for 3 days. `author` is `anonymous` or the enrollment number; anonymous posters are never looked up |
+| `GET /api/lost/items/:id` | → `LostItem` | 404 when hidden, unless it's mine or I have a DM about it |
+| `POST /api/lost/items` | `CreateLostItemInput` → 201 `LostItem` | Poster = me; staff always anonymous; `when` not in the future; check question kept for found items only |
+| `PUT /api/lost/items/:id/photo` | `image/jpeg` body (≤ 600 kB) → 204 | Poster only (403), open only (409); not a JPEG → 400; metadata stripped |
+| `GET /api/lost/items/:id/photo` | → `image/jpeg` | Signed in; 404 without a photo |
+| `POST /api/lost/items/:id/resolve` | → `LostItem` | Poster only (403); open → resolved (409 otherwise) |
+| `POST /api/lost/items/:id/conversation` | `{ answer? }` → `{ conversationId }` | "This is mine" / "I found it". Not my own (403); open only (409, unless the DM exists); a check question needs `answer` (400), sent as the first message "Check answer: …". Replier sees the poster as "Anonymous" or first name + enrollment; the poster sees the replier's first name |
+| `POST /api/messages/:id/messages` | `SendDmInput` → 201 | 409 when `canReply` is false (ride DM after the ride filled, rider not accepted) |
 | `GET /api/sports/matches` | → `Match[]` | Upcoming only; recruiting first, full last (`compareMatches`) |
 | `POST /api/sports/matches` | `CreateMatchInput` → 201 `Match` | Organizer = me |
 | `POST /api/sports/matches/:id/requests` | → `{ conversationId }` | "I'm in": DM + join request. Not my own (403); recruiting only (409); idempotent while requested/accepted |
@@ -204,3 +227,5 @@ Each one changes only through its owning module. Store the state as a single `st
 | 14 | Sold listings show as SOLD for 3 days, then are hidden (kept in the database) |
 | 15 | One API (`apps/api`): auth and accounts (Ansh) plus market and chat (Nitesh); content stores author ids in the `content` schema |
 | 16 | Sports has no group chat: joining is a request in a DM with the organizer, who accepts (Need −1) or declines; full matches sort last; Sports cards and DMs show the first name only |
+| 18 | Lost & Found replies are private DMs with the poster, never public threads. Anonymous posters stay anonymous in the DM. Photos live in Postgres for now (decide object storage with hosting) |
+| 17 | Rides have no group chat: a seat is requested in a DM with the owner, who accepts (seats left −1) or declines; when full, waiting requests are auto-declined, nobody new can contact the owner, and only accepted riders keep chatting |

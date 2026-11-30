@@ -11,7 +11,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 - **Navigation:** a floating dark pill with Feed · Explore · **+** · Plans · You.
   - **+** opens a Create menu: Post (includes polls), Ride, Sell, Lost / Found, Find players.
   - Notifications drop down from the Feed bell.
-  - Chats live inside Plans.
+  - Chats are private one-to-one DMs (no group chats), under Plans → Messages.
 - **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
   - Welcome copy: "Bennett accounts only." Students, staff and faculty can join.
   - Only Bennett accounts (`@bennett.edu.in`) are accepted. Personal Microsoft accounts and any
@@ -31,29 +31,36 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - Per-thread labels (Anon 1, Anon 2…), and **OP** for the original poster.
   - The reply box has a small **Anonymous** switch, on by default, with a warning when it's off.
 - **Explore:** Rides · Buy & Sell · Sports · Lost & Found.
-  - **Rides:** time-first cards; **Join** opens the ride chat. Students book the cab and split
+  - **Rides:** time-first cards; **Ask for a seat** opens a DM with the owner, who accepts (seats
+    left −1) or declines. When full: "All seats full", nobody new can contact the owner, and only
+    accepted riders keep chatting. Students book the cab and split
     the fare themselves.
   - **Buy & Sell:** a two-column grid showing price, title, condition, and the **seller's
     enrollment number with a verified check**. **Message seller**; sold items show SOLD.
   - **Sports:** matches with "need N" players and **I'm in**.
-  - **Lost & Found:** items people can reply to.
+  - **Lost & Found:** lost and found posts with an optional photo. Tapping one opens the post;
+    **This is mine** (found items) or **I found it** (lost items) opens a private chat with the
+    poster. A found item's check question is answered first, and only the poster sees the
+    answer. The poster closes it (**Returned to owner** / **Got it back**); it shows for 3 days,
+    then disappears. Open posts disappear after 30 days.
 - **Create sheets:** chips instead of typing, a live summary line, and a primary button that
   names whatever is still missing.
   - **Ride:** leaving or returning, destination (with quick picks), date, time (a 30-min window
     or exact), seats, note.
   - **Sell:** up to 5 photos, title, ₹ price, category, condition, details. Not anonymous.
-  - **Lost / Found:** lost or found, what it is (plain text), where, when, photo, a check
-    question (found items), anonymous (on by default).
+  - **Lost / Found:** lost or found, what it is, where (typed, e.g. "Library, 2nd floor"), when,
+    one photo (location and camera details removed), a check question (found items), anonymous
+    (on by default; staff and faculty always anonymous).
   - **Find players:** a sport dropdown (Badminton, Football, Cricket, Basketball, Volleyball,
     Table tennis, Lawn tennis, Padel, Squash, Pickleball, Swimming, Pool), when, total players,
     players already in, and "Need N".
-- **Plans:** a dark Next-up card with a countdown, and a Later list with unread badges.
-  - Per plan: mute (plan changes still notify), leave, or cancel for everyone (organizer).
-- **Ride detail:** time, destination, seats, who's going (first names), the note, and **Join ride**.
+- **Plans:** a dark Next-up card with a countdown, and a Later list: the rides and matches I own
+  or was accepted into. A Messages tab lists every DM with unread badges.
+- **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
   - Organizer: edit, close, cancel.
 - **You:** "Plan members see" switches (photo, course, year, interests), "Never shown" (email),
   your posts, blocked accounts, sign out.
-- **Simulated in the prototype:** verification, group chat, court booking.
+- **Simulated in the prototype:** court booking.
 
 ## Design B
 
@@ -84,7 +91,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 | Feed posts and polls | Anonymous | Per post | "Anonymous", or the enrollment number ✓ |
 | Poll votes | Private | No | Totals only, after voting |
 | Thread replies | Anonymous | Per reply | Anon N (resets per thread), OP, or the enrollment number ✓ |
-| Lost & Found | Anonymous | Yes | "Anonymous", or the enrollment number ✓ |
+| Lost & Found | Anonymous | Yes (staff: no) | "Anonymous", or the enrollment number ✓. In the reply chat: "Anonymous", or first name + enrollment number; the poster sees the replier's first name |
 | **Buy & Sell** | **Enrollment number** | **No** | The enrollment number ✓ |
 | Rides, matches, plans, chat | First name | Choose the profile fields shown | First name and allowed fields |
 
@@ -103,7 +110,6 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 
 - If a student's Microsoft `oid` ever changes, the enrollment-unique rule blocks them. Policy needed.
 - Can staff use Buy & Sell? It always shows an enrollment number and staff have none.
-- Lost & Found still lets staff turn anonymous off (to fix with the feed work).
 - Keep the Feed's "Marketplace" topic now that Buy & Sell exists?
 - Explore and ride detail still show a meeting point, and the Sports cards show venue and level,
   although the create sheets no longer collect them.

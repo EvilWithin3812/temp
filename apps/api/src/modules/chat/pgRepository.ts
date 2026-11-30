@@ -7,6 +7,8 @@ interface ConversationRow {
   subject_kind: SubjectKind;
   listing_id: string | null;
   match_id: string | null;
+  ride_id: string | null;
+  lost_item_id: string | null;
   starter_author_id: string;
   owner_author_id: string;
   created_at: Date;
@@ -30,10 +32,15 @@ interface OverviewRow extends ConversationRow {
 }
 
 const C_COLUMNS =
-  'c.id, c.subject_kind, c.listing_id, c.match_id, c.starter_author_id, c.owner_author_id, c.created_at, c.last_message_at';
+  'c.id, c.subject_kind, c.listing_id, c.match_id, c.ride_id, c.lost_item_id, c.starter_author_id, c.owner_author_id, c.created_at, c.last_message_at';
 
-/** The subject's id column. Exactly one of listing_id / match_id is set, matching subject_kind. */
-const SUBJECT_COLUMN: Record<SubjectKind, 'listing_id' | 'match_id'> = { listing: 'listing_id', match: 'match_id' };
+/** The subject's id column. Exactly one of listing_id / match_id / ride_id / lost_item_id is set, matching subject_kind. */
+const SUBJECT_COLUMN: Record<SubjectKind, 'listing_id' | 'match_id' | 'ride_id' | 'lost_item_id'> = {
+  listing: 'listing_id',
+  match: 'match_id',
+  ride: 'ride_id',
+  lost: 'lost_item_id',
+};
 const M_COLUMNS = 'id, conversation_id, sender_author_id, text, sent_at';
 
 /** Conversations with their last message and the unread count for author $1. */
@@ -54,7 +61,7 @@ const OVERVIEW_SQL = `
   ) lm ON true`;
 
 function toConversation(r: ConversationRow): ConversationRecord {
-  const subjectId = r.subject_kind === 'listing' ? r.listing_id : r.match_id;
+  const subjectId = r[SUBJECT_COLUMN[r.subject_kind]];
   if (!subjectId) throw new Error('Conversation row has no subject id');
   return {
     id: r.id,

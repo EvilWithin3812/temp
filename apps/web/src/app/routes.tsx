@@ -1,10 +1,10 @@
 import type { RouteObject } from 'react-router';
 import { AppLayout, SignedOutOnly } from './AppLayout';
-import { ChatScreen } from '../screens/ChatScreen';
 import { ComposeScreen } from '../screens/ComposeScreen';
 import { DmScreen } from '../screens/DmScreen';
 import { ExploreScreen } from '../screens/ExploreScreen';
 import { FeedScreen } from '../screens/FeedScreen';
+import { LostItemScreen } from '../screens/LostItemScreen';
 import { PlansScreen } from '../screens/PlansScreen';
 import { RideDetailScreen } from '../screens/RideDetailScreen';
 import { SignInScreen } from '../screens/SignInScreen';
@@ -29,7 +29,7 @@ export const routes: RouteObject[] = [
       { path: '/compose', element: <ComposeScreen /> },
       { path: '/post/:postId', element: <ThreadScreen /> },
       { path: '/rides/:rideId', element: <RideDetailScreen /> },
-      { path: '/plans/:planId', element: <ChatScreen /> },
+      { path: '/lost/:itemId', element: <LostItemScreen /> },
       { path: '/messages/:conversationId', element: <DmScreen /> },
     ],
   },

@@ -14,8 +14,8 @@ const as = (enrollment: string) => ({ 'X-Dev-User': enrollment, Origin: PUBLIC_O
 
 describe('Postgres repositories', () => {
   it('the dev seed is safe to re-run', async () => {
-    expect(await seedDev(h.repos, h.services, () => NOW)).toEqual({ accounts: 6, listings: 6, matches: 4 });
-    expect(await seedDev(h.repos, h.services, () => NOW)).toEqual({ accounts: 6, listings: 0, matches: 0 });
+    expect(await seedDev(h.repos, h.services, () => NOW)).toEqual({ accounts: 6, listings: 6, matches: 4, rides: 4, lostItems: 4 });
+    expect(await seedDev(h.repos, h.services, () => NOW)).toEqual({ accounts: 6, listings: 0, matches: 0, rides: 0, lostItems: 0 });
     const { rows } = await h.ownerPool.query(`SELECT count(*)::int AS n FROM identity.accounts WHERE ms_oid LIKE 'dev:%'`);
     expect(rows[0].n).toBe(6);
   });

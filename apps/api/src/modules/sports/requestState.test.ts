@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../../http/errors';
 import { canTransitionRequest, REQUEST_TRANSITIONS, transitionRequest } from './requestState';
 
-const ALL: JoinRequestStatus[] = ['requested', 'accepted', 'declined', 'withdrawn'];
+const ALL: JoinRequestStatus[] = ['requested', 'accepted', 'declined', 'withdrawn', 'left'];
 
 describe('join request state machine', () => {
   it.each([
@@ -35,5 +35,13 @@ describe('join request state machine', () => {
 
   it('treats accepted as final', () => {
     expect(REQUEST_TRANSITIONS.accepted).toEqual([]);
+  });
+
+  it('never uses the rides-only `left` status', () => {
+    expect(canTransitionRequest('accepted', 'left')).toBe(false);
+    expect(canTransitionRequest('left', 'requested')).toBe(false);
+    expect(() => transitionRequest('accepted', 'left')).toThrow(AppError);
+    expect(Object.values(REQUEST_TRANSITIONS).some((to) => to.includes('left'))).toBe(false);
+    expect(REQUEST_TRANSITIONS.left).toEqual([]);
   });
 });

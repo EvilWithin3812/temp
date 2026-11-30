@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AARAV, createHarness, KABIR, listingInput, matchInput, MEERA, RIYA } from './testing/harness';
+import { AARAV, createHarness, KABIR, listingInput, matchInput, MEERA, rideInput, RIYA } from './testing/harness';
 
 const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
 const EMAIL = /[^\s"@]+@[^\s"@]+\.[a-z]{2,}/i;
@@ -117,5 +117,53 @@ describe('privacy', () => {
     }
     expect(scanned.length).toBeGreaterThan(10);
     expect(JSON.stringify(scanned)).toContain('Kabir'); // sanity: the display name is shown
+  });
+
+  it('rides responses never carry an enrollment number, an email or an id of a person (first name only)', async () => {
+    const h = await createHarness();
+    const scanned: unknown[] = [];
+    const scan = (body: unknown) => {
+      scanned.push(body);
+      const text = JSON.stringify(body);
+      expect(text).not.toMatch(ENROLLMENT);
+      expect(text).not.toMatch(EMAIL);
+      expect(text).not.toMatch(/enrollment|accountId|account_id|authorId|author_id/i);
+      for (const id of [...h.accountIds, ...h.authorIds]) expect(text).not.toContain(id);
+    };
+
+    const r = await h.post('/api/rides', KABIR, rideInput(h, { seatsTotal: 2 }));
+    scan(r.body);
+    const rideId = r.body.id as string;
+    scan((await h.post('/api/rides', KABIR, rideInput(h, { seatsTotal: 0 }))).body); // 400
+    const asked = await h.post(`/api/rides/${rideId}/requests`, RIYA);
+    scan(asked.body);
+    const waiting = await h.post(`/api/rides/${rideId}/requests`, MEERA);
+    scan((await h.post(`/api/rides/${rideId}/requests`, KABIR)).body); // 403
+    scan((await h.post(`/api/rides/${UNKNOWN}/requests`, RIYA)).body); // 404
+    const cid = asked.body.conversationId as string;
+    await h.post(`/api/messages/${cid}/messages`, RIYA, { text: 'Can I take a seat?' });
+    const asOwner = await h.get(`/api/messages/${cid}`, KABIR);
+    scan(asOwner.body);
+    scan((await h.get(`/api/messages/${cid}/messages`, KABIR)).body);
+    scan((await h.post(`/api/rides/requests/${asOwner.body.subject.request.id}/accept`, RIYA)).body); // 404
+    await h.post(`/api/rides/requests/${asOwner.body.subject.request.id}/accept`, KABIR);
+    scan((await h.post(`/api/rides/${rideId}/requests`, AARAV)).body); // 409 full
+    scan((await h.post(`/api/messages/${waiting.body.conversationId}/messages`, MEERA, { text: 'Hi' })).body); // 409
+    // Leave: refusals first, then Riya gives her seat back (full → open).
+    scan((await h.post(`/api/rides/${rideId}/leave`, KABIR)).body); // 403 own ride
+    scan((await h.post(`/api/rides/${UNKNOWN}/leave`, RIYA)).body); // 404
+    scan((await h.post(`/api/rides/${rideId}/leave`, MEERA)).body); // 409 not accepted
+    const left = await h.post(`/api/rides/${rideId}/leave`, RIYA);
+    expect(left.status).toBe(204);
+    scan(left.text);
+    scan((await h.get(`/api/messages/${cid}`, RIYA)).body);
+    for (const as of [KABIR, RIYA, MEERA, AARAV]) {
+      scan((await h.get('/api/rides', as)).body);
+      scan((await h.get('/api/rides/mine', as)).body);
+      scan((await h.get(`/api/rides/${rideId}`, as)).body);
+      scan((await h.get('/api/messages', as)).body);
+    }
+    expect(scanned.length).toBeGreaterThan(20);
+    expect(JSON.stringify(scanned)).toContain('Riya'); // sanity: first names are shown
   });
 });

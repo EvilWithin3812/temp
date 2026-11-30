@@ -2,17 +2,23 @@ import { z } from 'zod';
 import type { Match } from './explore';
 
 /**
- * Join request: requested → accepted / declined / withdrawn. One per (match, player).
+ * Join request (shared by sports and rides): requested → accepted / declined / withdrawn.
+ * One per (match, player) or (ride, rider).
+ * Rides only: an accepted rider can leave before departure (accepted → left), which frees the seat;
+ * left → requested (ask again) while the ride is open. Sports never uses `left`.
+ * Rides: when the last seat is taken, every other `requested` request is declined automatically.
  * Only the organizer accepts or declines; only the player withdraws (while `requested`).
  * Accepting fills one spot; it's refused (conflict) when the match is no longer recruiting.
  * A player can request again after `declined` or `withdrawn`. Owned by the sports module.
  */
-export const joinRequestStatus = z.enum(['requested', 'accepted', 'declined', 'withdrawn']);
+export const joinRequestStatus = z.enum(['requested', 'accepted', 'declined', 'withdrawn', 'left']);
 export type JoinRequestStatus = z.infer<typeof joinRequestStatus>;
 
 export const joinRequest = z.object({
   id: z.string(),
   status: joinRequestStatus,
+  /** True when it was declined automatically because the ride filled up (rides only). */
+  declinedBecauseFull: z.boolean().optional(),
 });
 export type JoinRequest = z.infer<typeof joinRequest>;
 

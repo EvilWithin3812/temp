@@ -3,13 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { DM_MAX_LENGTH } from '@circle/shared';
 import { useConversation, useDmMessages, useSendDm } from '../features/messages/hooks';
 import { SubjectStrip } from '../features/messages/SubjectStrip';
-import { dmIntro } from '../features/messages/view';
+import { dmIntro, readOnlyNotice } from '../features/messages/view';
 import { groupMessages } from '../features/plans/groupMessages';
 import { RequestBanner } from '../features/sports/RequestBanner';
 import { EmptyState, Icon, Screen, useToast, VerifiedCheck } from '../ui';
 import { dayLabel } from '../lib/format';
 import { cx } from '../lib/cx';
-import chat from './ChatScreen.module.css';
 import s from './DmScreen.module.css';
 
 const BACK = '/plans?tab=messages';
@@ -17,9 +16,11 @@ const BACK = '/plans?tab=messages';
 const COUNTER_FROM = DM_MAX_LENGTH - 100;
 
 /**
- * DM: one-to-one, about one listing (buyer ⇄ seller) or one match (player ⇄ organizer). Buy & Sell
- * shows the other side's display name and enrollment number; Sports shows the display name only.
- * Never the email. A match DM also carries the join request. Polls while open.
+ * DM: one-to-one, about one listing (buyer ⇄ seller), one match (player ⇄ organizer) or one ride
+ * (rider ⇄ owner). Buy & Sell shows the other side's first name and enrollment number; Sports and
+ * Rides show the first name only. Never the email. Match and ride DMs also carry the join / seat
+ * request. A ride DM goes read-only (`canReply`) once the ride isn't open and the rider isn't in it.
+ * Polls while open, so seats and requests update live. The only chat there is: no group chats.
  */
 export function DmScreen() {
   const { conversationId = '' } = useParams();
@@ -45,7 +46,8 @@ export function DmScreen() {
   }
 
   const c = conversation.data;
-  const canSend = draft.trim().length > 0 && !send.isPending && !!c;
+  const readOnly = c ? readOnlyNotice(c) : null;
+  const canSend = draft.trim().length > 0 && !send.isPending && !!c && !readOnly;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -61,13 +63,13 @@ export function DmScreen() {
   const rows = groupMessages(messages.data ?? [], (iso) => dayLabel(iso));
 
   return (
-    <div className={chat.page}>
-      <header className={chat.header}>
-        <button type="button" className={chat.round} aria-label="Back to Messages" onClick={() => navigate(BACK)}>
+    <div className={s.page}>
+      <header className={s.header}>
+        <button type="button" className={s.round} aria-label="Back to Messages" onClick={() => navigate(BACK)}>
           <Icon name="back" size={20} strokeWidth={2} />
         </button>
-        <div className={chat.head}>
-          <h1 className={chat.headTitle} style={{ margin: 0 }}>{c?.other.name ?? ''}</h1>
+        <div className={s.head}>
+          <h1 className={s.headTitle}>{c?.other.name ?? ''}</h1>
           {c?.other.enrollment && (
             <span className={s.headSub}>
               <VerifiedCheck size={12} />
@@ -79,23 +81,23 @@ export function DmScreen() {
       </header>
 
       {c && <SubjectStrip conversation={c} />}
-      {c?.subject.kind === 'match' && <RequestBanner conversation={c} subject={c.subject} />}
+      {c && (c.subject.kind === 'match' || c.subject.kind === 'ride') && <RequestBanner conversation={c} subject={c.subject} />}
 
-      <div ref={logRef} className={chat.log} role="log" aria-label="Messages" aria-live="polite">
-        {messages.isSuccess && rows.length === 0 && c && (
+      <div ref={logRef} className={s.log} role="log" aria-label="Messages" aria-live="polite">
+        {messages.isSuccess && rows.length === 0 && c?.canReply && (
           <p className={s.start}>{dmIntro(c)}</p>
         )}
         {rows.map((row) =>
           row.kind === 'day' ? (
-            <div key={row.key} className={chat.day}>{row.label}</div>
+            <div key={row.key} className={s.day}>{row.label}</div>
           ) : row.message.mine ? (
-            <div key={row.key} className={cx(chat.bubble, chat.mine, row.tight && chat.tight)}>
+            <div key={row.key} className={cx(s.bubble, s.mine, row.tight && s.tight)}>
               <span className="visually-hidden">You: </span>
               {row.message.text}
             </div>
           ) : (
-            <div key={row.key} className={cx(chat.theirs, row.tight && chat.tight)}>
-              <div className={chat.bubble}>
+            <div key={row.key} className={cx(s.theirs, row.tight && s.tight)}>
+              <div className={s.bubble}>
                 <span className="visually-hidden">{c?.other.name ?? 'Them'}: </span>
                 {row.message.text}
               </div>
@@ -104,25 +106,29 @@ export function DmScreen() {
         )}
       </div>
 
-      <footer className={chat.composer}>
+      <footer className={s.composer}>
         {c?.subject.kind === 'listing' && (
           <p className={s.note}>Meet on campus and pay in person. Circle never handles payments.</p>
         )}
-        <form className={chat.field} onSubmit={onSubmit}>
-          <label className="visually-hidden" htmlFor="dm-draft">Message</label>
-          <input
-            id="dm-draft"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={c ? `Message ${c.other.name}` : 'Message'}
-            maxLength={DM_MAX_LENGTH}
-            autoComplete="off"
-          />
-          {draft.length >= COUNTER_FROM && <span className={s.counter} aria-live="polite">{DM_MAX_LENGTH - draft.length} left</span>}
-          <button type="submit" className={chat.send} aria-label="Send" disabled={!canSend}>
-            <Icon name="send" size={18} strokeWidth={2.2} />
-          </button>
-        </form>
+        {readOnly ? (
+          <p className={s.readOnly}>{readOnly}</p>
+        ) : (
+          <form className={s.field} onSubmit={onSubmit}>
+            <label className="visually-hidden" htmlFor="dm-draft">Message</label>
+            <input
+              id="dm-draft"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={c ? `Message ${c.other.name}` : 'Message'}
+              maxLength={DM_MAX_LENGTH}
+              autoComplete="off"
+            />
+            {draft.length >= COUNTER_FROM && <span className={s.counter} aria-live="polite">{DM_MAX_LENGTH - draft.length} left</span>}
+            <button type="submit" className={s.send} aria-label="Send" disabled={!canSend}>
+              <Icon name="send" size={18} strokeWidth={2.2} />
+            </button>
+          </form>
+        )}
       </footer>
     </div>
   );

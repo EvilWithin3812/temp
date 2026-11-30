@@ -59,10 +59,4 @@ describe('mock API privacy', () => {
     expect(await api.auth.getMe()).toBeNull();
   });
 
-  it('fills a ride and moves it to full', async () => {
-    const api = createMockApi({ signedIn: true });
-    const { ride } = await api.rides.join('ride2');
-    expect(ride.status).toBe('full');
-    await expect(api.rides.join('ride4')).rejects.toThrow('full');
-  });
 });

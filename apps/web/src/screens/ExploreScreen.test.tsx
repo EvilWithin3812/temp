@@ -36,20 +36,46 @@ describe('Explore', () => {
   });
 
   describe('Rides', () => {
-    it('joins a ride and opens its chat', async () => {
+    it('Ask for a seat files a request, opens the DM with the owner, and the card then shows Requested', async () => {
       const { user, router } = renderApp({ path: '/explore/rides' });
-      const ride = await card(/DLF Mall of India/);
-      expect(within(ride).getByRole('img', { name: '1 of 4 seats taken' })).toBeInTheDocument();
-      await user.click(within(ride).getByRole('button', { name: 'Join ride to DLF Mall of India' }));
-      expect(router.state.location.pathname).toBe('/plans/plan_ride3');
+      const ride = await card(/IGI Airport, T3/);
+      expect(within(ride).getByRole('img', { name: '2 of 4 seats taken' })).toBeInTheDocument();
+      expect(within(ride).getByText('2 seats left')).toBeInTheDocument();
+      await user.click(within(ride).getByRole('button', { name: 'Join ride to IGI Airport, T3' }));
+      await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/messages\/dm_/));
+      const dm = router.state.location.pathname;
+      expect(await screen.findByRole('region', { name: 'Seat request' })).toHaveTextContent('Request sent · waiting for Aarav');
+
+      await act(() => router.navigate('/explore/rides'));
+      const after = await card(/IGI Airport, T3/);
+      expect(await within(after).findByRole('link', { name: 'Requested' })).toHaveAttribute('href', dm);
+      expect(within(after).queryByRole('button', { name: /^Join ride to/ })).not.toBeInTheDocument();
     });
 
-    it("can't join a full ride", async () => {
+    it('a full ride says All seats full and offers no way to contact the owner', async () => {
       renderApp({ path: '/explore/rides' });
       const ride = await card(/New Delhi Railway Stn/);
-      expect(within(ride).queryByRole('button', { name: /Join/ })).not.toBeInTheDocument();
-      expect(within(ride).getByText('Full')).toBeInTheDocument();
       expect(within(ride).getByText('No seats left')).toBeInTheDocument();
+      expect(within(ride).getByText('Full')).toBeInTheDocument();
+      expect(within(ride).getByRole('img', { name: '2 of 2 seats taken' })).toBeInTheDocument();
+      expect(within(ride).queryAllByRole('button')).toHaveLength(0);
+      // The only link is the card itself (to the detail), never a DM.
+      expect(within(ride).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/rides/ride4']);
+    });
+
+    it('marks my own ride as Yours, linking to my seat requests', async () => {
+      renderApp({ path: '/explore/rides' });
+      const mine = await card(/DLF Mall of India/);
+      expect(within(mine).getByText('3 seats left')).toBeInTheDocument();
+      expect(within(mine).getByRole('link', { name: /^Yours/ })).toHaveAttribute('href', '/plans?tab=messages');
+      expect(within(mine).queryByRole('button', { name: /^Join ride to/ })).not.toBeInTheDocument();
+    });
+
+    it('never shows an enrollment number or email on a ride card', async () => {
+      renderApp({ path: '/explore/rides' });
+      const list = await screen.findByRole('list', { name: 'Rides' });
+      expect(list.textContent).not.toMatch(/E\d{2}[A-Z]{4}\d{4}/);
+      expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     });
 
     it('opens ride detail from the card', async () => {
@@ -217,8 +243,8 @@ describe('Explore', () => {
   });
 
   describe('Lost & Found', () => {
-    it('shows LOST/FOUND, the author, and opens the thread (simulated)', async () => {
-      const { user } = renderApp({ path: '/explore/lost' });
+    it('shows LOST/FOUND, the author, and opens the post', async () => {
+      const { user, router } = renderApp({ path: '/explore/lost' });
       const list = await screen.findByRole('list', { name: 'Lost and found items' });
       const earbuds = within(list).getByRole('button', { name: /Black earbuds case/ });
       expect(earbuds).toHaveTextContent('FOUND');
@@ -226,7 +252,8 @@ describe('Explore', () => {
       const id = within(list).getByRole('button', { name: /Student ID/ });
       expect(within(id).getByText('E21ECEU0213')).toBeInTheDocument();
       await user.click(earbuds);
-      expect(screen.getByRole('status')).toHaveTextContent('Opens the item thread, where you reply to claim it.');
+      expect(router.state.location.pathname).toBe('/lost/l1');
+      expect(await screen.findByRole('heading', { name: 'Black earbuds case' })).toBeInTheDocument();
     });
   });
 });

@@ -1,0 +1,186 @@
+import {
+  isLostItemVisible,
+  LOST_ITEM_MAX_AGE_MS,
+  RESOLVED_LOST_ITEM_VISIBLE_MS,
+  type CreateLostItemInput,
+  type LostItem,
+  type PublicAuthor,
+} from '@circle/shared';
+import type { Clock } from '../../clock';
+import { AppError } from '../../http/errors';
+import type { AccountsService } from '../accounts';
+import type { Viewer } from '../auth';
+import type { DmDirectory, LostItemSubjects } from '../chat';
+import { statusAt, transitionLostItem } from './itemState';
+import { stripJpegMetadata } from './photo';
+import type { LostFoundRepository } from './repository';
+import type { LostItemRecord } from './types';
+
+/** Clock skew allowed on "when" (a phone a few minutes ahead still posts "today"). */
+const FUTURE_SLACK_MS = 10 * 60 * 1000;
+
+/**
+ * Lost & Found (docs/TECH.md → Lost & Found API). Owned by the lostfound module.
+ * - Anyone signed in can post a lost or found item, anonymously or with their enrollment number
+ *   (staff and faculty: always anonymous). Optional photo, stripped of metadata.
+ * - "This is mine" / "I found it" opens a private DM with the poster (one per item and replier).
+ *   A found item's check question must be answered; the answer is the DM's first message.
+ * - The poster marks it resolved; it then shows for 3 days. Open items expire after 30 days.
+ * Satisfies chat's `LostItemSubjects` port.
+ */
+export interface LostFoundService extends LostItemSubjects {
+  /** Visible items (`isLostItemVisible`), newest first. */
+  list(viewer: Viewer): Promise<LostItem[]>;
+  /** 404 if unknown, or hidden and neither mine nor one I've messaged about. */
+  get(viewer: Viewer, itemId: string): Promise<LostItem>;
+  create(viewer: Viewer, input: CreateLostItemInput): Promise<LostItem>;
+  /** Poster only (403), while open (409). Stores the JPEG without metadata. */
+  putPhoto(viewer: Viewer, itemId: string, jpeg: Buffer): Promise<void>;
+  /** 404 when the item or its photo doesn't exist. */
+  getPhoto(viewer: Viewer, itemId: string): Promise<Buffer>;
+  /** Poster only (403); `open → resolved` (409 otherwise). */
+  resolve(viewer: Viewer, itemId: string): Promise<LostItem>;
+  /**
+   * Get-or-create the viewer's DM with the poster. 404 unknown, 403 own item, 409 not open
+   * (unless the DM exists), 400 when the check question isn't answered.
+   */
+  contact(viewer: Viewer, itemId: string, answer?: string): Promise<{ conversationId: string }>;
+}
+
+export interface LostFoundServiceDeps {
+  repo: LostFoundRepository;
+  accounts: Pick<AccountsService, 'getPublicProfiles'>;
+  dms: DmDirectory;
+  now: Clock;
+}
+
+const ANONYMOUS: PublicAuthor = { kind: 'anonymous' };
+
+export function createLostFoundService({ repo, accounts, dms, now }: LostFoundServiceDeps): LostFoundService {
+  async function toItems(viewer: Viewer, rows: LostItemRecord[]): Promise<LostItem[]> {
+    const at = now();
+    // Anonymous posters are never looked up, so nothing about them can leak into a response.
+    const named = rows.filter((r) => !r.anonymous).map((r) => r.posterAuthorId);
+    const [profiles, myDms] = await Promise.all([
+      named.length > 0 ? accounts.getPublicProfiles(named) : Promise.resolve(new Map()),
+      dms.idsStartedBy(viewer.authorId, 'lost'),
+    ]);
+    return rows.map((r) => {
+      const enrollment = r.anonymous ? null : profiles.get(r.posterAuthorId)?.enrollment;
+      const item: LostItem = {
+        id: r.id,
+        kind: r.kind,
+        what: r.what,
+        where: r.place,
+        when: r.happenedAt.toISOString(),
+        hasPhoto: r.hasPhoto,
+        author: enrollment ? { kind: 'enrollment', enrollment } : ANONYMOUS,
+        status: statusAt(r, at),
+        createdAt: r.createdAt.toISOString(),
+        isMine: r.posterAuthorId === viewer.authorId,
+        conversationId: myDms.get(r.id) ?? null,
+      };
+      if (r.checkQuestion !== null) item.checkQuestion = r.checkQuestion;
+      if (r.resolvedAt) item.resolvedAt = r.resolvedAt.toISOString();
+      return item;
+    });
+  }
+
+  async function toItem(viewer: Viewer, row: LostItemRecord): Promise<LostItem> {
+    const [item] = await toItems(viewer, [row]);
+    if (!item) throw new Error('Lost item mapping returned nothing');
+    return item;
+  }
+
+  async function mustFind(itemId: string): Promise<LostItemRecord> {
+    const row = await repo.findById(itemId);
+    if (!row) throw new AppError('not_found', 'Post not found');
+    return row;
+  }
+
+  return {
+    async list(viewer) {
+      const at = now();
+      const rows = await repo.listBrowsable(
+        new Date(at.getTime() - LOST_ITEM_MAX_AGE_MS),
+        new Date(at.getTime() - RESOLVED_LOST_ITEM_VISIBLE_MS),
+      );
+      return (await toItems(viewer, rows)).filter((i) => isLostItemVisible(i, at));
+    },
+
+    async get(viewer, itemId) {
+      const item = await toItem(viewer, await mustFind(itemId));
+      if (!isLostItemVisible(item, now()) && !item.isMine && !item.conversationId) {
+        throw new AppError('not_found', 'Post not found');
+      }
+      return item;
+    },
+
+    async create(viewer, input) {
+      const at = now();
+      const happenedAt = new Date(input.when);
+      if (happenedAt.getTime() > at.getTime() + FUTURE_SLACK_MS) {
+        throw new AppError('invalid', "when: can't be in the future");
+      }
+      const question = input.kind === 'found' ? input.checkQuestion?.trim() : undefined;
+      const row = await repo.insert({
+        posterAuthorId: viewer.authorId,
+        kind: input.kind,
+        what: input.what,
+        place: input.where,
+        happenedAt,
+        checkQuestion: question ? question : null,
+        // Staff and faculty have no enrollment number to show, so they always post anonymously.
+        anonymous: input.anonymous || viewer.enrollment === null,
+        createdAt: at,
+      });
+      return toItem(viewer, row);
+    },
+
+    async putPhoto(viewer, itemId, jpeg) {
+      const row = await mustFind(itemId);
+      if (row.posterAuthorId !== viewer.authorId) throw new AppError('forbidden', 'Only the poster can add a photo');
+      if (statusAt(row, now()) !== 'open') throw new AppError('conflict', 'This post is closed');
+      await repo.putPhoto(itemId, stripJpegMetadata(jpeg), now());
+    },
+
+    async getPhoto(_viewer, itemId) {
+      const photo = await repo.getPhoto(itemId);
+      if (!photo) throw new AppError('not_found', 'No photo');
+      return photo;
+    },
+
+    async resolve(viewer, itemId) {
+      const row = await mustFind(itemId);
+      if (row.posterAuthorId !== viewer.authorId) throw new AppError('forbidden', 'Only the poster can close this post');
+      transitionLostItem(statusAt(row, now()), 'resolved');
+      const updated = await repo.resolve(itemId, now());
+      if (!updated) throw new AppError('conflict', 'This post changed meanwhile; refresh and try again');
+      return toItem(viewer, updated);
+    },
+
+    async contact(viewer, itemId, answer) {
+      const row = await mustFind(itemId);
+      if (row.posterAuthorId === viewer.authorId) throw new AppError('forbidden', "You can't message yourself about your own post");
+      const subject = { kind: 'lost', id: itemId } as const;
+      const existing = await dms.findFor(subject, viewer.authorId);
+      if (existing) return { conversationId: existing };
+      if (statusAt(row, now()) !== 'open') throw new AppError('conflict', 'This post is closed');
+      const reply = answer?.trim();
+      if (row.checkQuestion !== null && !reply) throw new AppError('invalid', 'Answer the check question first');
+      return dms.openFor({
+        subject,
+        starterAuthorId: viewer.authorId,
+        ownerAuthorId: row.posterAuthorId,
+        firstMessage: reply ? (row.checkQuestion ? `Check answer: ${reply}` : reply) : undefined,
+      });
+    },
+
+    async getSummary(itemId) {
+      const r = await repo.findById(itemId);
+      return r
+        ? { id: r.id, kind: r.kind, what: r.what, hasPhoto: r.hasPhoto, status: statusAt(r, now()), anonymous: r.anonymous }
+        : null;
+    },
+  };
+}

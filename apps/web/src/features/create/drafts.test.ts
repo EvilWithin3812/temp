@@ -83,7 +83,7 @@ describe('lost/found draft', () => {
   it('names what is missing, including the check question for found items', () => {
     expect(checkLost(initialLostDraft, now)).toEqual({ ok: false, missing: 'Say what it is' });
     const lost = { ...initialLostDraft, what: 'Grey hoodie' };
-    expect(checkLost(lost, now)).toEqual({ ok: false, missing: 'Pick where you last had it' });
+    expect(checkLost(lost, now)).toEqual({ ok: false, missing: 'Say where you last had it' });
     const found = { ...lost, kind: 'found' as const, where: 'Library' };
     expect(checkLost(found, now)).toEqual({ ok: false, missing: 'Write the check question' });
     expect(checkLost({ ...found, askCheck: false }, now).ok).toBe(true);
@@ -92,10 +92,10 @@ describe('lost/found draft', () => {
   it('only sends a check question for found items', () => {
     const lost = checkLost({ ...initialLostDraft, what: 'Bottle', where: 'Mess', checkQuestion: 'Colour?' }, now);
     expect(lost.ok && lost.input.checkQuestion).toBeUndefined();
-    const found = checkLost({ ...initialLostDraft, kind: 'found', what: 'ID card', where: 'Mess', checkQuestion: ' Which course? ', photo: true, anonymous: false }, now);
+    const found = checkLost({ ...initialLostDraft, kind: 'found', what: 'ID card', where: 'Mess', checkQuestion: ' Which course? ', anonymous: false }, now);
     expect(found).toEqual({
       ok: true,
-      input: { kind: 'found', what: 'ID card', where: 'Mess', when: now.toISOString(), imageLabel: 'ID card', checkQuestion: 'Which course?', anonymous: false },
+      input: { kind: 'found', what: 'ID card', where: 'Mess', when: now.toISOString(), checkQuestion: 'Which course?', anonymous: false },
     });
   });
 

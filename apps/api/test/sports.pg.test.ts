@@ -48,8 +48,11 @@ const decide = (who: string, requestId: string, action: 'accept' | 'decline' | '
 
 async function seedAccounts() {
   await seedDev(h.repos, h.services, () => NOW);
-  // Start from no matches, so each test sees only its own.
-  await h.ownerPool.query('TRUNCATE content.dm_reads, content.dm_messages, content.dm_conversations, content.match_requests, content.matches');
+  // Start from no matches (or rides), so each test sees only its own.
+  await h.ownerPool.query(
+    `TRUNCATE content.dm_reads, content.dm_messages, content.dm_conversations, content.match_requests, content.matches,
+              content.ride_requests, content.rides`,
+  );
 }
 
 describe('Sports on Postgres', () => {
@@ -62,7 +65,10 @@ describe('Sports on Postgres', () => {
       ['Cricket', 'Kabir', 5, 8, 'recruiting'],
       ['Table tennis', 'Ishaan', 2, 2, 'full'],
     ]);
-    const [dm] = (await h.get('/api/messages').set(as(KABIR))).body as unknown[];
+    // Kabir also has Riya's seeded ride DM; this test is about the match one.
+    const dm = ((await h.get('/api/messages').set(as(KABIR))).body as Array<{ subject: { kind: string }; other: object }>).find(
+      (c) => c.subject.kind === 'match',
+    );
     expect(conversation.parse(dm)).toMatchObject({
       role: 'organizer',
       other: { name: 'Riya' },

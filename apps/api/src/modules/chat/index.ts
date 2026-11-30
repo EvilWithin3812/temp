@@ -2,7 +2,7 @@
 export type { ChatService } from './service';
 export type { ChatRepository } from './repository';
 export type { DmDirectory } from './directory';
-export type { ListingSubjects, MatchSubjects, SubjectKind, SubjectRef } from './types';
+export type { ListingSubjects, LostItemSubjects, MatchSubjects, RideSubjects, SubjectKind, SubjectRef } from './types';
 export { createChatService } from './service';
 export { createDmDirectory } from './directory';
 export { chatRouter } from './routes';

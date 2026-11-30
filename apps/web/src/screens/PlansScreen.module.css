@@ -8,7 +8,6 @@
   height: 44px; padding: 0 20px; border-radius: var(--radius-pill); background: #fff; color: var(--ink);
   font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px;
 }
-.moreOnInk { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #3a3a3a; color: #fff; display: flex; align-items: center; justify-content: center; }
 .label { margin: 32px 0 12px; padding: 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .list { background: var(--card); border-radius: var(--radius-card-lg); padding: 4px 0; list-style: none; margin: 0; }
 .row { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 20px; }

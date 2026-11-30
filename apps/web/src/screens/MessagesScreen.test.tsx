@@ -31,15 +31,15 @@ describe('Plans → Messages', () => {
   it('counts DM unread in the nav Plans badge', async () => {
     renderApp({ path: '/plans?tab=messages' });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    // 2 unread in the IGI ride chat + 1 unread Buy & Sell DM + 1 unread Sports DM.
-    expect(await within(nav).findByRole('link', { name: 'Plans, 4 unread' })).toBeInTheDocument();
+    // Unread DMs only (no group chats): 1 Buy & Sell + 1 Sports + 1 Rides.
+    expect(await within(nav).findByRole('link', { name: 'Plans, 3 unread' })).toBeInTheDocument();
   });
 
   it('shows an empty state when there are no conversations', async () => {
     const api = createMockApi({ signedIn: true });
     api.messages.list = async () => [];
     renderApp({ path: '/plans?tab=messages', api });
-    expect(await screen.findByText('No messages yet. Message a seller in Buy & Sell, or join a match in Sports.')).toBeInTheDocument();
+    expect(await screen.findByText('No messages yet. Ask for a seat in Rides, message a seller in Buy & Sell, or join a match in Sports.')).toBeInTheDocument();
   });
 });
 

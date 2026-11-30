@@ -8,7 +8,8 @@ import { AppError } from '../../http/errors';
  *   requested → accepted | declined | withdrawn
  *   declined | withdrawn → requested   (ask again)
  *
- * `accepted` is final (there's no "leave" yet).
+ * `accepted` is final. `left` is a rides-only status (the shared `JoinRequestStatus` includes it):
+ * sports never enters or leaves it, so every transition to or from `left` is a conflict here.
  */
 export type { JoinRequestStatus };
 
@@ -17,6 +18,7 @@ export const REQUEST_TRANSITIONS: Readonly<Record<JoinRequestStatus, readonly Jo
   declined: ['requested'],
   withdrawn: ['requested'],
   accepted: [],
+  left: [], // rides only; unreachable in sports
 };
 
 export function canTransitionRequest(from: JoinRequestStatus, to: JoinRequestStatus): boolean {

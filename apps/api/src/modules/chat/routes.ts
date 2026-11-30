@@ -7,7 +7,8 @@ import type { ChatService } from './service';
 
 /**
  * Mounted at `/api`. Owns `/messages/*`. DMs are opened by the subject's own module
- * (`POST /market/listings/:id/conversation`, `POST /sports/matches/:id/requests|conversation`)
+ * (`POST /market/listings/:id/conversation`, `POST /sports/matches/:id/requests|conversation`,
+ * `POST /rides/:id/requests`)
  * through chat's `DmDirectory`.
  */
 export function chatRouter(chat: ChatService, requireUser: RequestHandler): Router {

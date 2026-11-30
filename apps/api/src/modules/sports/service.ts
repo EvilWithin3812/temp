@@ -63,9 +63,9 @@ export interface SportsServiceDeps {
 
 const playersIn = (m: MatchRecord) => m.playersAlreadyIn + m.acceptedCount;
 
-/** My side of a request as the Match card shows it: withdrawn reads as never asked. */
+/** My side of a request as the Match card shows it: withdrawn reads as never asked (`left` is rides-only). */
 function myRequestOf(r: RequestRecord | undefined): MyJoinRequest {
-  if (!r || r.status === 'withdrawn') return 'none';
+  if (!r || r.status === 'withdrawn' || r.status === 'left') return 'none';
   return r.status;
 }
 

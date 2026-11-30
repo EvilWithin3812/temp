@@ -97,3 +97,12 @@ export const matchInput = (h: Pick<Harness, 'clock'>, overrides: Record<string, 
   playersAlreadyIn: 2,
   ...overrides,
 });
+
+/** A `CreateRideInput` departing `inHours` after the harness clock's current time. */
+export const rideInput = (h: Pick<Harness, 'clock'>, overrides: Record<string, unknown> = {}, inHours = 24) => ({
+  direction: 'leaving',
+  destination: 'IGI Airport, T3',
+  departAt: new Date(h.clock.now().getTime() + inHours * HOUR_MS).toISOString(),
+  seatsTotal: 4,
+  ...overrides,
+});

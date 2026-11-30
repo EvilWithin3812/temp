@@ -1,9 +1,16 @@
 import type { Conversation, DmSubject } from '@circle/shared';
+import { canLeaveRide } from '../explore/rideView';
 
 export type MatchSubject = Extract<DmSubject, { kind: 'match' }>;
+export type RideSubject = Extract<DmSubject, { kind: 'ride' }>;
+/** A DM subject that carries a join request: a match spot or a ride seat. */
+export type RequestSubject = MatchSubject | RideSubject;
 
-/** What the request banner in a match DM offers. `request` = "I'm in" from inside the DM. */
-export type RequestAction = 'accept' | 'decline' | 'withdraw' | 'ask_again' | 'request';
+/**
+ * What the request banner in a match or ride DM offers. `request` = "I'm in" / "Ask for a seat"
+ * from inside the DM. `leave` = an accepted rider leaves an upcoming ride (asks to confirm first).
+ */
+export type RequestAction = 'accept' | 'decline' | 'withdraw' | 'ask_again' | 'request' | 'leave';
 
 export interface RequestBanner {
   tone: 'pending' | 'positive' | 'neutral';
@@ -11,45 +18,69 @@ export interface RequestBanner {
   actions: RequestAction[];
 }
 
+/** Whether the subject still takes requests: a recruiting match or an open ride. */
+export const takesRequests = (subject: RequestSubject) =>
+  subject.kind === 'match' ? subject.status === 'recruiting' : subject.status === 'open';
+
+/** Words that differ between a match (spot) and a ride (seat). */
+const WORDS = {
+  match: { asked: 'asked to join', full: 'the match is full', invite: (name: string) => `Want to play? Ask ${name} for a spot.` },
+  ride: { asked: 'asked for a seat', full: 'the ride is full', invite: (name: string) => `Want a seat? Ask ${name}.` },
+} as const;
+
 /**
- * The banner a match DM shows, derived from the Join request state machine
- * (requested → accepted / declined / withdrawn; declined / withdrawn → requested) and the match's
- * status, from my side of the conversation. `null` = no banner.
+ * The banner a match or ride DM shows, derived from the Join / Seat request state machine
+ * (requested → accepted / declined / withdrawn; rides also accepted → left; declined / withdrawn /
+ * left → requested) and the subject's status, from my side of the conversation. `null` = no banner.
+ * `now` decides whether a ride has departed (no leaving after that).
  */
 export function requestBanner(
-  c: Pick<Conversation, 'role' | 'other'> & { subject: MatchSubject },
+  c: Pick<Conversation, 'role' | 'other'> & { subject: RequestSubject },
+  now: Date = new Date(),
 ): RequestBanner | null {
-  const { request, status } = c.subject;
+  const { request } = c.subject;
   const name = c.other.name;
-  const recruiting = status === 'recruiting';
+  const open = takesRequests(c.subject);
+  const words = WORDS[c.subject.kind];
+  const filledUp = c.subject.kind === 'ride' && request?.declinedBecauseFull === true;
 
   if (c.role === 'organizer') {
     switch (request?.status) {
       case undefined:
         return null;
       case 'requested':
-        return recruiting
-          ? { tone: 'pending', text: `${name} asked to join`, actions: ['accept', 'decline'] }
-          : { tone: 'pending', text: `${name} asked to join · the match is full`, actions: ['decline'] };
+        return open
+          ? { tone: 'pending', text: `${name} ${words.asked}`, actions: ['accept', 'decline'] }
+          : { tone: 'pending', text: `${name} ${words.asked} · ${words.full}`, actions: ['decline'] };
       case 'accepted':
         return { tone: 'positive', text: `You accepted ${name}`, actions: [] };
       case 'declined':
-        return { tone: 'neutral', text: `You declined ${name}`, actions: [] };
+        return { tone: 'neutral', text: filledUp ? `The ride filled up before you answered ${name}` : `You declined ${name}`, actions: [] };
       case 'withdrawn':
         return { tone: 'neutral', text: `${name} withdrew their request`, actions: [] };
+      case 'left':
+        return { tone: 'neutral', text: `${name} left the ride`, actions: [] };
     }
   }
 
+  const again: RequestAction[] = open ? ['ask_again'] : [];
   switch (request?.status) {
     case undefined:
-      return recruiting ? { tone: 'neutral', text: `Want to play? Ask ${name} for a spot.`, actions: ['request'] } : null;
+      return open ? { tone: 'neutral', text: words.invite(name), actions: ['request'] } : null;
     case 'requested':
       return { tone: 'pending', text: `Request sent · waiting for ${name}`, actions: ['withdraw'] };
-    case 'accepted':
-      return { tone: 'positive', text: "You're in", actions: [] };
+    case 'accepted': {
+      const s = c.subject;
+      const leavable = s.kind === 'ride' && canLeaveRide({ status: s.status, departAt: s.departAt, accepted: true }, now);
+      return { tone: 'positive', text: "You're in", actions: leavable ? ['leave'] : [] };
+    }
     case 'declined':
-      return { tone: 'neutral', text: `${name} couldn't take you this time`, actions: recruiting ? ['ask_again'] : [] };
+      return filledUp
+        ? { tone: 'neutral', text: `This ride filled up before ${name} could reply.`, actions: again }
+        : { tone: 'neutral', text: `${name} couldn't take you this time`, actions: again };
     case 'withdrawn':
-      return { tone: 'neutral', text: 'You withdrew your request', actions: recruiting ? ['ask_again'] : [] };
+      return { tone: 'neutral', text: 'You withdrew your request', actions: again };
+    case 'left':
+      return { tone: 'neutral', text: 'You left this ride', actions: again };
   }
 }

@@ -1,43 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import type { CreateListingInput, CreateLostItemInput, CreateRideInput } from '@circle/shared';
+import type { CreateListingInput } from '@circle/shared';
 import { useApi } from '../../api';
 import { qk } from '../queryKeys';
-
-export function useRides() {
-  const api = useApi();
-  return useQuery({ queryKey: qk.rides, queryFn: () => api.rides.list() });
-}
-
-export function useRide(rideId: string) {
-  const api = useApi();
-  return useQuery({ queryKey: qk.ride(rideId), queryFn: () => api.rides.get(rideId) });
-}
-
-export function useJoinRide() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (rideId: string) => api.rides.join(rideId),
-    onSuccess: ({ ride }) => {
-      qc.setQueryData(qk.ride(ride.id), ride);
-      void qc.invalidateQueries({ queryKey: qk.rides });
-      void qc.invalidateQueries({ queryKey: qk.plans });
-    },
-  });
-}
-
-export function useCreateRide() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateRideInput) => api.rides.create(input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.rides });
-      void qc.invalidateQueries({ queryKey: qk.plans });
-    },
-  });
-}
 
 export function useListings() {
   const api = useApi();
@@ -80,16 +45,4 @@ export function useMessageSeller() {
   });
 }
 
-export function useLostItems() {
-  const api = useApi();
-  return useQuery({ queryKey: qk.lost, queryFn: () => api.lostFound.list() });
-}
-
-export function useCreateLostItem() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateLostItemInput) => api.lostFound.create(input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.lost }),
-  });
-}
+export { useCreateLostItem, useLostItems } from '../lostfound/hooks';

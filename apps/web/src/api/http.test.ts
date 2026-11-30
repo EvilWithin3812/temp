@@ -232,3 +232,104 @@ describe('HTTP client · Sports', () => {
     await expect(createHttpApi('/api').sports.list()).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
+
+describe('HTTP client · Rides', () => {
+  const ride = {
+    id: 'ride1', direction: 'leaving', destination: 'IGI Airport, T3', departAt: '2026-12-01T00:00:00.000Z', seatsTotal: 4,
+    members: [{ name: 'Aarav', isOrganizer: true }], status: 'open', isMine: false, myRequest: 'none', conversationId: null,
+  };
+
+  it('lists, loads, creates and loads my rides', async () => {
+    const input = { direction: 'leaving' as const, destination: 'Pari Chowk', departAt: ride.departAt, seatsTotal: 3 };
+    const fetchMock = stubFetch(json(200, [ride]), json(200, ride), json(201, { ...ride, isMine: true }), json(200, [ride]));
+    const api = createHttpApi('/api');
+    expect(await api.rides.list()).toEqual([ride]);
+    expect(await api.rides.get('ride 1')).toEqual(ride);
+    expect((await api.rides.create(input)).isMine).toBe(true);
+    expect(await api.rides.mine()).toEqual([ride]);
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/rides', 'GET', 'include'],
+      ['/api/rides/ride%201', 'GET', 'include'],
+      ['/api/rides', 'POST', 'include'],
+      ['/api/rides/mine', 'GET', 'include'],
+    ]);
+    expect(fetchMock.mock.calls[2]![1]?.body).toBe(JSON.stringify(input));
+  });
+
+  it('asks for a seat, returning the DM; a full ride is a conflict', async () => {
+    const fetchMock = stubFetch(json(200, { conversationId: 'c1' }), json(409, { error: { code: 'conflict', message: 'Full' } }));
+    const api = createHttpApi('/api');
+    expect(await api.rides.requestSeat('ride1')).toEqual({ conversationId: 'c1' });
+    await expect(api.rides.requestSeat('ride4')).rejects.toMatchObject({ code: 'conflict', message: 'Full' });
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/rides/ride1/requests');
+    expect(fetchMock.mock.calls[0]![1]?.method).toBe('POST');
+  });
+
+  it('accepts, declines and withdraws with 204 replies', async () => {
+    const fetchMock = stubFetch(
+      new Response(null, { status: 204 }),
+      new Response(null, { status: 204 }),
+      new Response(null, { status: 204 }),
+      json(404, { error: { code: 'not_found', message: 'Gone' } }),
+    );
+    const api = createHttpApi('/api');
+    await expect(api.rides.decideRequest('r1', 'accept')).resolves.toBeUndefined();
+    await expect(api.rides.decideRequest('r1', 'decline')).resolves.toBeUndefined();
+    await expect(api.rides.withdrawRequest('r1')).resolves.toBeUndefined();
+    await expect(api.rides.withdrawRequest('r1')).rejects.toMatchObject({ code: 'not_found' });
+    expect(fetchMock.mock.calls.slice(0, 3).map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/rides/requests/r1/accept', 'POST'],
+      ['/api/rides/requests/r1/decline', 'POST'],
+      ['/api/rides/requests/r1/withdraw', 'POST'],
+    ]);
+  });
+
+  it('leaves a ride with a 204; not in it (or departed) is a conflict', async () => {
+    const fetchMock = stubFetch(
+      new Response(null, { status: 204 }),
+      json(409, { error: { code: 'conflict', message: "You're not in this ride." } }),
+    );
+    const api = createHttpApi('/api');
+    await expect(api.rides.leave('ride 1')).resolves.toBeUndefined();
+    await expect(api.rides.leave('ride1')).rejects.toMatchObject({ code: 'conflict' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/rides/ride%201/leave', 'POST', 'include'],
+      ['/api/rides/ride1/leave', 'POST', 'include'],
+    ]);
+  });
+
+  it('rejects a ride that leaks more than a first name', async () => {
+    stubFetch(json(200, [{ ...ride, members: [{ displayName: 'Aarav', course: 'CSE', isOrganizer: true }] }]));
+    await expect(createHttpApi('/api').rides.list()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP client · lost & found', () => {
+  const item = {
+    id: 'l1', kind: 'found', what: 'Ring', where: 'Gym', when: '2026-11-29T10:00:00.000Z', hasPhoto: false,
+    author: { kind: 'anonymous' }, status: 'open', createdAt: '2026-11-29T10:00:00.000Z', isMine: true, conversationId: null,
+  };
+
+  it('posts the item, then PUTs the photo as image/jpeg with the dev user', async () => {
+    setDevUser('E23BBAU0107');
+    const api = createHttpApi(BASE);
+    const fetchMock = stubFetch(json(201, item), new Response(null, { status: 204 }));
+    const photo = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+    const input = { kind: 'found', what: 'Ring', where: 'Gym', when: item.when, anonymous: true } as const;
+    expect(await api.lostFound.create(input, photo)).toMatchObject({ id: 'l1', hasPhoto: true });
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(`${BASE}/lost/items`);
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe(`${BASE}/lost/items/l1/photo`);
+    expect(init).toMatchObject({ method: 'PUT', credentials: 'include', body: photo });
+    expect(init?.headers).toMatchObject({ 'Content-Type': 'image/jpeg', 'X-Dev-User': 'E23BBAU0107' });
+  });
+
+  it('sends the check answer when replying, and maps errors', async () => {
+    const api = createHttpApi(BASE);
+    const fetchMock = stubFetch(json(200, { conversationId: 'c1' }), json(400, { error: { code: 'invalid', message: 'Answer the check question first' } }));
+    expect(await api.lostFound.contact('l1', 'Engraved A')).toEqual({ conversationId: 'c1' });
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ answer: 'Engraved A' }) });
+    await expect(api.lostFound.contact('l1')).rejects.toMatchObject({ code: 'invalid', message: 'Answer the check question first' });
+  });
+});

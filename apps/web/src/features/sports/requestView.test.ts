@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JoinRequestStatus } from '@circle/shared';
-import { requestBanner, type MatchSubject } from './requestView';
+import { requestBanner, type MatchSubject, type RideSubject } from './requestView';
 
 const subject = (status: MatchSubject['status'], request: JoinRequestStatus | null): MatchSubject => ({
   kind: 'match', id: 'm1', sport: 'Badminton', startsAt: '2026-11-29T13:30:00.000Z', playersTotal: 4, playersIn: 3, status,
@@ -35,5 +35,35 @@ describe('request banner: organizer', () => {
     expect(banner('organizer', 'recruiting', 'declined')?.text).toBe('You declined Aarav');
     expect(banner('organizer', 'recruiting', 'withdrawn')?.text).toBe('Aarav withdrew their request');
     expect(banner('organizer', 'recruiting', null)).toBeNull();
+  });
+});
+
+describe('request banner: ride (leaving)', () => {
+  const NOW = new Date('2026-11-29T10:00:00.000Z');
+  const ride = (status: RideSubject['status'], request: JoinRequestStatus | null, departAt = '2026-11-30T05:30:00.000Z'): RideSubject => ({
+    kind: 'ride', id: 'r1', direction: 'leaving', destination: 'IGI Airport, T3', departAt, seatsTotal: 4, seatsTaken: 2, status,
+    request: request ? { id: 'sr1', status: request } : null,
+  });
+  const rideBanner = (role: 'rider' | 'organizer', subject: RideSubject) =>
+    requestBanner({ role, other: { name: 'Aarav' }, subject }, NOW);
+
+  it('offers Leave ride to an accepted rider before departure, not after or once cancelled', () => {
+    expect(rideBanner('rider', ride('open', 'accepted'))).toEqual({ tone: 'positive', text: "You're in", actions: ['leave'] });
+    expect(rideBanner('rider', ride('full', 'accepted'))?.actions).toEqual(['leave']);
+    expect(rideBanner('rider', ride('closed', 'accepted'))?.actions).toEqual(['leave']);
+    expect(rideBanner('rider', ride('open', 'accepted', '2026-11-29T09:00:00.000Z'))?.actions).toEqual([]);
+    expect(rideBanner('rider', ride('cancelled', 'accepted'))?.actions).toEqual([]);
+    expect(rideBanner('rider', ride('completed', 'accepted'))?.actions).toEqual([]);
+  });
+
+  it('rider: You left this ride, with Ask again only while open', () => {
+    expect(rideBanner('rider', ride('open', 'left'))).toEqual({ tone: 'neutral', text: 'You left this ride', actions: ['ask_again'] });
+    expect(rideBanner('rider', ride('full', 'left'))).toEqual({ tone: 'neutral', text: 'You left this ride', actions: [] });
+    expect(rideBanner('rider', ride('closed', 'left'))?.actions).toEqual([]);
+  });
+
+  it('owner: {name} left the ride, no actions', () => {
+    expect(rideBanner('organizer', ride('open', 'left'))).toEqual({ tone: 'neutral', text: 'Aarav left the ride', actions: [] });
+    expect(rideBanner('organizer', ride('open', 'accepted'))?.actions).toEqual([]);
   });
 });

@@ -1,9 +1,24 @@
 import { z } from 'zod';
-import { enrollmentNumber, planMember, publicAuthor } from './authors';
+import { enrollmentNumber, publicAuthor } from './authors';
 
-/** Ride: open ⇄ full, open/full ⇄ closed, → cancelled, → completed. Owned by the rides module. */
+/** My side of a join request (ride seat or match spot). `none` = never asked (or withdrew). */
+export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined']);
+export type MyJoinRequest = z.infer<typeof myJoinRequest>;
+
+/**
+ * Ride: open ⇄ full, open/full ⇄ closed, → cancelled, → completed. Owned by the rides module.
+ * Riders join by request in a DM with the owner (no group chat): an accepted request takes a seat;
+ * the last seat makes it `full`, which auto-declines waiting requests and stops new contact.
+ */
 export const rideStatus = z.enum(['open', 'full', 'closed', 'cancelled', 'completed']);
 export type RideStatus = z.infer<typeof rideStatus>;
+
+/** A person in a ride, by first name only. Never an enrollment number or email. */
+export const rideMember = z.object({
+  name: z.string().min(1).max(40),
+  isOrganizer: z.boolean(),
+});
+export type RideMember = z.infer<typeof rideMember>;
 
 export const ride = z.object({
   id: z.string(),
@@ -12,12 +27,18 @@ export const ride = z.object({
   /** ISO start of the departure window; `windowEnd` is set for a 30-min window. */
   departAt: z.string(),
   windowEnd: z.string().optional(),
+  /** Counts the owner: a 4-seat ride with the owner and one rider has 2 seats left. */
   seatsTotal: z.number().int().min(1).max(6),
-  members: z.array(planMember),
+  /** Who's going: the owner first, then accepted riders. First names only. */
+  members: z.array(rideMember),
   note: z.string().max(200).optional(),
   meetPoint: z.string().optional(),
   status: rideStatus,
-  joinedByMe: z.boolean(),
+  isMine: z.boolean(),
+  /** My seat request (always `none` on my own ride). Withdrawn or left shows as `none`. */
+  myRequest: myJoinRequest,
+  /** My DM with the owner about this ride, if one exists (never set on my own ride). */
+  conversationId: z.string().nullable(),
 });
 export type Ride = z.infer<typeof ride>;
 
@@ -71,9 +92,6 @@ export const SPORTS = [
 export const matchStatus = z.enum(['recruiting', 'full', 'played', 'cancelled']);
 export type MatchStatus = z.infer<typeof matchStatus>;
 
-/** My side of a match's join request. `none` = never asked (or withdrew). */
-export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined']);
-export type MyJoinRequest = z.infer<typeof myJoinRequest>;
 
 export const match = z.object({
   id: z.string(),
@@ -103,30 +121,74 @@ export const createMatchInput = z.object({
 }).refine((v) => v.playersAlreadyIn < v.playersTotal, { message: 'Need at least one more player' });
 export type CreateMatchInput = z.infer<typeof createMatchInput>;
 
-/** Lost: open → resolved / expired. Found: open → claim_pending → returned (or back to open); → expired. */
-export const lostItemStatus = z.enum(['open', 'claim_pending', 'resolved', 'returned', 'expired']);
+/**
+ * Lost & Found item: `open → resolved` (the poster marks it "Got it back" / "Returned"). An open
+ * item more than `LOST_ITEM_MAX_AGE_MS` old reads as `expired` and is hidden; a resolved one stays
+ * visible for `RESOLVED_LOST_ITEM_VISIBLE_MS`, then is hidden (`isLostItemVisible`).
+ */
+export const lostItemStatus = z.enum(['open', 'resolved', 'expired']);
+export type LostItemStatus = z.infer<typeof lostItemStatus>;
+
+export const LOST_WHAT_MAX = 80;
+export const LOST_WHERE_MAX = 80;
+export const LOST_CHECK_MAX = 120;
+export const LOST_ANSWER_MAX = 200;
+/** One JPEG per item, re-encoded on the device (which also drops EXIF such as GPS). */
+export const LOST_PHOTO_MAX_BYTES = 600_000;
+export const LOST_ITEM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+export const RESOLVED_LOST_ITEM_VISIBLE_MS = 3 * 24 * 60 * 60 * 1000;
+
 export const lostItem = z.object({
   id: z.string(),
   kind: z.enum(['lost', 'found']),
-  what: z.string().max(80),
-  where: z.string().max(80),
+  what: z.string().max(LOST_WHAT_MAX),
+  /** Free text: where it was lost or found. */
+  where: z.string().max(LOST_WHERE_MAX),
+  /** When it was lost or found. */
   when: z.string(),
-  imageLabel: z.string().optional(),
-  checkQuestion: z.string().max(120).optional(),
+  /** Whether a photo can be fetched (`GET /api/lost/items/:id/photo`). */
+  hasPhoto: z.boolean(),
+  /** Found items only: people who say it's theirs answer it privately in the DM. */
+  checkQuestion: z.string().max(LOST_CHECK_MAX).optional(),
+  /** "Anonymous", or the enrollment number. Never a name or email. */
   author: publicAuthor,
   status: lostItemStatus,
-  replyCount: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  resolvedAt: z.string().optional(),
   isMine: z.boolean(),
+  /** My DM with the poster about this item, if one exists (never set on my own item). */
+  conversationId: z.string().nullable(),
 });
 export type LostItem = z.infer<typeof lostItem>;
 
 export const createLostItemInput = z.object({
   kind: z.enum(['lost', 'found']),
-  what: z.string().trim().min(1).max(80),
-  where: z.string().trim().min(1).max(80),
-  when: z.string(),
-  imageLabel: z.string().optional(),
-  checkQuestion: z.string().trim().max(120).optional(),
+  what: z.string().trim().min(1).max(LOST_WHAT_MAX),
+  where: z.string().trim().min(1).max(LOST_WHERE_MAX),
+  when: z.iso.datetime({ offset: true }),
+  /** Found items only; ignored for lost ones. */
+  checkQuestion: z.string().trim().max(LOST_CHECK_MAX).optional(),
+  /** Staff and faculty always post anonymously (they have no enrollment number to show). */
   anonymous: z.boolean(),
 });
 export type CreateLostItemInput = z.infer<typeof createLostItemInput>;
+
+/** "This is mine" / "I found it": opens a DM with the poster. `answer` is required when the item has a check question. */
+export const contactLostItemInput = z.object({
+  answer: z.string().trim().min(1).max(LOST_ANSWER_MAX).optional(),
+});
+export type ContactLostItemInput = z.infer<typeof contactLostItemInput>;
+
+/** Open items for 30 days; resolved ones for 3 days after `resolvedAt`. */
+export function lostItemStatusAt(item: { status: 'open' | 'resolved'; createdAt: string }, now: Date): LostItemStatus {
+  if (item.status === 'resolved') return 'resolved';
+  return now.getTime() - new Date(item.createdAt).getTime() > LOST_ITEM_MAX_AGE_MS ? 'expired' : 'open';
+}
+
+export function isLostItemVisible(item: Pick<LostItem, 'status' | 'resolvedAt'>, now: Date): boolean {
+  if (item.status === 'open') return true;
+  if (item.status === 'resolved' && item.resolvedAt) {
+    return now.getTime() - new Date(item.resolvedAt).getTime() <= RESOLVED_LOST_ITEM_VISIBLE_MS;
+  }
+  return false;
+}

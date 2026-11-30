@@ -26,12 +26,26 @@ import {
   type ChatService,
 } from './modules/chat';
 import {
+  createLostFoundService,
+  createMemoryLostFoundRepository,
+  createPgLostFoundRepository,
+  type LostFoundRepository,
+  type LostFoundService,
+} from './modules/lostfound';
+import {
   createMarketService,
   createMemoryMarketRepository,
   createPgMarketRepository,
   type MarketRepository,
   type MarketService,
 } from './modules/market';
+import {
+  createMemoryRidesRepository,
+  createPgRidesRepository,
+  createRidesService,
+  type RidesRepository,
+  type RidesService,
+} from './modules/rides';
 import {
   createMemorySportsRepository,
   createPgSportsRepository,
@@ -44,6 +58,8 @@ export interface Repositories {
   accounts: AccountsRepository;
   market: MarketRepository;
   sports: SportsRepository;
+  rides: RidesRepository;
+  lostFound: LostFoundRepository;
   chat: ChatRepository;
 }
 
@@ -52,6 +68,8 @@ export interface ModuleServices {
   accounts: AccountsService;
   market: MarketService;
   sports: SportsService;
+  rides: RidesService;
+  lostFound: LostFoundService;
   chat: ChatService;
 }
 
@@ -61,9 +79,11 @@ export interface Services extends ModuleServices {
 
 /**
  * Wires the module services together. The same wiring for Postgres and memory repositories.
- * DMs: market and sports open them through chat's `DmDirectory`; chat reads their subjects
- * through its own ports (`ListingSubjects`, `MatchSubjects`), which their services satisfy.
- * So chat imports neither market nor sports, and they import only chat's `DmDirectory`.
+ * DMs: market, sports, rides and lostfound open them through chat's `DmDirectory`; chat reads their
+ * subjects through its own ports (`ListingSubjects`, `MatchSubjects`, `RideSubjects`,
+ * `LostItemSubjects`), which their
+ * services satisfy. So chat imports none of them, and they import only chat's `DmDirectory`.
+ * (Rides reuses sports' join-request state machine for seat requests.)
  */
 export function createModuleServices(
   repos: Repositories,
@@ -73,8 +93,18 @@ export function createModuleServices(
   const dms = createDmDirectory({ repo: repos.chat, now: opts.now });
   const market = createMarketService({ repo: repos.market, accounts, dms, now: opts.now });
   const sports = createSportsService({ repo: repos.sports, accounts, dms, now: opts.now });
-  const chat = createChatService({ repo: repos.chat, listings: market, matches: sports, accounts, now: opts.now });
-  return { accounts, market, sports, chat };
+  const rides = createRidesService({ repo: repos.rides, accounts, dms, now: opts.now });
+  const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, now: opts.now });
+  const chat = createChatService({
+    repo: repos.chat,
+    listings: market,
+    matches: sports,
+    rides,
+    lostItems: lostFound,
+    accounts,
+    now: opts.now,
+  });
+  return { accounts, market, sports, rides, lostFound, chat };
 }
 
 /** Everything the app needs: the modules plus auth (sessions and sign-in flows live in Redis). */
@@ -109,6 +139,8 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
     accounts: createPgAccountsRepository(pools.identity),
     market: createPgMarketRepository(pools.content),
     sports: createPgSportsRepository(pools.content),
+    rides: createPgRidesRepository(pools.content),
+    lostFound: createPgLostFoundRepository(pools.content),
     chat: createPgChatRepository(pools.content),
   };
 }
@@ -118,6 +150,8 @@ export function createMemoryRepositories(): Repositories {
     accounts: createMemoryAccountsRepository(),
     market: createMemoryMarketRepository(),
     sports: createMemorySportsRepository(),
+    rides: createMemoryRidesRepository(),
+    lostFound: createMemoryLostFoundRepository(),
     chat: createMemoryChatRepository(),
   };
 }

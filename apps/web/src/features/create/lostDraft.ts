@@ -1,28 +1,25 @@
-import { createLostItemInput, type CreateLostItemInput } from '@circle/shared';
+import { createLostItemInput, LOST_CHECK_MAX, LOST_WHAT_MAX, LOST_WHERE_MAX, type CreateLostItemInput } from '@circle/shared';
 import { missing, validated, type DraftCheck } from './draft';
 
-export const LOST_PLACES = ['Library', 'Mess', 'Block A', 'Block B', 'Block C', 'Sports complex', 'Hostel circle'] as const;
+export { LOST_CHECK_MAX, LOST_WHAT_MAX, LOST_WHERE_MAX };
 export const LOST_WHENS = ['Today', 'Yesterday', 'This week'] as const;
 export type LostWhen = (typeof LOST_WHENS)[number];
-
-export const LOST_WHAT_MAX = createLostItemInput.shape.what.maxLength ?? 80;
-export const LOST_CHECK_MAX = createLostItemInput.shape.checkQuestion.unwrap().maxLength ?? 120;
 
 export interface LostDraft {
   kind: CreateLostItemInput['kind'];
   what: string;
-  where: string | null;
+  /** Free text: "Library, 2nd floor", "Block C washroom"… */
+  where: string;
   when: LostWhen;
-  photo: boolean;
-  /** Found items only: whether to ask claimers a check question. */
+  /** Found items only: whether to ask people who reply a check question. */
   askCheck: boolean;
   checkQuestion: string;
-  /** On by default (docs/PRODUCT.md → Privacy). */
+  /** On by default (docs/PRODUCT.md → Privacy). Staff can't turn it off. */
   anonymous: boolean;
 }
 
 export const initialLostDraft: LostDraft = {
-  kind: 'lost', what: '', where: null, when: 'Today', photo: false, askCheck: true, checkQuestion: '', anonymous: true,
+  kind: 'lost', what: '', where: '', when: 'Today', askCheck: true, checkQuestion: '', anonymous: true,
 };
 
 /** "Today" → now, "Yesterday" → a day ago, "This week" → three days ago (shown as "3d"). */
@@ -37,16 +34,17 @@ export function checkLost(d: LostDraft, now: Date): DraftCheck<CreateLostItemInp
   const what = d.what.trim();
   if (!what) return missing('Say what it is');
   if (what.length > LOST_WHAT_MAX) return missing('Shorten the description');
-  if (!d.where) return missing(d.kind === 'found' ? 'Pick where you found it' : 'Pick where you last had it');
+  const where = d.where.trim();
+  if (!where) return missing(d.kind === 'found' ? 'Say where you found it' : 'Say where you last had it');
+  if (where.length > LOST_WHERE_MAX) return missing('Shorten the place');
   const checkQuestion = d.checkQuestion.trim();
   if (usesCheck(d) && !checkQuestion) return missing('Write the check question');
   if (usesCheck(d) && checkQuestion.length > LOST_CHECK_MAX) return missing('Shorten the check question');
   return validated(createLostItemInput, {
     kind: d.kind,
     what,
-    where: d.where,
+    where,
     when: whenIso(d.when, now),
-    imageLabel: d.photo ? what : undefined,
     checkQuestion: usesCheck(d) ? checkQuestion : undefined,
     anonymous: d.anonymous,
   });
@@ -56,5 +54,5 @@ export function checkLost(d: LostDraft, now: Date): DraftCheck<CreateLostItemInp
 export function lostSummary(d: LostDraft): string {
   const what = d.what.trim();
   if (!what) return 'Describe the item to continue';
-  return [`${d.kind === 'found' ? 'Found' : 'Lost'}: ${what}`, d.where, d.when.toLowerCase()].filter(Boolean).join(' · ');
+  return [`${d.kind === 'found' ? 'Found' : 'Lost'}: ${what}`, d.where.trim(), d.when.toLowerCase()].filter(Boolean).join(' · ');
 }
