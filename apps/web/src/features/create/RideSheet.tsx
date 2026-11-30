@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCreateFlow } from '../../app/create/CreateFlowProvider';
 import { ChipGroup, Segmented, Sheet, Stepper, TextAreaField, TextField, useToast } from '../../ui';
-import { useCreateRide } from '../explore/hooks';
+import { useCreateRide } from '../rides/hooks';
 import { DayPicker } from './DayPicker';
 import {
   checkRide, initialRideDraft, MAX_SEATS_FOR_OTHERS, RIDE_DESTINATION_MAX, RIDE_NOTE_MAX, RIDE_QUICK_PLACES,
@@ -39,7 +39,7 @@ export function RideSheet({ submitting, error, onClose }: CreateSheetProps) {
     if (!check.ok) return;
     const ride = await submit(() => createRide.mutateAsync(check.input));
     if (!ride) return;
-    toast('Ride posted');
+    toast('Ride posted. Seat requests will come to your Messages.');
     navigate(`/rides/${ride.id}`);
   };
 
@@ -57,7 +57,7 @@ export function RideSheet({ submitting, error, onClose }: CreateSheetProps) {
           submitting={submitting}
           error={error}
           onSubmit={onSubmit}
-          note="You book the cab and split the fare. Joiners land in the ride chat."
+          note="You book the cab and split the fare. Seat requests come to your Messages."
         />
       }
     >

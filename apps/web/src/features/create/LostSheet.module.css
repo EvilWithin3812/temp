@@ -12,7 +12,8 @@
   flex: none; width: 72px; height: 72px; border-radius: 16px; border: 1.5px dashed #cfcdc7; background: var(--card);
   display: flex; align-items: center; justify-content: center; color: var(--ink-2);
 }
-.photoOn { border: 0; background: #e3e1dc; }
+.photoOn { border: 0; background: #e3e1dc; overflow: hidden; padding: 0; }
+.photoPreview { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photoText { display: flex; flex-direction: column; gap: 2px; }
 .photoTitle { font-size: 15px; font-weight: 600; }
 .photoText > :last-child { margin-top: 0; }

@@ -1,46 +1,71 @@
-import type { Conversation, DmMessage } from '@circle/shared';
+import type { Conversation, DmMessage, DmParticipant, DmSubject } from '@circle/shared';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
-import type { MarketService } from '../market';
 import type { ChatRepository } from './repository';
-import type { ConversationOverview, ConversationRecord, MessageRecord } from './types';
+import type {
+  ConversationOverview,
+  ConversationRecord,
+  ListingSubjects,
+  LostItemSubjects,
+  MatchSubjects,
+  MessageRecord,
+  RideSubjects,
+} from './types';
 
 /**
- * Buy & Sell DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
- * - One conversation per (listing, buyer), created by "Message seller" (get-or-create).
- * - Never with yourself; new ones only while the listing is `active`; existing ones stay open.
+ * DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
+ * - One-to-one, about one subject: a listing (one per listing and buyer), a match (one per
+ *   match and player) or a ride (one per ride and rider). Opened get-or-create through
+ *   `DmDirectory` (see `./directory`) by the subject's own module, which decides whether a new
+ *   one may be opened.
+ * - `canReply`: listing and match DMs always; a ride DM only while the ride is `open` or the rider
+ *   was accepted (rule owned by rides, read through `RideSubjects`). Applies to both sides, and
+ *   `send` refuses with 409 when it's false.
  * - Per participant `unread ⇄ read`, kept as a read cursor (`dm_reads.last_read_at`).
  * - People are author ids; names and enrollment numbers come from accounts' public profiles.
- * Uses the market and accounts modules through their public interfaces only.
+ * - Privacy: listing DMs show the other side's first name + enrollment number; match and ride
+ *   DMs the first name only (no `enrollment` key at all). Lost & Found: the poster sees the
+ *   replier's first name; the replier sees "Anonymous" for an anonymous post (the poster's
+ *   profile isn't even looked up), else the poster's first name + enrollment number.
+ * Reads subjects through chat's own ports (`ListingSubjects`, `MatchSubjects`, `RideSubjects`)
+ * and accounts' public interface only; imports none of market, sports or rides.
  */
 export interface ChatService {
-  /**
-   * Get-or-create the viewer's DM about a listing. 404 unknown, 403 own listing or staff
-   * (both sides see each other's enrollment number), 409 not active (unless it exists).
-   */
-  openForListing(viewer: Viewer, listingId: string): Promise<{ conversationId: string }>;
   /** The viewer's conversations, latest activity first. */
   list(viewer: Viewer): Promise<Conversation[]>;
   /** 404 for non-participants (existence is not revealed). */
   get(viewer: Viewer, conversationId: string): Promise<Conversation>;
   /** Oldest first; moves the viewer's read cursor to the newest message. */
   messages(viewer: Viewer, conversationId: string): Promise<DmMessage[]>;
+  /** 409 when the conversation can't be written in any more (`canReply` false). */
   send(viewer: Viewer, conversationId: string, text: string): Promise<DmMessage>;
 }
 
 export interface ChatServiceDeps {
   repo: ChatRepository;
-  market: Pick<MarketService, 'getSummary'>;
+  listings: ListingSubjects;
+  matches: MatchSubjects;
+  rides: RideSubjects;
+  lostItems: LostItemSubjects;
   accounts: Pick<AccountsService, 'getPublicProfile'>;
   now: Clock;
 }
 
 const isParticipant = (c: ConversationRecord, authorId: string) =>
-  c.buyerAuthorId === authorId || c.sellerAuthorId === authorId;
+  c.starterAuthorId === authorId || c.ownerAuthorId === authorId;
 
-export function createChatService({ repo, market, accounts, now }: ChatServiceDeps): ChatService {
+const ROLES: Record<ConversationRecord['subject']['kind'], { starter: Conversation['role']; owner: Conversation['role'] }> = {
+  listing: { starter: 'buyer', owner: 'seller' },
+  match: { starter: 'player', owner: 'organizer' },
+  ride: { starter: 'rider', owner: 'organizer' },
+  lost: { starter: 'replier', owner: 'poster' },
+};
+
+const ANONYMOUS: DmParticipant = { name: 'Anonymous', anonymous: true };
+
+export function createChatService({ repo, listings, matches, rides, lostItems, accounts, now }: ChatServiceDeps): ChatService {
   async function participantConversation(viewer: Viewer, conversationId: string): Promise<ConversationRecord> {
     const c = await repo.findById(conversationId);
     if (!c || !isParticipant(c, viewer.authorId)) throw new AppError('not_found', 'Conversation not found');
@@ -57,17 +82,71 @@ export function createChatService({ repo, market, accounts, now }: ChatServiceDe
     };
   }
 
+  async function lostItemOf(c: ConversationRecord) {
+    const item = await lostItems.getSummary(c.subject.id);
+    if (!item) throw new Error('Conversation refers to a missing lost & found item');
+    return item;
+  }
+
+  async function subjectOf(c: ConversationRecord): Promise<DmSubject> {
+    if (c.subject.kind === 'lost') {
+      const item = await lostItemOf(c);
+      return { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, hasPhoto: item.hasPhoto, status: item.status };
+    }
+    if (c.subject.kind === 'listing') {
+      const l = await listings.getSummary(c.subject.id);
+      if (!l) throw new Error('Conversation refers to a missing listing');
+      return { kind: 'listing', id: l.id, title: l.title, pricePaise: l.pricePaise, status: l.status };
+    }
+    if (c.subject.kind === 'ride') {
+      const [r, request] = await Promise.all([
+        rides.getSummary(c.subject.id),
+        rides.getRequestOf(c.subject.id, c.starterAuthorId),
+      ]);
+      if (!r) throw new Error('Conversation refers to a missing ride');
+      return {
+        kind: 'ride',
+        id: r.id,
+        direction: r.direction,
+        destination: r.destination,
+        departAt: r.departAt.toISOString(),
+        seatsTotal: r.seatsTotal,
+        seatsTaken: r.seatsTaken,
+        status: r.status,
+        request,
+      };
+    }
+    const [m, request] = await Promise.all([
+      matches.getSummary(c.subject.id),
+      matches.getRequestOf(c.subject.id, c.starterAuthorId),
+    ]);
+    if (!m) throw new Error('Conversation refers to a missing match');
+    return {
+      kind: 'match',
+      id: m.id,
+      sport: m.sport,
+      startsAt: m.startsAt.toISOString(),
+      playersTotal: m.playersTotal,
+      playersIn: m.playersIn,
+      status: m.status,
+      request,
+    };
+  }
+
+  /** Listing and match DMs: always. Ride DMs: as the rides module says (both sides alike). */
+  function canReplyIn(c: ConversationRecord): Promise<boolean> {
+    return c.subject.kind === 'ride' ? rides.canReply(c.subject.id, c.starterAuthorId) : Promise.resolve(true);
+  }
+
   async function toConversation(viewer: Viewer, o: ConversationOverview): Promise<Conversation> {
     const c = o.conversation;
-    const role = c.buyerAuthorId === viewer.authorId ? 'buyer' : 'seller';
-    const otherId = role === 'buyer' ? c.sellerAuthorId : c.buyerAuthorId;
-    const [listing, other] = await Promise.all([market.getSummary(c.listingId), accounts.getPublicProfile(otherId)]);
-    if (!listing || !other?.enrollment) throw new Error('Conversation refers to a missing listing or participant');
+    const isStarter = c.starterAuthorId === viewer.authorId;
+    const [subject, other, canReply] = await Promise.all([subjectOf(c), otherOf(c, isStarter), canReplyIn(c)]);
     return {
       id: c.id,
-      listing: { id: listing.id, title: listing.title, pricePaise: listing.pricePaise, status: listing.status },
-      role,
-      other: { name: other.name, enrollment: other.enrollment },
+      subject,
+      role: isStarter ? ROLES[c.subject.kind].starter : ROLES[c.subject.kind].owner,
+      other,
       lastMessage: o.lastMessage
         ? {
             text: o.lastMessage.text,
@@ -77,34 +156,34 @@ export function createChatService({ repo, market, accounts, now }: ChatServiceDe
         : null,
       unread: o.unread,
       updatedAt: (c.lastMessageAt ?? c.createdAt).toISOString(),
+      canReply,
     };
   }
 
-  return {
-    async openForListing(viewer, listingId) {
-      if (viewer.enrollment === null) {
-        throw new AppError(
-          'forbidden',
-          "Staff and faculty can't message on Buy & Sell: both sides see each other's enrollment number.",
-        );
-      }
-      const listing = await market.getSummary(listingId);
-      if (!listing) throw new AppError('not_found', 'Listing not found');
-      if (listing.sellerAuthorId === viewer.authorId) {
-        throw new AppError('forbidden', "You can't message yourself about your own listing");
-      }
-      const existing = await repo.findByListingAndBuyer(listingId, viewer.authorId);
-      if (existing) return { conversationId: existing.id };
-      if (listing.status !== 'active') throw new AppError('conflict', 'This listing is no longer available');
-      const created = await repo.getOrCreate({
-        listingId,
-        buyerAuthorId: viewer.authorId,
-        sellerAuthorId: listing.sellerAuthorId,
-        createdAt: now(),
-      });
-      return { conversationId: created.id };
-    },
+  /** The other side as the viewer may see them (see the privacy rules above). */
+  async function otherOf(c: ConversationRecord, viewerIsStarter: boolean): Promise<DmParticipant> {
+    const otherId = viewerIsStarter ? c.ownerAuthorId : c.starterAuthorId;
+    if (c.subject.kind === 'lost' && viewerIsStarter) {
+      // The viewer replied to a post: an anonymous poster stays anonymous.
+      if ((await lostItemOf(c)).anonymous) return ANONYMOUS;
+      const poster = await accounts.getPublicProfile(otherId);
+      if (!poster) throw new Error('Conversation refers to a missing participant');
+      return poster.enrollment ? { name: poster.name, enrollment: poster.enrollment } : ANONYMOUS;
+    }
+    const profile = await accounts.getPublicProfile(otherId);
+    const listing = c.subject.kind === 'listing';
+    // Buy & Sell is never anonymous (first name + enrollment; only students can take part, so
+    // the other side always has one). Sports and Rides show the first name only, so staff can join too.
+    if (!profile) throw new Error('Conversation refers to a missing participant');
+    let other: DmParticipant = { name: profile.name };
+    if (listing) {
+      if (!profile.enrollment) throw new Error('Buy & Sell conversation with someone without an enrollment number');
+      other = { name: profile.name, enrollment: profile.enrollment };
+    }
+    return other;
+  }
 
+  return {
     async list(viewer) {
       const overviews = await repo.listOverviews(viewer.authorId);
       return Promise.all(overviews.map((o) => toConversation(viewer, o)));
@@ -126,9 +205,12 @@ export function createChatService({ repo, market, accounts, now }: ChatServiceDe
     },
 
     async send(viewer, conversationId, text) {
-      await participantConversation(viewer, conversationId);
+      const c = await participantConversation(viewer, conversationId);
       const body = text.trim();
       if (body.length === 0) throw new AppError('invalid', 'Message is empty');
+      if (!(await canReplyIn(c))) {
+        throw new AppError('conflict', 'This ride is full. Only riders in it can still message.');
+      }
       const m = await repo.insertMessage({ conversationId, senderAuthorId: viewer.authorId, text: body, sentAt: now() });
       return toMessage(viewer, m);
     },

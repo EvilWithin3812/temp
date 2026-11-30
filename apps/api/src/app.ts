@@ -10,7 +10,10 @@ import { requestLog } from './http/requestLog';
 import type { Logger } from './log';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
+import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
+import { ridesRouter } from './modules/rides';
+import { sportsRouter } from './modules/sports';
 
 export interface AppDeps {
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
@@ -45,9 +48,11 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
     res.json({ ok: true });
   });
   if (config.AUTH_MODE === 'dev') api.use('/dev', devRouter(services.accounts));
-  // Chat first: it owns POST /market/listings/:id/conversation.
   api.use('/', chatRouter(services.chat, signedIn));
   api.use('/market', marketRouter(services.market, signedIn));
+  api.use('/sports', sportsRouter(services.sports, signedIn));
+  api.use('/rides', ridesRouter(services.rides, signedIn));
+  api.use('/lost', lostFoundRouter(services.lostFound, signedIn));
   app.use('/api', api);
 
   app.use(notFound);

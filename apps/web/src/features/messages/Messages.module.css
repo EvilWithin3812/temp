@@ -14,3 +14,4 @@
   flex: none; height: 18px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--ink); color: #fff;
   font-size: 10px; font-weight: 700; letter-spacing: 0.06em; display: inline-flex; align-items: center;
 }
+.needTag { flex: none; font-size: 12px; font-weight: 600; color: var(--cobalt-text); }

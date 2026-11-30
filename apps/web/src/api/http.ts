@@ -1,5 +1,6 @@
 import {
-  authSession, conversation, dmMessage, listing, me as meSchema, type AuthSession, type ConfirmDetailsInput, type CreateListingInput,
+  authSession, conversation, dmMessage, listing, lostItem, match, me as meSchema, ride, type AuthSession, type ConfirmDetailsInput,
+  type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreateRideInput,
 } from '@circle/shared';
 import { getDevUser } from './devUser';
 import type { ApiErrorCode, CircleApi } from './types';
@@ -29,7 +30,7 @@ const stringFields = <K extends string>(...keys: K[]): Parser<Record<K, string>>
     return { success: true, data: Object.fromEntries(keys.map((k) => [k, rec[k]])) as Record<K, string> };
   },
 });
-/** For replies with no body we read (sign out: 204). */
+/** For replies with no body we read (204: sign out, sports and ride decisions). */
 const ignored: Parser<void> = { safeParse: () => ({ success: true, data: undefined }) };
 
 const KNOWN_CODES = new Set<ApiErrorCode>(['not_found', 'forbidden', 'invalid', 'unavailable', 'conflict', 'unauthorized', 'rate_limited']);
@@ -62,30 +63,35 @@ async function readJson(res: Response): Promise<unknown> {
  * a dev "Testing as" user is picked (the server ignores it outside AUTH_MODE=dev). The reply is
  * validated with the shared schema, so a contract mismatch surfaces as `unavailable`.
  */
+/** Sends a request with the session cookie (and `X-Dev-User` when a dev user is picked). Throws `ApiError` on failure. */
+async function send(url: string, init: { method: string; headers?: Record<string, string>; body?: BodyInit }): Promise<Response> {
+  const devUser = getDevUser();
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      credentials: 'include',
+      headers: { ...init.headers, ...(devUser ? { 'X-Dev-User': devUser } : {}) },
+    });
+  } catch {
+    throw new ApiError('unavailable', "Couldn't reach Circle.");
+  }
+  if (!res.ok) {
+    const error = ((await readJson(res)) as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+    throw new ApiError(toApiErrorCode(error?.code, res.status), typeof error?.message === 'string' ? error.message : `Request failed (${res.status}).`);
+  }
+  return res;
+}
+
 function makeRequest(baseUrl: string) {
   const root = baseUrl.replace(/\/+$/, '');
   return async function request<T>(method: 'GET' | 'POST', path: string, schema: Parser<T>, body?: unknown): Promise<T> {
-    const devUser = getDevUser();
-    let res: Response;
-    try {
-      res = await fetch(`${root}${path}`, {
-        method,
-        credentials: 'include',
-        headers: {
-          Accept: 'application/json',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(devUser ? { 'X-Dev-User': devUser } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-    } catch {
-      throw new ApiError('unavailable', "Couldn't reach Circle.");
-    }
+    const res = await send(`${root}${path}`, {
+      method,
+      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
     const data = await readJson(res);
-    if (!res.ok) {
-      const error = (data as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
-      throw new ApiError(toApiErrorCode(error?.code, res.status), typeof error?.message === 'string' ? error.message : `Request failed (${res.status}).`);
-    }
     const parsed = schema.safeParse(data);
     if (!parsed.success) throw new ApiError('unavailable', `Unexpected reply from ${method} ${path}`);
     return parsed.data;
@@ -103,8 +109,8 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
 }
 
 /**
- * Real HTTP client against VITE_API_URL. `auth`, `market` and `messages` are the modules the
- * backend has; every other module reports `unavailable` (createApi keeps those on the mock).
+ * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides` and `lostFound` are the
+ * modules the backend has; every other module reports `unavailable` (createApi keeps those on the mock).
  */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
@@ -134,7 +140,16 @@ export function createHttpApi(baseUrl: string): CircleApi {
     },
     feed: stub(['list', 'get', 'create', 'toggleUpvote', 'vote', 'act', 'replies', 'reply', 'toggleReplyUpvote', 'reportReply']),
     notifications: stub(['list', 'markAllRead']),
-    rides: stub(['list', 'get', 'create', 'join']),
+    rides: {
+      list: () => request('GET', '/rides', arrayOf(ride)),
+      get: (rideId) => request('GET', `/rides/${id(rideId)}`, ride),
+      create: (input: CreateRideInput) => request('POST', '/rides', ride, input),
+      requestSeat: (rideId) => request('POST', `/rides/${id(rideId)}/requests`, stringFields('conversationId')),
+      decideRequest: (requestId, decision) => request('POST', `/rides/requests/${id(requestId)}/${decision}`, ignored),
+      withdrawRequest: (requestId) => request('POST', `/rides/requests/${id(requestId)}/withdraw`, ignored),
+      leave: (rideId) => request('POST', `/rides/${id(rideId)}/leave`, ignored),
+      mine: () => request('GET', '/rides/mine', arrayOf(ride)),
+    },
     market: {
       list: () => request('GET', '/market/listings', arrayOf(listing)),
       create: (input: CreateListingInput) => request('POST', '/market/listings', listing, input),
@@ -148,9 +163,34 @@ export function createHttpApi(baseUrl: string): CircleApi {
       messages: (conversationId) => request('GET', `/messages/${id(conversationId)}/messages`, arrayOf(dmMessage)),
       send: (conversationId, text) => request('POST', `/messages/${id(conversationId)}/messages`, dmMessage, { text }),
     },
-    sports: stub(['list', 'create', 'join']),
-    lostFound: stub(['list', 'create']),
-    plans: stub(['list', 'get', 'messages', 'send', 'setMuted', 'leave', 'cancel']),
+    sports: {
+      list: () => request('GET', '/sports/matches', arrayOf(match)),
+      create: (input: CreateMatchInput) => request('POST', '/sports/matches', match, input),
+      requestToJoin: (matchId) => request('POST', `/sports/matches/${id(matchId)}/requests`, stringFields('conversationId')),
+      messageOrganizer: (matchId) =>
+        request('POST', `/sports/matches/${id(matchId)}/conversation`, stringFields('conversationId')),
+      decideRequest: (requestId, decision) => request('POST', `/sports/requests/${id(requestId)}/${decision}`, ignored),
+      withdrawRequest: (requestId) => request('POST', `/sports/requests/${id(requestId)}/withdraw`, ignored),
+      mine: () => request('GET', '/sports/mine', arrayOf(match)),
+    },
+    lostFound: {
+      list: () => request('GET', '/lost/items', arrayOf(lostItem)),
+      get: (itemId) => request('GET', `/lost/items/${id(itemId)}`, lostItem),
+      create: async (input: CreateLostItemInput, photo?: Blob) => {
+        const item = await request('POST', '/lost/items', lostItem, input);
+        if (!photo) return item;
+        await send(`${root}/lost/items/${id(item.id)}/photo`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo });
+        return { ...item, hasPhoto: true };
+      },
+      // An <img> can't send X-Dev-User, so the photo is fetched here and handed over as an object URL.
+      photoUrl: async (itemId) => {
+        const res = await send(`${root}/lost/items/${id(itemId)}/photo`, { method: 'GET' });
+        return URL.createObjectURL(await res.blob());
+      },
+      resolve: (itemId) => request('POST', `/lost/items/${id(itemId)}/resolve`, lostItem),
+      contact: (itemId, answer) =>
+        request('POST', `/lost/items/${id(itemId)}/conversation`, stringFields('conversationId'), answer ? { answer } : {}),
+    },
     me: stub(['updateVisibility', 'myPosts']),
   };
 }

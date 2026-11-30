@@ -1,43 +1,74 @@
-import type { PlanMember, Ride } from '@circle/shared';
+import type { Ride } from '@circle/shared';
 import { clock } from '../../lib/format';
 
 /**
- * What a student can do with a ride, derived from the Ride state machine
- * (open ⇄ full, open/full ⇄ closed, → cancelled, → completed; owned by the rides module)
- * plus whether they're already in it. Screens switch on this, never on raw flags.
+ * What a student can do with a ride card or detail, derived (never stored) from the Ride state
+ * machine (open ⇄ full, open/full ⇄ closed, → cancelled, → completed) and my side of its seat
+ * request (none / requested / accepted / declined; left and withdrawn show as none; both owned by the
+ * rides module).
+ *
+ * - `yours`: my own ride; seat requests arrive in Messages.
+ * - `request`: "Ask for a seat" (files a request and opens the DM with the owner). Also after a decline.
+ * - `requested` / `accepted`: open that DM ("Requested" / "You're in").
+ * - `full`: every seat is taken and I'm not in it. No way to contact the owner.
+ * - `closed` / `cancelled` / `completed`: muted labels.
  */
-export type RideAction = 'join' | 'open_chat' | 'full' | 'closed' | 'cancelled' | 'completed';
+export type RideAction = 'yours' | 'request' | 'requested' | 'accepted' | 'full' | 'closed' | 'cancelled' | 'completed';
 
-export function rideAction(ride: Pick<Ride, 'status' | 'joinedByMe'>): RideAction {
+export function rideAction(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest'>): RideAction {
   if (ride.status === 'cancelled') return 'cancelled';
-  if (ride.joinedByMe) return 'open_chat';
+  if (ride.status === 'completed') return 'completed';
+  if (ride.isMine) return 'yours';
+  if (ride.myRequest === 'accepted') return 'accepted';
+  if (ride.myRequest === 'requested') return 'requested';
   switch (ride.status) {
     case 'open':
-      return 'join';
+      return 'request';
     case 'full':
       return 'full';
     case 'closed':
       return 'closed';
-    case 'completed':
-      return 'completed';
   }
 }
 
+/**
+ * Whether I can leave this ride (Seat request: accepted → left): I'm an accepted rider and it hasn't
+ * departed, been cancelled or completed. Works for a Ride and for a ride DM subject.
+ */
+export function canLeaveRide(
+  r: { status: Ride['status']; departAt: string; accepted: boolean },
+  now: Date = new Date(),
+): boolean {
+  if (!r.accepted || r.status === 'cancelled' || r.status === 'completed') return false;
+  return new Date(r.departAt).getTime() > now.getTime();
+}
+
+/** Seat counts as both a Ride and a ride DM subject carry them. `seatsTaken` counts the owner. */
+export interface SeatCount {
+  seatsTotal: number;
+  seatsTaken: number;
+  status: Ride['status'];
+}
+
+/** The owner plus accepted riders (the `members` list), never more than the seats. */
 export const seatsTaken = (r: Pick<Ride, 'members' | 'seatsTotal'>) => Math.min(r.members.length, r.seatsTotal);
-export const seatsLeft = (r: Pick<Ride, 'members' | 'seatsTotal'>) => r.seatsTotal - seatsTaken(r);
+export const seatCount = (r: Pick<Ride, 'members' | 'seatsTotal' | 'status'>): SeatCount =>
+  ({ seatsTotal: r.seatsTotal, seatsTaken: seatsTaken(r), status: r.status });
+
+export const isRideFull = (c: SeatCount) => c.status === 'full' || c.seatsTaken >= c.seatsTotal;
 
 /** Card line: "2 seats left", "1 seat left", "No seats left". */
-export function seatsLeftLabel(r: Pick<Ride, 'members' | 'seatsTotal'>): string {
-  const left = seatsLeft(r);
-  if (left <= 0) return 'No seats left';
+export function seatsLeftLabel(c: SeatCount): string {
+  if (isRideFull(c)) return 'No seats left';
+  const left = c.seatsTotal - c.seatsTaken;
   return `${left} seat${left === 1 ? '' : 's'} left`;
 }
 
-/** Detail screen's seat value: "2 left", "Full", "Closed"… */
-export function seatStatusLabel(r: Pick<Ride, 'members' | 'seatsTotal' | 'status'>): string {
-  switch (r.status) {
+/** Detail screen and DM strip seat value: "2 left", "Full", "Closed"… */
+export function seatStatusLabel(c: SeatCount): string {
+  switch (c.status) {
     case 'open':
-      return seatsLeft(r) > 0 ? `${seatsLeft(r)} left` : 'Full';
+      return isRideFull(c) ? 'Full' : `${c.seatsTotal - c.seatsTaken} left`;
     case 'full':
       return 'Full';
     case 'closed':
@@ -45,9 +76,12 @@ export function seatStatusLabel(r: Pick<Ride, 'members' | 'seatsTotal' | 'status
     case 'cancelled':
       return 'Cancelled';
     case 'completed':
-      return 'Done';
+      return 'Left';
   }
 }
+
+/** The ride owner's first name (members always start with the owner). */
+export const ownerName = (r: Pick<Ride, 'members'>) => r.members.find((m) => m.isOrganizer)?.name ?? 'the owner';
 
 /** "5:30 AM" → { time: "5:30", ampm: "AM" } for the big time-first layout. */
 export function splitClock(iso: string): { time: string; ampm: string } {
@@ -81,19 +115,4 @@ export function rideTimeLine(r: Pick<Ride, 'direction' | 'destination' | 'depart
   const from = r.direction === 'leaving' ? 'campus' : r.destination;
   if (!r.windowEnd) return `Leaving ${from} at ${clock(r.departAt)}`;
   return `Leaving ${from} between ${splitClock(r.departAt).time} and ${splitClock(r.windowEnd).time}`;
-}
-
-/** 1 → "1st", 2 → "2nd", 3 → "3rd", 4 → "4th". */
-export function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`;
-}
-
-/**
- * The line under a rider's first name. Only fields the member allowed are present
- * (docs/PRODUCT.md → Privacy), so this just joins what's there.
- */
-export function memberMeta(m: PlanMember): string {
-  return [m.course, m.year !== undefined && `${ordinal(m.year)} year`, m.isOrganizer && 'organizer'].filter(Boolean).join(' · ');
 }

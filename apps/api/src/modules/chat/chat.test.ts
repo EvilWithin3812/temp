@@ -54,7 +54,7 @@ describe('Buy & Sell DMs', () => {
       expect(again.body.conversationId).toBe(existing.body.conversationId);
       expect((await send(KABIR, existing.body.conversationId as string, 'Still there?')).status).toBe(201);
       const seen = await h.get(`/api/messages/${existing.body.conversationId}`, AARAV);
-      expect(seen.body.listing.status).toBe('sold');
+      expect(seen.body.subject).toMatchObject({ kind: 'listing', status: 'sold' });
     });
   });
 
@@ -65,7 +65,7 @@ describe('Buy & Sell DMs', () => {
       id: conversationId,
       role: 'buyer',
       other: { name: 'Aarav', enrollment: AARAV },
-      listing: { id: listingId, title: 'Casio fx-991EX calculator', pricePaise: 90000, status: 'active' },
+      subject: { kind: 'listing', id: listingId, title: 'Casio fx-991EX calculator', pricePaise: 90000, status: 'active' },
       lastMessage: null,
       unread: 0,
     });
@@ -150,7 +150,11 @@ describe('Buy & Sell DMs', () => {
     await send(KABIR, conversationId, 'Hi');
     const [kabir, aarav] = [h.seeded[0]!, h.seeded[1]!];
     const c = await h.repos.chat.findById(conversationId);
-    expect(c).toMatchObject({ buyerAuthorId: kabir.authorId, sellerAuthorId: aarav.authorId });
+    expect(c).toMatchObject({
+      subject: { kind: 'listing', id: listingId },
+      starterAuthorId: kabir.authorId,
+      ownerAuthorId: aarav.authorId,
+    });
     const [m] = await h.repos.chat.listMessages(conversationId);
     expect(m?.senderAuthorId).toBe(kabir.authorId);
     expect((await h.repos.chat.getOverview(conversationId, aarav.authorId))?.unread).toBe(1);
@@ -159,7 +163,7 @@ describe('Buy & Sell DMs', () => {
 
   it("staff can't open a Buy & Sell DM (403): both sides see each other's enrollment number", async () => {
     const staff = await h.staff();
-    await expect(h.services.chat.openForListing(staff, listingId)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(h.services.market.openConversation(staff, listingId)).rejects.toMatchObject({ code: 'forbidden' });
   });
 
   describe('send validation', () => {

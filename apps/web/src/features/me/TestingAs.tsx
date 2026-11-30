@@ -5,21 +5,40 @@ import { ActionList, EmptyState, VerifiedCheck } from '../../ui';
 import { qk } from '../queryKeys';
 import s from './TestingAs.module.css';
 
+const DEFAULT_HINT = 'Per browser tab. Open another tab to be the other side of a Buy & Sell, Sports or Rides chat.';
+
+interface TestingAsProps {
+  label?: string;
+  hint?: string;
+  /**
+   * Render nothing until the dev accounts load, and nothing if they fail (the API isn't in
+   * AUTH_MODE=dev, so `/dev/accounts` 404s). Used on sign-in, so real users never see it.
+   */
+  onlyWhenAvailable?: boolean;
+}
+
 /**
  * Dev only (VITE_API_URL set): pick which seeded student the local backend treats as you, per
  * browser tab. Lets one tab be the seller and another the buyer. Renders nothing on mocks.
- * Picking refetches everything, including the session.
+ * Picking refetches everything, including the session, so on sign-in the app goes straight in.
  */
-export function TestingAs() {
+export function TestingAs(props: TestingAsProps) {
   const url = liveApiUrl();
   if (!url) return null;
-  return <TestingAsPicker url={url} />;
+  return <TestingAsPicker url={url} {...props} />;
 }
 
-function TestingAsPicker({ url }: { url: string }) {
+function TestingAsPicker({
+  url,
+  label = 'Testing as · dev only',
+  hint = DEFAULT_HINT,
+  onlyWhenAvailable = false,
+}: TestingAsProps & { url: string }) {
   const qc = useQueryClient();
   const [current, setCurrent] = useState(getDevUser);
   const accounts = useQuery({ queryKey: qk.devAccounts, queryFn: () => devAccounts(url), staleTime: Infinity, retry: false });
+
+  if (onlyWhenAvailable && !accounts.data) return null;
 
   const pick = (enrollment: string) => {
     if (enrollment === current) return;
@@ -31,7 +50,7 @@ function TestingAsPicker({ url }: { url: string }) {
 
   return (
     <>
-      <h2 className={s.label}>Testing as · dev only</h2>
+      <h2 className={s.label}>{label}</h2>
       <div className={s.group}>
         {accounts.isPending && <EmptyState>Loading dev accounts…</EmptyState>}
         {accounts.isError && <EmptyState>Couldn't reach the local API at {url}. Is it running with AUTH_MODE=dev?</EmptyState>}
@@ -51,7 +70,7 @@ function TestingAsPicker({ url }: { url: string }) {
             }))}
           />
         )}
-        <p className={s.hint}>Per browser tab. Open another tab to be the other side of a Buy &amp; Sell chat.</p>
+        <p className={s.hint}>{hint}</p>
       </div>
     </>
   );

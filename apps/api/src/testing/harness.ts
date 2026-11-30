@@ -11,6 +11,8 @@ export const KABIR = 'E23BBAU0107';
 export const AARAV = 'E22CSEU0451';
 export const MEERA = 'E21ECEU0213';
 export const RIYA = 'E24BBAU0332';
+export const DEV = 'E23MECU0118';
+export const ISHAAN = 'E25CSEU0907';
 
 export const PUBLIC_ORIGIN = 'http://localhost:5173';
 export const START = new Date('2026-11-01T10:00:00.000Z');
@@ -82,5 +84,25 @@ export const listingInput = (overrides: Record<string, unknown> = {}) => ({
   category: 'Electronics',
   condition: 'Like new',
   photoLabels: ['Calculator'],
+  ...overrides,
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** A `CreateMatchInput` starting `inHours` after the harness clock's current time. */
+export const matchInput = (h: Pick<Harness, 'clock'>, overrides: Record<string, unknown> = {}, inHours = 24) => ({
+  sport: 'Badminton',
+  startsAt: new Date(h.clock.now().getTime() + inHours * HOUR_MS).toISOString(),
+  playersTotal: 4,
+  playersAlreadyIn: 2,
+  ...overrides,
+});
+
+/** A `CreateRideInput` departing `inHours` after the harness clock's current time. */
+export const rideInput = (h: Pick<Harness, 'clock'>, overrides: Record<string, unknown> = {}, inHours = 24) => ({
+  direction: 'leaving',
+  destination: 'IGI Airport, T3',
+  departAt: new Date(h.clock.now().getTime() + inHours * HOUR_MS).toISOString(),
+  seatsTotal: 4,
   ...overrides,
 });

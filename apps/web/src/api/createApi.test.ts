@@ -18,7 +18,7 @@ describe('createApi', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('with an API URL, auth, market and messages use HTTP; the rest is a signed-in mock', async () => {
+  it('with an API URL, auth, market, messages, sports and rides use HTTP; the rest is a signed-in mock', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const api = createApi(env({ VITE_API_URL: '/api' }));
@@ -26,7 +26,13 @@ describe('createApi', () => {
 
     expect(await api.market.list()).toEqual([]);
     expect(await api.messages.list()).toEqual([]);
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/market/listings', '/api/messages']);
+    expect(await api.sports.list()).toEqual([]);
+    expect(await api.sports.mine()).toEqual([]);
+    expect(await api.rides.list()).toEqual([]);
+    expect(await api.rides.mine()).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/market/listings', '/api/messages', '/api/sports/matches', '/api/sports/mine', '/api/rides', '/api/rides/mine',
+    ]);
 
     fetchMock.mockClear();
     expect((await api.feed.list({ topic: 'all' })).length).toBeGreaterThan(0);

@@ -3,21 +3,25 @@ import { Link } from 'react-router';
 import type { Ride } from '@circle/shared';
 import { Card, FilterBar, FilterMenu } from '../../ui';
 import { cx } from '../../lib/cx';
-import { planChatPath, useJoinRideAndOpenChat, usePlanFor } from './chat';
+import { MY_REQUESTS_PATH } from '../plans/planItems';
+import { useRequestSeat, useRides } from '../rides/hooks';
+import { dmPath } from '../sports/hooks';
 import { DESTINATION_FILTERS, matchesDestination, matchesWhen, WHEN_FILTERS, type DestinationFilter, type WhenFilter } from './filters';
-import { useRides } from './hooks';
 import { ListState } from './ListState';
-import { rideAction, seatsLeftLabel, shortDay, splitClock } from './rideView';
+import { rideAction, seatCount, seatsLeftLabel, shortDay, splitClock } from './rideView';
 import { SeatDots } from './SeatDots';
 import s from './Explore.module.css';
 
-/** Rides: time-first cards. Join opens the ride chat. */
+/**
+ * Rides: time-first cards. "Join" files a seat request and opens a private DM with the
+ * owner. No group chat. A full ride offers no way to contact the owner.
+ */
 export function RidesSection() {
   const [now] = useState(() => new Date());
   const [destination, setDestination] = useState<DestinationFilter>('all');
   const [when, setWhen] = useState<WhenFilter>('any');
   const rides = useRides();
-  const joining = useJoinRideAndOpenChat();
+  const requesting = useRequestSeat();
 
   const visible = (rides.data ?? []).filter(
     (r) => matchesDestination(r.destination, destination) && matchesWhen(r.departAt, when, now),
@@ -40,7 +44,7 @@ export function RidesSection() {
       >
         <ul className={s.list} aria-label="Rides">
           {visible.map((ride) => (
-            <RideCard key={ride.id} ride={ride} now={now} joining={joining.pendingId === ride.id} onJoin={() => joining.join(ride.id)} />
+            <RideCard key={ride.id} ride={ride} now={now} busy={requesting.pendingId === ride.id} onRequest={() => void requesting.start(ride.id)} />
           ))}
         </ul>
       </ListState>
@@ -52,11 +56,11 @@ export function RidesSection() {
 interface RideCardProps {
   ride: Ride;
   now: Date;
-  joining: boolean;
-  onJoin: () => void;
+  busy: boolean;
+  onRequest: () => void;
 }
 
-function RideCard({ ride, now, joining, onJoin }: RideCardProps) {
+function RideCard({ ride, now, busy, onRequest }: RideCardProps) {
   const { time, ampm } = splitClock(ride.departAt);
   const day = shortDay(ride.departAt, now);
   const sub = ride.direction === 'returning'
@@ -74,25 +78,46 @@ function RideCard({ ride, now, joining, onJoin }: RideCardProps) {
         <span className={cx(s.meta, s.rideSub)}>{sub}</span>
         <div className={s.rideFoot}>
           <SeatDots ride={ride} />
-          <span className={s.rideLeft}>{seatsLeftLabel(ride)}</span>
-          <RideCardAction ride={ride} joining={joining} onJoin={onJoin} />
+          <span className={s.rideLeft}>{seatsLeftLabel(seatCount(ride))}</span>
+          <RideCardAction ride={ride} busy={busy} onRequest={onRequest} />
         </div>
       </div>
     </Card>
   );
 }
 
-function RideCardAction({ ride, joining, onJoin }: Omit<RideCardProps, 'now'>) {
-  const action = rideAction(ride);
-  switch (action) {
-    case 'join':
+function RideCardAction({ ride, busy, onRequest }: Omit<RideCardProps, 'now'>) {
+  /** Open my DM with the owner (it exists once I've asked). */
+  const toDm = (label: string) =>
+    ride.conversationId ? (
+      <Link to={dmPath(ride.conversationId)} className={cx(s.pill, s.pillSoft)}>{label}</Link>
+    ) : (
+      <span className={cx(s.pill, s.pillSoft)}>{label}</span>
+    );
+
+  switch (rideAction(ride)) {
+    case 'yours':
       return (
-        <button type="button" className={cx(s.pill, s.pillPrimary)} disabled={joining} aria-label={`Join ride to ${ride.destination}`} onClick={onJoin}>
-          {joining ? 'Joining…' : 'Join'}
+        <Link to={MY_REQUESTS_PATH} className={cx(s.pill, s.pillSoft)} aria-label="Yours · see seat requests in Messages">
+          Yours
+        </Link>
+      );
+    case 'request':
+      return (
+        <button
+          type="button"
+          className={cx(s.pill, s.pillPrimary)}
+          disabled={busy}
+          aria-label={`Join ride to ${ride.destination}`}
+          onClick={onRequest}
+        >
+          {busy ? 'Joining…' : 'Join'}
         </button>
       );
-    case 'open_chat':
-      return <RideChatLink rideId={ride.id} />;
+    case 'requested':
+      return toDm('Requested');
+    case 'accepted':
+      return toDm("You're in");
     case 'full':
       return <span className={cx(s.pill, s.pillMuted)}>Full</span>;
     case 'closed':
@@ -102,10 +127,4 @@ function RideCardAction({ ride, joining, onJoin }: Omit<RideCardProps, 'now'>) {
     case 'cancelled':
       return <span className={cx(s.pill, s.pillMuted)}>Cancelled</span>;
   }
-}
-
-function RideChatLink({ rideId }: { rideId: string }) {
-  const plan = usePlanFor('ride', rideId);
-  if (!plan) return <span className={cx(s.pill, s.pillSoft)}>Joined</span>;
-  return <Link to={planChatPath(plan.id)} className={cx(s.pill, s.pillSoft)}>In · chat</Link>;
 }

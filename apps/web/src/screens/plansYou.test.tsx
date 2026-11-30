@@ -1,32 +1,82 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createMockApi } from '../api/mock';
 import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 describe('Plans', () => {
-  it('shows the next plan with a countdown and the later list', async () => {
+  it('merges my rides and matches by start time; no group chats', async () => {
     renderApp({ path: '/plans' });
+    // My Cricket (in 3 days, 4 PM) comes before my DLF ride (in 3 days, 6 PM).
     const next = await screen.findByRole('region', { name: 'Next up' });
-    expect(within(next).getByRole('heading', { name: 'Badminton doubles' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /IGI Airport ride/ })).toBeInTheDocument();
+    expect(within(next).getByRole('heading', { name: 'Cricket' })).toBeInTheDocument();
+    expect(next).toHaveTextContent('5 of 8');
+    expect(within(next).getByText('Yours')).toBeInTheDocument();
+    // The organizer goes to Messages, where requests arrive.
+    expect(within(next).getByRole('link', { name: 'See requests' })).toHaveAttribute('href', '/plans?tab=messages');
+
+    const ride = screen.getByRole('link', { name: /DLF Mall of India/ });
+    expect(ride).toHaveAttribute('href', '/plans?tab=messages');
+    expect(ride).toHaveTextContent('1 of 4 seats');
+    expect(ride).toHaveTextContent('Yours');
+    expect(screen.queryByText(/Badminton|IGI Airport/)).not.toBeInTheDocument(); // not in them
+    expect(screen.queryByRole('button', { name: /Options for/ })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href^="/plans/"]')).toBeNull();
   });
 
-  it('leaving a plan removes it', async () => {
-    const { user } = renderApp({ path: '/plans' });
-    await user.click(await screen.findByRole('button', { name: 'Options for IGI Airport ride' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave plan' }));
-    expect(await screen.findByText('You left the plan and its chat.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /IGI Airport ride/ })).not.toBeInTheDocument();
+  it('shows a match I was accepted into, opening its DM', async () => {
+    const api = createMockApi({ signedIn: true });
+    api.sports.mine = async () => [{
+      id: 'm1', sport: 'Badminton', startsAt: new Date(Date.now() + 86_400_000 * 9).toISOString(), playersTotal: 4, playersIn: 4,
+      status: 'full', organizer: { name: 'Aarav' }, isMine: false, myRequest: 'accepted', conversationId: 'dm_x',
+    }];
+    renderApp({ path: '/plans', api });
+    const row = await screen.findByRole('link', { name: /Badminton/ });
+    expect(row).toHaveAttribute('href', '/messages/dm_x');
+    expect(row).toHaveTextContent('4 of 4');
+    expect(row).not.toHaveTextContent('Yours');
   });
 
-  it('opens the chat and sends a message', async () => {
-    const { user } = renderApp({ path: '/plans/plan_ride1' });
-    const log = await screen.findByRole('log', { name: 'Messages' });
-    expect(await within(log).findByText('Perfect, my flight is 9:40.')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Message'), 'On my way');
-    await user.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await within(log).findByText('On my way')).toBeInTheDocument();
+  it("shows a ride I'm riding in, opening the DM with its owner", async () => {
+    const api = createMockApi({
+      signedIn: true,
+      seatRequests: (rows) => [...rows, { id: 'sr_me', rideId: 'ride1', riderId: 'a_me', status: 'accepted' }],
+      conversations: (rows) => [...rows, { id: 'dm_igi', subject: { kind: 'ride', rideId: 'ride1' }, starterId: 'a_me', ownerId: 'a_451', createdAt: new Date().toISOString(), readCount: {} }],
+    });
+    renderApp({ path: '/plans', api });
+    // The IGI ride (in 2 days) is next up now.
+    const next = await screen.findByRole('region', { name: 'Next up' });
+    expect(within(next).getByRole('heading', { name: 'IGI Airport, T3' })).toBeInTheDocument();
+    expect(next).toHaveTextContent('3 of 4 seats');
+    expect(within(next).queryByText('Yours')).not.toBeInTheDocument();
+    expect(within(next).getByRole('link', { name: 'Message Aarav' })).toHaveAttribute('href', '/messages/dm_igi');
+  });
+
+  it('drops a ride I left', async () => {
+    const api = createMockApi({
+      signedIn: true,
+      seatRequests: (rows) => [...rows, { id: 'sr_me', rideId: 'ride1', riderId: 'a_me', status: 'accepted' }],
+      conversations: (rows) => [...rows, { id: 'dm_igi', subject: { kind: 'ride', rideId: 'ride1' }, starterId: 'a_me', ownerId: 'a_451', createdAt: new Date().toISOString(), readCount: {} }],
+    });
+    const { user, router } = renderApp({ path: '/plans', api });
+    expect(await screen.findByRole('heading', { name: 'IGI Airport, T3' })).toBeInTheDocument();
+
+    await act(() => router.navigate('/rides/ride1'));
+    await user.click(await screen.findByRole('button', { name: 'Leave ride' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Leave this ride?' })).getByRole('button', { name: 'Leave ride' }));
+    expect(await screen.findByText('You left the ride')).toBeInTheDocument();
+
+    await act(() => router.navigate('/plans'));
+    const next = await screen.findByRole('region', { name: 'Next up' });
+    await waitFor(() => expect(within(next).getByRole('heading', { name: 'Cricket' })).toBeInTheDocument());
+    expect(screen.queryByText(/IGI Airport/)).not.toBeInTheDocument();
+  });
+
+  it('the old group chat route is gone', async () => {
+    renderApp({ path: '/plans/plan_ride1' });
+    await screen.findByRole('navigation', { name: 'Main' });
+    expect(screen.queryByRole('log', { name: 'Messages' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
   });
 });
 

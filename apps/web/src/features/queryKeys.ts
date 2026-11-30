@@ -10,14 +10,17 @@ export const qk = {
   notifications: ['notifications'] as const,
   rides: ['rides'] as const,
   ride: (id: string) => ['ride', id] as const,
+  /** Upcoming rides I own or was accepted into (Plans). */
+  myRides: ['myRides'] as const,
   listings: ['listings'] as const,
   matches: ['matches'] as const,
+  /** Upcoming matches I organize or was accepted into (Plans). */
+  myMatches: ['myMatches'] as const,
   lost: ['lost'] as const,
-  plans: ['plans'] as const,
-  plan: (id: string) => ['plan', id] as const,
-  messages: (id: string) => ['messages', id] as const,
+  lostItem: (id: string) => ['lostItem', id] as const,
+  lostPhoto: (id: string) => ['lostPhoto', id] as const,
   myPosts: ['myPosts'] as const,
-  /** Buy & Sell DMs (Plans → Messages). Separate from plan group chat (`messages`). */
+  /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages). There are no group chats. */
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,
   dmMessages: (id: string) => ['dmMessages', id] as const,

@@ -1,13 +1,17 @@
 import {
-  isListingVisible, sendDmInput, UNIVERSITY_DOMAIN, type ChatMessage, type Conversation, type DmMessage, type Listing,
-  type LostItem, type Match, type Me, type Plan, type PlanMember, type Post, type PublicAuthor, type Reply, type Ride,
+  compareMatches, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  type JoinRequest, type Listing, type LostItem, type Match, type Me, type Post, type PublicAuthor, type Reply, type Ride,
 } from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
-  IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedListings, seedLostItems, seedMatches, seedMessages,
-  seedNotifications, seedPlans, seedPosts, seedReplies, seedRides,
-  type ConversationRow, type DmRow, type LostRow, type PostRow, type ReplyRow,
+  IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedJoinRequests, seedListings, seedLostItems, seedMatches,
+  seedNotifications, seedPosts, seedReplies, seedRides, seedSeatRequests,
+  type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type PostRow, type ReplyRow,
+  type RideRow, type SeatRequestRow,
 } from './seed';
+
+/** Rides more than this long past departure drop out of the list (same as matches). */
+const RIDE_LIST_GRACE_MS = 2 * 60 * 60 * 1000;
 
 const SESSION_KEY = 'circle.mock.session';
 
@@ -20,6 +24,16 @@ interface MockOptions {
   persist?: boolean;
   /** The mock's clock (sold-listing visibility, message times). Tests move it forward. */
   now?: () => Date;
+  /** Tests: adjust the seeded matches (e.g. one spot left) before the mock starts. */
+  matches?: (seeded: MatchRow[]) => MatchRow[];
+  /** Tests: adjust the seeded join requests (e.g. one of mine that was declined). */
+  joinRequests?: (seeded: JoinRequestRow[]) => JoinRequestRow[];
+  /** Tests: adjust the seeded rides (e.g. one seat left). */
+  rides?: (seeded: RideRow[]) => RideRow[];
+  /** Tests: adjust the seeded seat requests (e.g. one of mine that was accepted). */
+  seatRequests?: (seeded: SeatRequestRow[]) => SeatRequestRow[];
+  /** Tests: adjust the seeded DMs (e.g. another rider's DM about my ride). */
+  conversations?: (seeded: ConversationRow[]) => ConversationRow[];
 }
 
 /**
@@ -35,14 +49,14 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   const db = {
     posts: seedPosts(),
     replies: seedReplies(),
-    rides: seedRides(),
+    rides: options.rides ? options.rides(seedRides()) : seedRides(),
+    seatRequests: options.seatRequests ? options.seatRequests(seedSeatRequests()) : seedSeatRequests(),
     listings: seedListings(),
-    matches: seedMatches(),
+    matches: options.matches ? options.matches(seedMatches()) : seedMatches(),
+    joinRequests: options.joinRequests ? options.joinRequests(seedJoinRequests()) : seedJoinRequests(),
     lost: seedLostItems(),
-    plans: seedPlans(),
-    messages: seedMessages(),
     notifications: seedNotifications(),
-    conversations: seedConversations(),
+    conversations: options.conversations ? options.conversations(seedConversations()) : seedConversations(),
     dms: seedDms(),
     hiddenPostIds: new Set<string>(),
     savedPostIds: new Set<string>(),
@@ -83,10 +97,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   };
   const id = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
   const enrollmentOf = (authorId: string) => IDENTITIES.find((i) => i.authorId === authorId)!.enrollment;
-  const meAsMember = (isOrganizer: boolean): PlanMember => {
-    const me = requireMe();
-    return { memberId: `m_${ME_AUTHOR_ID}`, displayName: me.firstName, course: me.visibility.course ? (me.course ?? undefined) : undefined, year: me.visibility.year ? (me.year ?? undefined) : undefined, isOrganizer };
-  };
 
   // ---- projections (identity → what others may see) ----
   const toPost = (row: PostRow): Post => ({
@@ -125,10 +135,33 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     });
   };
 
+  // ---- Lost & Found (same rules as the backend's lostfound module) ----
+  const lostConversationOf = (itemId: string, starterId: string) =>
+    db.conversations.find((c) => c.subject.kind === 'lost' && c.subject.itemId === itemId && c.starterId === starterId);
   const toLost = (row: LostRow): LostItem => {
-    const { authorId, anonymous, ...rest } = row;
-    return { ...rest, author: anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(authorId) }, isMine: authorId === ME_AUTHOR_ID };
+    const { authorId, anonymous, photo, status, ...rest } = row;
+    const isMine = authorId === ME_AUTHOR_ID;
+    return {
+      ...rest,
+      status: lostItemStatusAt({ status, createdAt: row.createdAt }, now()),
+      hasPhoto: photo !== undefined,
+      author: anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(authorId) },
+      isMine,
+      conversationId: isMine ? null : lostConversationOf(row.id, ME_AUTHOR_ID)?.id ?? null,
+    };
   };
+  const findLost = (itemId: string): LostRow => {
+    const row = db.lost.find((l) => l.id === itemId);
+    if (!row) throw new ApiError('not_found', 'This post is gone.');
+    return row;
+  };
+  const readAsDataUrl = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new ApiError('invalid', "Couldn't read the photo."));
+      reader.readAsDataURL(blob);
+    });
 
   const findPost = (postId: string) => {
     const row = db.posts.find((p) => p.id === postId);
@@ -136,43 +169,160 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return row;
   };
 
-  const ensurePlan = (kind: Plan['kind'], refId: string, title: string, subtitle: string, startsAt: string, isOrganizer: boolean): string => {
-    const existing = db.plans.find((p) => p.refId === refId);
-    if (existing) return existing.id;
-    const plan: Plan = { id: `plan_${refId}`, kind, refId, title, subtitle, startsAt, unread: 0, muted: false, isOrganizer, chat: 'active' };
-    db.plans.push(plan);
-    return plan.id;
-  };
-
-  // ---- Buy & Sell DMs (same rules as the backend's market + chat modules) ----
+  // ---- DMs (same rules as the backend's chat module): about a listing, a match or a ride ----
   const authorIdOf = (enrollment: string) => IDENTITIES.find((i) => i.enrollment === enrollment)!.authorId;
+  const identityOf = (authorId: string) => IDENTITIES.find((i) => i.authorId === authorId)!;
   const dmsOf = (conversationId: string) => db.dms.filter((m) => m.conversationId === conversationId);
   /** Participants only; anyone else gets the same answer as a missing conversation. */
   const findConversation = (conversationId: string): ConversationRow => {
     const row = db.conversations.find((c) => c.id === conversationId);
-    if (!row || (row.buyerId !== ME_AUTHOR_ID && row.sellerId !== ME_AUTHOR_ID)) throw new ApiError('not_found', 'This conversation is gone.');
+    if (!row || (row.starterId !== ME_AUTHOR_ID && row.ownerId !== ME_AUTHOR_ID)) throw new ApiError('not_found', 'This conversation is gone.');
     return row;
   };
   const toDm = (row: DmRow): DmMessage =>
     ({ id: row.id, conversationId: row.conversationId, mine: row.senderId === ME_AUTHOR_ID, text: row.text, sentAt: row.sentAt });
+  const toSubject = (row: ConversationRow): Pick<Conversation, 'subject' | 'role' | 'other'> => {
+    const iOwn = row.ownerId === ME_AUTHOR_ID;
+    const other = identityOf(iOwn ? row.starterId : row.ownerId);
+    if (row.subject.kind === 'listing') {
+      const { listingId } = row.subject;
+      const listing = db.listings.find((l) => l.id === listingId)!;
+      return {
+        subject: { kind: 'listing', id: listing.id, title: listing.title, pricePaise: listing.pricePaise, status: listing.status },
+        role: iOwn ? 'seller' : 'buyer',
+        // Buy & Sell: display name and enrollment number. Never the email.
+        other: { name: other.firstName, enrollment: other.enrollment },
+      };
+    }
+    if (row.subject.kind === 'lost') {
+      const item = toLost(findLost(row.subject.itemId));
+      const poster = findLost(row.subject.itemId);
+      let shown: Conversation['other'] = { name: other.firstName };
+      // The replier sees "Anonymous" for an anonymous post, else first name + enrollment number.
+      if (!iOwn) shown = poster.anonymous ? { name: 'Anonymous', anonymous: true } : { name: other.firstName, enrollment: other.enrollment };
+      return {
+        subject: { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, hasPhoto: item.hasPhoto, status: item.status },
+        role: iOwn ? 'poster' : 'replier',
+        other: shown,
+      };
+    }
+    if (row.subject.kind === 'ride') {
+      const ride = findRideRow(row.subject.rideId);
+      return {
+        subject: {
+          kind: 'ride', id: ride.id, direction: ride.direction, destination: ride.destination, departAt: ride.departAt,
+          seatsTotal: ride.seatsTotal, seatsTaken: seatsTakenOf(ride), status: ride.status,
+          request: toJoinRequest(seatRequestOf(ride.id, row.starterId)),
+        },
+        role: iOwn ? 'organizer' : 'rider',
+        // Rides: the first name only.
+        other: { name: other.firstName },
+      };
+    }
+    const { matchId } = row.subject;
+    const match = db.matches.find((m) => m.id === matchId)!;
+    const request = requestOf(match.id, row.starterId);
+    return {
+      subject: {
+        kind: 'match', id: match.id, sport: match.sport, startsAt: match.startsAt, playersTotal: match.playersTotal,
+        playersIn: match.playersIn, status: match.status, request: request ? { id: request.id, status: request.status } : null,
+      },
+      role: iOwn ? 'organizer' : 'player',
+      // Sports: the display name only.
+      other: { name: other.firstName },
+    };
+  };
   const toConversation = (row: ConversationRow): Conversation => {
-    const listing = db.listings.find((l) => l.id === row.listingId)!;
-    const role = row.sellerId === ME_AUTHOR_ID ? 'seller' : 'buyer';
-    // The other side is shown by display name and enrollment number. Never the email.
-    const other = IDENTITIES.find((i) => i.authorId === (role === 'seller' ? row.buyerId : row.sellerId))!;
     const msgs = dmsOf(row.id);
     const last = msgs.at(-1);
     const unread = msgs.slice(row.readCount[ME_AUTHOR_ID] ?? 0).filter((m) => m.senderId !== ME_AUTHOR_ID).length;
     return {
       id: row.id,
-      listing: { id: listing.id, title: listing.title, pricePaise: listing.pricePaise, status: listing.status },
-      role,
-      other: { name: other.firstName, enrollment: other.enrollment },
+      ...toSubject(row),
       lastMessage: last ? { text: last.text, sentAt: last.sentAt, mine: last.senderId === ME_AUTHOR_ID } : null,
       unread,
       updatedAt: last?.sentAt ?? row.createdAt,
+      canReply: canReply(row),
     };
   };
+  /**
+   * Ride DMs: once the ride isn't open, only the DMs with accepted riders stay writable (both sides).
+   * Every other DM is always writable.
+   */
+  const canReply = (row: ConversationRow): boolean => {
+    if (row.subject.kind !== 'ride') return true;
+    const ride = findRideRow(row.subject.rideId);
+    return ride.status === 'open' || seatRequestOf(ride.id, row.starterId)?.status === 'accepted';
+  };
+  /** I start a DM (as buyer / player / rider) with the owner (seller / organizer / ride owner). */
+  const startConversation = (subject: ConversationRow['subject'], ownerId: string): ConversationRow => {
+    const row: ConversationRow = { id: id('dm'), subject, starterId: ME_AUTHOR_ID, ownerId, createdAt: now().toISOString(), readCount: {} };
+    db.conversations.push(row);
+    return row;
+  };
+
+  // ---- Sports (same rules as the backend's sports module) ----
+  const requestOf = (matchId: string, playerId: string) => db.joinRequests.find((r) => r.matchId === matchId && r.playerId === playerId);
+  const matchConversationOf = (matchId: string, playerId: string) =>
+    db.conversations.find((c) => c.subject.kind === 'match' && c.subject.matchId === matchId && c.starterId === playerId);
+  /** Recruiting or full, and not more than 2 h past its start. */
+  const isUpcoming = (m: MatchRow) =>
+    (m.status === 'recruiting' || m.status === 'full') && new Date(m.startsAt).getTime() + MATCH_LIST_GRACE_MS > now().getTime();
+  const toMatch = (row: MatchRow): Match => {
+    const { organizerId, ...rest } = row;
+    const isMine = organizerId === ME_AUTHOR_ID;
+    const status = isMine ? undefined : requestOf(row.id, ME_AUTHOR_ID)?.status;
+    return {
+      ...rest,
+      // Display name only: never an enrollment number or email.
+      organizer: { name: identityOf(organizerId).firstName },
+      isMine,
+      myRequest: status === undefined || status === 'withdrawn' || status === 'left' ? 'none' : status,
+      conversationId: isMine ? null : matchConversationOf(row.id, ME_AUTHOR_ID)?.id ?? null,
+    };
+  };
+  const findMatch = (matchId: string): MatchRow => {
+    const row = db.matches.find((m) => m.id === matchId);
+    if (!row) throw new ApiError('not_found', 'This match is gone.');
+    return row;
+  };
+  /** Get-or-create my DM with the organizer about this match (one per match and player). */
+  const matchConversation = (match: MatchRow): ConversationRow =>
+    matchConversationOf(match.id, ME_AUTHOR_ID) ?? startConversation({ kind: 'match', matchId: match.id }, match.organizerId);
+
+  // ---- Rides (same rules as the backend's rides module) ----
+  const seatRequestOf = (rideId: string, riderId: string) => db.seatRequests.find((r) => r.rideId === rideId && r.riderId === riderId);
+  const toJoinRequest = (r: SeatRequestRow | undefined): JoinRequest | null =>
+    r ? { id: r.id, status: r.status, ...(r.declinedBecauseFull ? { declinedBecauseFull: true } : {}) } : null;
+  const acceptedRiders = (rideId: string) => db.seatRequests.filter((r) => r.rideId === rideId && r.status === 'accepted');
+  /** The owner plus accepted riders. */
+  const seatsTakenOf = (ride: RideRow) => 1 + acceptedRiders(ride.id).length;
+  const rideConversationOf = (rideId: string, riderId: string) =>
+    db.conversations.find((c) => c.subject.kind === 'ride' && c.subject.rideId === rideId && c.starterId === riderId);
+  /** Open, full or closed, and not more than 2 h past departure. */
+  const isUpcomingRide = (r: RideRow) =>
+    r.status !== 'cancelled' && r.status !== 'completed' && new Date(r.departAt).getTime() + RIDE_LIST_GRACE_MS > now().getTime();
+  const toRide = (row: RideRow): Ride => {
+    const { ownerId, ...rest } = row;
+    const isMine = ownerId === ME_AUTHOR_ID;
+    const status = isMine ? undefined : seatRequestOf(row.id, ME_AUTHOR_ID)?.status;
+    return {
+      ...rest,
+      // First names only: never an enrollment number, course, year or email.
+      members: [
+        { name: identityOf(ownerId).firstName, isOrganizer: true },
+        ...acceptedRiders(row.id).map((r) => ({ name: identityOf(r.riderId).firstName, isOrganizer: false })),
+      ],
+      isMine,
+      myRequest: status === undefined || status === 'withdrawn' || status === 'left' ? 'none' : status,
+      conversationId: isMine ? null : rideConversationOf(row.id, ME_AUTHOR_ID)?.id ?? null,
+    };
+  };
+  function findRideRow(rideId: string): RideRow {
+    const row = db.rides.find((r) => r.id === rideId);
+    if (!row) throw new ApiError('not_found', 'This ride is gone.');
+    return row;
+  }
 
   const signInOk = (fullName: string | null): SignInResult => {
     db.pending = { kind: 'student', fullName, enrollment: self.enrollment, course: self.course, year: self.year };
@@ -296,28 +446,86 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     rides: {
-      list: () => wait([...db.rides].filter((r) => r.status !== 'cancelled').sort((a, b) => a.departAt.localeCompare(b.departAt))),
-      get: (rideId) => {
-        const ride = db.rides.find((r) => r.id === rideId);
-        return ride ? wait(ride) : fail('not_found', 'This ride is gone.');
+      list: () => wait(db.rides.filter(isUpcomingRide).sort((a, b) => a.departAt.localeCompare(b.departAt)).map(toRide)),
+      get: async (rideId) => wait(toRide(findRideRow(rideId))),
+      create: async (input) => {
+        requireMe();
+        const row: RideRow = { id: id('ride'), ...input, status: input.seatsTotal <= 1 ? 'full' : 'open', ownerId: ME_AUTHOR_ID };
+        db.rides.push(row);
+        return wait(toRide(row));
       },
-      create: (input) => {
-        const ride: Ride = { id: id('ride'), ...input, members: [meAsMember(true)], status: 'open', joinedByMe: true };
-        db.rides.push(ride);
-        ensurePlan('ride', ride.id, `${ride.destination} ride`, `${ride.seatsTotal} seats`, ride.departAt, true);
-        return wait(ride);
-      },
-      join: (rideId) => {
-        const ride = db.rides.find((r) => r.id === rideId);
-        if (!ride) return fail('not_found', 'This ride is gone.');
-        if (!ride.joinedByMe) {
-          if (ride.status !== 'open') return fail('conflict', 'This ride is full.');
-          ride.members.push(meAsMember(false));
-          ride.joinedByMe = true;
-          if (ride.members.length >= ride.seatsTotal) ride.status = 'full';
+      // Seat request: (none) / declined / withdrawn / left → requested while open. Idempotent while requested or accepted.
+      requestSeat: async (rideId) => {
+        requireMe();
+        const ride = findRideRow(rideId);
+        if (ride.ownerId === ME_AUTHOR_ID) return fail('forbidden', "You can't ask for a seat on your own ride.");
+        const existing = seatRequestOf(ride.id, ME_AUTHOR_ID);
+        const convo = rideConversationOf(ride.id, ME_AUTHOR_ID);
+        if (convo && (existing?.status === 'requested' || existing?.status === 'accepted')) return wait({ conversationId: convo.id });
+        if (ride.status !== 'open' || !isUpcomingRide(ride)) return fail('conflict', 'This ride is no longer taking requests.');
+        const row = convo ?? startConversation({ kind: 'ride', rideId: ride.id }, ride.ownerId);
+        if (existing) {
+          existing.status = 'requested';
+          delete existing.declinedBecauseFull;
+        } else {
+          db.seatRequests.push({ id: id('sr'), rideId: ride.id, riderId: ME_AUTHOR_ID, status: 'requested' });
         }
-        const planId = ensurePlan('ride', ride.id, `${ride.destination} ride`, `${ride.members.length} of ${ride.seatsTotal} seats`, ride.departAt, false);
-        return wait({ ride, planId });
+        return wait({ conversationId: row.id });
+      },
+      // Owner only: requested → accepted (takes a seat; the last one makes the ride full and
+      // auto-declines every other waiting request) or → declined.
+      decideRequest: async (requestId, decision) => {
+        requireMe();
+        const request = db.seatRequests.find((r) => r.id === requestId);
+        const ride = request && db.rides.find((r) => r.id === request.rideId);
+        if (!request || !ride || ride.ownerId !== ME_AUTHOR_ID) return fail('not_found', 'This request is gone.');
+        if (request.status !== 'requested') return fail('conflict', 'This request was already answered or withdrawn.');
+        if (decision === 'decline') {
+          request.status = 'declined';
+          return wait(undefined);
+        }
+        if (ride.status !== 'open') return fail('conflict', 'All seats are already taken.');
+        request.status = 'accepted';
+        if (seatsTakenOf(ride) >= ride.seatsTotal) {
+          ride.status = 'full';
+          for (const other of db.seatRequests) {
+            if (other.rideId === ride.id && other.status === 'requested') {
+              other.status = 'declined';
+              other.declinedBecauseFull = true;
+            }
+          }
+        }
+        return wait(undefined);
+      },
+      // Rider only: requested → withdrawn.
+      withdrawRequest: async (requestId) => {
+        requireMe();
+        const request = db.seatRequests.find((r) => r.id === requestId);
+        if (!request || request.riderId !== ME_AUTHOR_ID) return fail('not_found', 'This request is gone.');
+        if (request.status !== 'requested') return fail('conflict', 'This request was already answered.');
+        request.status = 'withdrawn';
+        return wait(undefined);
+      },
+      // Rider only: accepted → left before departure. Frees the seat; a full ride goes back to open.
+      // Requests auto-declined when it filled up stay declined (those riders may ask again).
+      leave: async (rideId) => {
+        requireMe();
+        const ride = findRideRow(rideId);
+        const request = seatRequestOf(ride.id, ME_AUTHOR_ID);
+        if (!request || request.status !== 'accepted') return fail('conflict', "You're not in this ride.");
+        if (ride.status === 'cancelled' || ride.status === 'completed' || new Date(ride.departAt).getTime() <= now().getTime()) {
+          return fail('conflict', 'This ride has already left.');
+        }
+        request.status = 'left';
+        if (ride.status === 'full') ride.status = 'open';
+        return wait(undefined);
+      },
+      mine: async () => {
+        requireMe();
+        const mine = db.rides.filter(
+          (r) => isUpcomingRide(r) && (r.ownerId === ME_AUTHOR_ID || seatRequestOf(r.id, ME_AUTHOR_ID)?.status === 'accepted'),
+        );
+        return wait(mine.sort((a, b) => a.departAt.localeCompare(b.departAt)).map(toRide));
       },
     },
 
@@ -351,13 +559,12 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         const listing = db.listings.find((l) => l.id === listingId);
         if (!listing) return fail('not_found', 'This listing is gone.');
         if (listing.isMine) return fail('forbidden', "You can't message yourself about your own listing.");
-        const existing = db.conversations.find((c) => c.listingId === listingId && c.buyerId === ME_AUTHOR_ID);
+        const existing = db.conversations.find(
+          (c) => c.subject.kind === 'listing' && c.subject.listingId === listingId && c.starterId === ME_AUTHOR_ID,
+        );
         if (existing) return wait({ conversationId: existing.id });
         if (listing.status !== 'active') return fail('conflict', 'This item is no longer available.');
-        const row: ConversationRow = {
-          id: id('dm'), listingId, buyerId: ME_AUTHOR_ID, sellerId: authorIdOf(listing.seller), createdAt: now().toISOString(), readCount: {},
-        };
-        db.conversations.push(row);
+        const row = startConversation({ kind: 'listing', listingId }, authorIdOf(listing.seller));
         return wait({ conversationId: row.id });
       },
     },
@@ -365,7 +572,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     messages: {
       list: async () => {
         requireMe();
-        const mine = db.conversations.filter((c) => c.buyerId === ME_AUTHOR_ID || c.sellerId === ME_AUTHOR_ID).map(toConversation);
+        const mine = db.conversations.filter((c) => c.starterId === ME_AUTHOR_ID || c.ownerId === ME_AUTHOR_ID).map(toConversation);
         return wait(mine.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
       },
       get: async (conversationId) => wait(toConversation(findConversation(conversationId))),
@@ -377,6 +584,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       },
       send: async (conversationId, text) => {
         const row = findConversation(conversationId);
+        if (!canReply(row)) return fail('conflict', 'This ride is full. Only riders in it can message.');
         const parsed = sendDmInput.safeParse({ text });
         if (!parsed.success) return fail('invalid', 'Write a message first.');
         const msg: DmRow = { id: id('d'), conversationId: row.id, senderId: ME_AUTHOR_ID, text: parsed.data.text, sentAt: now().toISOString() };
@@ -387,73 +595,127 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     sports: {
-      list: () => wait([...db.matches].sort((a, b) => a.startsAt.localeCompare(b.startsAt))),
-      create: (input) => {
-        const others = Array.from({ length: input.playersAlreadyIn - 1 }, (_, i) => ({ memberId: id(`guest${i}`), displayName: 'Friend', isOrganizer: false }));
-        const match: Match = {
+      list: () => wait(db.matches.filter(isUpcoming).map(toMatch).sort(compareMatches)),
+      create: async (input) => {
+        requireMe();
+        const row: MatchRow = {
           id: id('m'), sport: input.sport, startsAt: input.startsAt, playersTotal: input.playersTotal,
-          members: [meAsMember(true), ...others], status: 'recruiting', joinedByMe: true,
+          playersIn: input.playersAlreadyIn, status: 'recruiting', organizerId: ME_AUTHOR_ID,
         };
-        db.matches.push(match);
-        ensurePlan('match', match.id, match.sport, `${match.members.length} of ${match.playersTotal}`, match.startsAt, true);
-        return wait(match);
+        db.matches.push(row);
+        return wait(toMatch(row));
       },
-      join: (matchId) => {
-        const match = db.matches.find((m) => m.id === matchId);
-        if (!match) return fail('not_found', 'This match is gone.');
-        if (!match.joinedByMe) {
-          if (match.status !== 'recruiting') return fail('conflict', 'This match is full.');
-          match.members.push(meAsMember(false));
-          match.joinedByMe = true;
-          if (match.members.length >= match.playersTotal) match.status = 'full';
+      // Join request: (none) / declined / withdrawn → requested. Idempotent while requested or accepted.
+      requestToJoin: async (matchId) => {
+        requireMe();
+        const match = findMatch(matchId);
+        if (match.organizerId === ME_AUTHOR_ID) return fail('forbidden', "You can't join your own match.");
+        const existing = requestOf(match.id, ME_AUTHOR_ID);
+        if (existing?.status === 'requested' || existing?.status === 'accepted') {
+          return wait({ conversationId: matchConversation(match).id });
         }
-        const planId = ensurePlan('match', match.id, match.sport, `${match.members.length} of ${match.playersTotal}`, match.startsAt, false);
-        return wait({ match, planId });
+        if (match.status !== 'recruiting' || !isUpcoming(match)) return fail('conflict', 'This match is no longer looking for players.');
+        const convo = matchConversation(match);
+        if (existing) existing.status = 'requested';
+        else db.joinRequests.push({ id: id('jr'), matchId: match.id, playerId: ME_AUTHOR_ID, status: 'requested' });
+        return wait({ conversationId: convo.id });
+      },
+      // A DM without a request (e.g. the match is full). Upcoming only, unless one already exists.
+      messageOrganizer: async (matchId) => {
+        requireMe();
+        const match = findMatch(matchId);
+        if (match.organizerId === ME_AUTHOR_ID) return fail('forbidden', "You can't message yourself about your own match.");
+        const existing = matchConversationOf(match.id, ME_AUTHOR_ID);
+        if (existing) return wait({ conversationId: existing.id });
+        if (!isUpcoming(match)) return fail('conflict', 'This match is over.');
+        return wait({ conversationId: matchConversation(match).id });
+      },
+      // Organizer only: requested → accepted (fills a spot; the last one makes the match full) or → declined.
+      decideRequest: async (requestId, decision) => {
+        requireMe();
+        const request = db.joinRequests.find((r) => r.id === requestId);
+        const match = request && db.matches.find((m) => m.id === request.matchId);
+        if (!request || !match || match.organizerId !== ME_AUTHOR_ID) return fail('not_found', 'This request is gone.');
+        if (request.status !== 'requested') return fail('conflict', 'This request was already answered or withdrawn.');
+        if (decision === 'decline') {
+          request.status = 'declined';
+          return wait(undefined);
+        }
+        if (match.status !== 'recruiting') return fail('conflict', 'The match is already full.');
+        request.status = 'accepted';
+        match.playersIn += 1;
+        if (match.playersIn >= match.playersTotal) match.status = 'full';
+        return wait(undefined);
+      },
+      // Player only: requested → withdrawn.
+      withdrawRequest: async (requestId) => {
+        requireMe();
+        const request = db.joinRequests.find((r) => r.id === requestId);
+        if (!request || request.playerId !== ME_AUTHOR_ID) return fail('not_found', 'This request is gone.');
+        if (request.status !== 'requested') return fail('conflict', 'This request was already answered.');
+        request.status = 'withdrawn';
+        return wait(undefined);
+      },
+      mine: async () => {
+        requireMe();
+        const mine = db.matches.filter(
+          (m) => isUpcoming(m) && (m.organizerId === ME_AUTHOR_ID || requestOf(m.id, ME_AUTHOR_ID)?.status === 'accepted'),
+        );
+        return wait(mine.map(toMatch).sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
       },
     },
 
     lostFound: {
-      list: () => wait(db.lost.filter((l) => l.status !== 'expired').map(toLost)),
-      create: ({ anonymous, ...input }) => {
-        requireMe();
-        const row: LostRow = { id: id('l'), ...input, authorId: ME_AUTHOR_ID, anonymous, status: 'open', replyCount: 0 };
+      list: () => wait(db.lost.map(toLost).filter((l) => isLostItemVisible(l, now()))),
+      get: async (itemId) => {
+        const item = toLost(findLost(itemId));
+        if (!isLostItemVisible(item, now()) && !item.isMine && !item.conversationId) throw new ApiError('not_found', 'This post is gone.');
+        return wait(item);
+      },
+      create: async ({ anonymous, checkQuestion, ...input }, photo) => {
+        const me = requireMe();
+        const row: LostRow = {
+          id: id('l'),
+          ...input,
+          ...(input.kind === 'found' && checkQuestion ? { checkQuestion } : {}),
+          createdAt: now().toISOString(),
+          authorId: ME_AUTHOR_ID,
+          // Staff have no enrollment number to show.
+          anonymous: anonymous || me.kind === 'staff',
+          status: 'open',
+        };
+        if (photo) row.photo = await readAsDataUrl(photo);
         db.lost.unshift(row);
         return wait(toLost(row));
       },
-    },
-
-    plans: {
-      list: () => wait([...db.plans].sort((a, b) => a.startsAt.localeCompare(b.startsAt))),
-      get: (planId) => {
-        const plan = db.plans.find((p) => p.id === planId);
-        return plan ? wait(plan) : fail('not_found', 'This plan is gone.');
+      photoUrl: async (itemId) => {
+        const photo = findLost(itemId).photo;
+        if (!photo) throw new ApiError('not_found', 'No photo.');
+        return wait(photo);
       },
-      messages: (planId) => {
-        const plan = db.plans.find((p) => p.id === planId);
-        if (plan) plan.unread = 0;
-        return wait(db.messages.filter((m) => m.planId === planId));
+      resolve: async (itemId) => {
+        requireMe();
+        const row = findLost(itemId);
+        if (row.authorId !== ME_AUTHOR_ID) throw new ApiError('forbidden', 'Only the poster can close this post.');
+        if (toLost(row).status !== 'open') throw new ApiError('conflict', 'This post is closed.');
+        row.status = 'resolved';
+        row.resolvedAt = now().toISOString();
+        return wait(toLost(row));
       },
-      send: (planId, text) => {
-        const msg: ChatMessage = { id: id('c'), planId, from: 'You', mine: true, text: text.trim(), sentAt: new Date().toISOString() };
-        db.messages.push(msg);
-        return wait(msg);
-      },
-      setMuted: (planId, muted) => {
-        const plan = db.plans.find((p) => p.id === planId);
-        if (!plan) return fail('not_found', 'This plan is gone.');
-        plan.muted = muted;
-        return wait(plan);
-      },
-      leave: (planId) => {
-        db.plans = db.plans.filter((p) => p.id !== planId);
-        return wait(undefined);
-      },
-      cancel: (planId) => {
-        const plan = db.plans.find((p) => p.id === planId);
-        if (!plan) return fail('not_found', 'This plan is gone.');
-        if (!plan.isOrganizer) return fail('forbidden', 'Only the organizer can cancel for everyone.');
-        db.plans = db.plans.filter((p) => p.id !== planId);
-        return wait(undefined);
+      contact: async (itemId, answer) => {
+        requireMe();
+        const row = findLost(itemId);
+        if (row.authorId === ME_AUTHOR_ID) throw new ApiError('forbidden', "You can't message yourself about your own post.");
+        const existing = lostConversationOf(itemId, ME_AUTHOR_ID);
+        if (existing) return wait({ conversationId: existing.id });
+        if (toLost(row).status !== 'open') throw new ApiError('conflict', 'This post is closed.');
+        const reply = answer?.trim();
+        if (row.checkQuestion && !reply) throw new ApiError('invalid', 'Answer the check question first.');
+        const convo = startConversation({ kind: 'lost', itemId }, row.authorId);
+        if (reply) {
+          db.dms.push({ id: id('d'), conversationId: convo.id, senderId: ME_AUTHOR_ID, text: row.checkQuestion ? `Check answer: ${reply}` : reply, sentAt: now().toISOString() });
+        }
+        return wait({ conversationId: convo.id });
       },
     },
 

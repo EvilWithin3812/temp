@@ -2,14 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { systemClock } from '../clock';
 import { createMemoryRepositories, createModuleServices } from '../container';
 import { DEV_ACCOUNTS } from '../modules/accounts';
-import { seedDev, DEV_LISTINGS } from './devSeed';
+import { seedDev, DEV_LISTINGS, DEV_LOST_ITEMS, DEV_MATCHES, DEV_RIDES, istTime } from './devSeed';
 
 describe('dev seed', () => {
   it('is idempotent', async () => {
     const repos = createMemoryRepositories();
     const services = createModuleServices(repos, { now: systemClock, onRevoked: async () => {} });
-    expect(await seedDev(repos, services)).toEqual({ accounts: 6, listings: DEV_LISTINGS.length });
-    expect(await seedDev(repos, services)).toEqual({ accounts: 6, listings: 0 });
+    expect(await seedDev(repos, services)).toEqual({
+      accounts: 6,
+      listings: DEV_LISTINGS.length,
+      matches: DEV_MATCHES.length,
+      rides: DEV_RIDES.length,
+      lostItems: DEV_LOST_ITEMS.length,
+    });
+    expect(await seedDev(repos, services)).toEqual({ accounts: 6, listings: 0, matches: 0, rides: 0, lostItems: 0 });
     expect(await repos.accounts.listActive()).toHaveLength(6);
 
     const kabir = await services.accounts.findByEnrollment('E23BBAU0107');
@@ -17,6 +23,64 @@ describe('dev seed', () => {
     const visible = await services.market.list(kabir);
     expect(visible).toHaveLength(DEV_LISTINGS.length);
     expect(visible.filter((l) => l.status === 'sold')).toHaveLength(1);
+
+    const matches = await services.sports.list(kabir);
+    expect(matches).toHaveLength(DEV_MATCHES.length);
+    expect(matches[matches.length - 1]).toMatchObject({ sport: 'Table tennis', status: 'full', playersIn: 2 });
+    expect(matches.find((m) => m.sport === 'Cricket')).toMatchObject({ isMine: true, playersIn: 5, playersTotal: 8 });
+    expect(matches.find((m) => m.sport === 'Badminton')).toMatchObject({ organizer: { name: 'Aarav' }, playersIn: 3, playersTotal: 4 });
+
+    const riya = await services.accounts.findByEnrollment('E24BBAU0332');
+    if (!riya) throw new Error('missing');
+    const riyasDms = await services.chat.list(riya);
+    expect(riyasDms.find((c) => c.subject.kind === 'match')).toMatchObject({
+      role: 'player',
+      other: { name: 'Kabir' },
+      subject: { kind: 'match', sport: 'Cricket', request: { status: 'requested' } },
+      lastMessage: { text: 'Can I join? I bowl medium pace.', mine: true },
+    });
+    expect(riyasDms.find((c) => c.subject.kind === 'ride')).toMatchObject({
+      role: 'rider',
+      other: { name: 'Kabir' },
+      subject: { kind: 'ride', destination: 'DLF Mall of India', status: 'open', request: { status: 'requested' } },
+      lastMessage: { text: "Hi! Can I take a seat? I'll split the fare.", mine: true },
+      canReply: true,
+    });
+
+    const rides = await services.rides.list(kabir);
+    expect(rides.map((r) => [r.destination, r.status, r.members.map((m) => m.name)])).toEqual([
+      ['Knowledge Park II Metro', 'open', ['Meera']],
+      ['New Delhi Railway Stn', 'full', ['Ishaan', 'Dev']],
+      ['IGI Airport, T3', 'open', ['Aarav']],
+      ['DLF Mall of India', 'open', ['Kabir']],
+    ]);
+    expect(rides.find((r) => r.destination === 'IGI Airport, T3')).toMatchObject({
+      seatsTotal: 4,
+      note: 'Booking an Uber XL around 5:20. Small bags only.',
+    });
+
+    // Meera's waiting request was declined when Dev took Ishaan's last seat; her DM is read-only.
+    const meera = await services.accounts.findByEnrollment('E21ECEU0213');
+    if (!meera) throw new Error('missing');
+    const declined = (await services.chat.list(meera)).find((c) => c.subject.kind === 'ride');
+    expect(declined).toMatchObject({
+      role: 'rider',
+      other: { name: 'Ishaan' },
+      subject: { status: 'full', seatsTaken: 2, request: { status: 'declined', declinedBecauseFull: true } },
+      canReply: false,
+    });
+    expect((await services.rides.list(meera)).find((r) => r.destination === 'New Delhi Railway Stn')).toMatchObject({
+      myRequest: 'declined',
+    });
+  });
+
+  it('schedules seeded games in Indian time, never in the past', () => {
+    const now = new Date('2026-11-29T12:00:00Z'); // 17:30 IST
+    expect(istTime(now, 1, 19, 0).toISOString()).toBe('2026-11-30T13:30:00.000Z');
+    expect(istTime(now, 1, 6, 30).toISOString()).toBe('2026-11-30T01:00:00.000Z');
+    expect(istTime(now, 3, 16, 0).toISOString()).toBe('2026-12-02T10:30:00.000Z');
+    const late = new Date('2026-11-29T15:00:00Z'); // 20:30 IST, so today 19:00 has passed
+    expect(istTime(late, 0, 19, 0).toISOString()).toBe('2026-11-30T13:30:00.000Z');
   });
 
   it('makes active student accounts with a dev oid, a masked email and an author id', async () => {

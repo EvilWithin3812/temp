@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seedDev } from '../src/db/devSeed';
-import { createHarness, PUBLIC_ORIGIN, type Harness } from './harness';
+import { createHarness, NOW, PUBLIC_ORIGIN, type Harness } from './harness';
 
 /** Buy & Sell end to end on Postgres: identity through circle_identity, content through circle_content. */
 let h: Harness;
@@ -14,14 +14,14 @@ const as = (enrollment: string) => ({ 'X-Dev-User': enrollment, Origin: PUBLIC_O
 
 describe('Postgres repositories', () => {
   it('the dev seed is safe to re-run', async () => {
-    expect(await seedDev(h.repos, h.services)).toEqual({ accounts: 6, listings: 6 });
-    expect(await seedDev(h.repos, h.services)).toEqual({ accounts: 6, listings: 0 });
+    expect(await seedDev(h.repos, h.services, () => NOW)).toEqual({ accounts: 6, listings: 6, matches: 4, rides: 4, lostItems: 4 });
+    expect(await seedDev(h.repos, h.services, () => NOW)).toEqual({ accounts: 6, listings: 0, matches: 0, rides: 0, lostItems: 0 });
     const { rows } = await h.ownerPool.query(`SELECT count(*)::int AS n FROM identity.accounts WHERE ms_oid LIKE 'dev:%'`);
     expect(rows[0].n).toBe(6);
   });
 
   it('serves the Buy & Sell flow end to end', async () => {
-    await seedDev(h.repos, h.services);
+    await seedDev(h.repos, h.services, () => NOW);
     const listings = await h.get('/api/market/listings').set(as('E23BBAU0107'));
     expect(listings.status).toBe(200);
     const keyboard = (listings.body as Array<{ id: string; seller: string }>).find((l) => l.seller === 'E22CSEU0451');
@@ -54,7 +54,7 @@ describe('Postgres repositories', () => {
   });
 
   it('content rows carry author ids only, and every one maps to an author link', async () => {
-    await seedDev(h.repos, h.services);
+    await seedDev(h.repos, h.services, () => NOW);
     const keyboard = (await h.get('/api/market/listings').set(as('E23BBAU0107'))).body.find(
       (l: { seller: string }) => l.seller === 'E22CSEU0451',
     );
@@ -77,12 +77,21 @@ describe('Postgres repositories', () => {
     expect(await q(`SELECT seller_author_id FROM content.listings WHERE id = '${keyboard.id}'`)).toEqual({
       seller_author_id: aarav.author_id,
     });
-    expect(await q(`SELECT buyer_author_id, seller_author_id FROM content.dm_conversations`)).toEqual({
-      buyer_author_id: kabir.author_id,
-      seller_author_id: aarav.author_id,
-    });
-    expect(await q(`SELECT sender_author_id FROM content.dm_messages`)).toEqual({ sender_author_id: kabir.author_id });
-    expect(await q(`SELECT author_id FROM content.dm_reads`)).toEqual({ author_id: aarav.author_id });
+    expect(
+      await q(`SELECT subject_kind, starter_author_id, owner_author_id FROM content.dm_conversations WHERE subject_kind = 'listing'`),
+    ).toEqual({ subject_kind: 'listing', starter_author_id: kabir.author_id, owner_author_id: aarav.author_id });
+    expect(
+      await q(
+        `SELECT m.sender_author_id FROM content.dm_messages m JOIN content.dm_conversations c ON c.id = m.conversation_id
+         WHERE c.subject_kind = 'listing'`,
+      ),
+    ).toEqual({ sender_author_id: kabir.author_id });
+    expect(
+      await q(
+        `SELECT r.author_id FROM content.dm_reads r JOIN content.dm_conversations c ON c.id = r.conversation_id
+         WHERE c.subject_kind = 'listing'`,
+      ),
+    ).toEqual({ author_id: aarav.author_id });
 
     // No account id anywhere in content, and no column that could hold one.
     const dump = await h.ownerPool.query(
@@ -90,7 +99,9 @@ describe('Postgres repositories', () => {
          SELECT * FROM content.listings) t
        UNION ALL SELECT row_to_json(c)::text FROM content.dm_conversations c
        UNION ALL SELECT row_to_json(m)::text FROM content.dm_messages m
-       UNION ALL SELECT row_to_json(r)::text FROM content.dm_reads r`,
+       UNION ALL SELECT row_to_json(r)::text FROM content.dm_reads r
+       UNION ALL SELECT row_to_json(x)::text FROM content.matches x
+       UNION ALL SELECT row_to_json(y)::text FROM content.match_requests y`,
     );
     const all = dump.rows.map((r) => r.j as string).join('\n');
     expect(all).not.toContain(kabir.account_id);

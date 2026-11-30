@@ -1,7 +1,7 @@
 # @circle/api
 
-Express 5 backend: Microsoft sign-in (accounts, sessions) and Buy & Sell (listings + DMs).
-Spec: `docs/TECH.md` (Auth, Buy & Sell API, State machines). Privacy rules: `docs/PRODUCT.md`.
+Express 5 backend: Microsoft sign-in (accounts, sessions), Buy & Sell (listings), Sports (matches +
+join requests), Rides (rides + seat requests), Lost & Found (posts + photos) and their DMs. Spec: `docs/TECH.md` (Auth, Buy & Sell API, Sports API, State machines). Privacy rules: `docs/PRODUCT.md`.
 
 ## Local setup
 
@@ -19,7 +19,7 @@ createdb circle && createdb circle_test      # circle_test is for `npm test`
 ```bash
 npm install
 npm run db:migrate   # applies apps/api/migrations/*.sql (tracked in public.schema_migrations)
-npm run db:seed      # 6 test students + a few listings (dev only, safe to re-run)
+npm run db:seed      # 6 test students, a few listings, matches, rides and lost & found posts (dev only, safe to re-run)
 npm run dev:api      # http://localhost:3000/api (restarts on change)
 npm run dev          # web app on http://localhost:5173; Vite proxies /api to the API
 ```
@@ -60,6 +60,36 @@ these, never as the owner.
   The app registration must list the redirect URI `${PUBLIC_ORIGIN}/api/auth/microsoft/callback`
   (locally `http://localhost:5173/api/auth/microsoft/callback`). A real session always wins over
   `X-Dev-User`.
+
+### Sports
+
+`/api/sports/*` (`matches`, `matches/:id/requests` for "I'm in", `matches/:id/conversation`,
+`requests/:id/accept|decline|withdraw`, `mine`) needs migration `003_sports.sql`. On an existing
+local database, just run `npm run db:migrate && npm run db:seed` again: the seed adds four games
+(times relative to now, in IST) and skips any its organizer already has upcoming. Try it:
+`curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/sports/matches`.
+
+### Rides
+
+`/api/rides*` (`GET /` and `POST /`, `GET /:id`, `POST /:id/requests` for "Ask for a seat",
+`requests/:id/accept|decline|withdraw`, `POST /:id/leave`, `mine`) needs migration `004_rides.sql`. `seatsTotal`
+counts the owner; accepting the last seat makes the ride `full` and auto-declines everyone still
+waiting (`declinedBecauseFull`), all under one row lock. Ride DMs then only accept messages from
+accepted riders and the owner with them (`canReply`; otherwise `POST /api/messages/:id/messages`
+answers 409). Leaving: an accepted rider can give the seat back before departure
+(`POST /api/rides/:id/leave` → 204; the request becomes `left` and a `full` ride reopens, under the
+same row lock; 403 for the owner, 409 unless accepted or once departed/closed). First names only, so staff can offer and ask for rides. As with Sports, run
+`npm run db:migrate && npm run db:seed`: the seed adds four rides (one full, with an auto-declined
+request) and skips any whose owner already has an upcoming ride to that destination. Try it:
+`curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/rides`.
+
+### Lost & Found
+
+`/api/lost/items*` (list, get, create, `PUT /:id/photo` with an `image/jpeg` body, `GET /:id/photo`,
+`POST /:id/resolve`, `POST /:id/conversation` with `{ answer }` for the check question) needs
+migration `005_lost_found.sql`. Run `npm run db:migrate && npm run db:seed` (the seed adds four
+posts, two anonymous). Photos are stored in Postgres without metadata. Try:
+`curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/lost/items`.
 
 ### Resetting an existing local database
 
@@ -103,7 +133,16 @@ Config errors name the bad variables, never their values.
   - `accounts`: identity (`identity` schema). Account state machine (`accountMachine.ts`).
     Others get an `AccountRef` (viewer) or a `PublicProfile` (first name + enrollment), keyed by author id.
   - `market`: listings and their state machine (`listingState.ts`). Staff can't list (403).
-  - `chat`: Buy & Sell DMs, read cursors. Uses market's `getSummary` and accounts' `getPublicProfile`.
+  - `sports`: matches and join requests, their state machines (`matchState.ts`, `requestState.ts`).
+    Shows first names only, so staff can organize and join.
+  - `rides`: rides and seat requests, `rideState.ts` and `requestState.ts` (seat requests have
+    their own machine: sports' join request plus `accepted → left → requested`). First names only. Exposes `getSummary` / `getRequestOf` / `canReply` for chat.
+  - `lostfound`: Lost & Found posts, photos (`photo.ts` strips JPEG metadata) and `itemState.ts`
+    (`open → resolved`, derived `expired`). Opens DMs through `DmDirectory`; exposes `getSummary` for chat.
+  - `chat`: DMs about a subject (listing, match, ride or lost & found post), read cursors, `canReply`. Owns
+    `DmDirectory`, which market, sports, rides and lostfound use to open DMs; reads subjects through its own
+    `ListingSubjects` / `MatchSubjects` / `RideSubjects` / `LostItemSubjects` ports (wired in `container.ts`), so it
+    imports none of them.
 - Content tables store **author ids** only, never account ids, and have no foreign keys into identity.
 - `migrations/`: plain SQL, applied in name order by `src/db/migrate.ts` (advisory lock).
 
@@ -111,6 +150,6 @@ Config errors name the bad variables, never their values.
 
 `npm test -w @circle/api` (needs local Postgres + Redis):
 
-- `src/**/*.test.ts`: unit tests on in-memory repositories (market, chat, accounts, dev login, config, seed).
+- `src/**/*.test.ts`: unit tests on in-memory repositories (market, sports, rides, chat, accounts, dev login, config, seed).
 - `test/**/*.test.ts`: integration tests on `circle_test` and Redis db 1 (sign-in flow, rejections,
-  sessions, HTTP security, roles and privacy, Buy & Sell on Postgres).
+  sessions, HTTP security, roles and privacy, Buy & Sell, Sports and Rides on Postgres).

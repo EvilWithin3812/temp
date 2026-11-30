@@ -1,4 +1,4 @@
-import type { ChatMessage, Listing, LostItem, Match, Notification, Plan, PlanMember, Ride, TopicId } from '@circle/shared';
+import type { JoinRequestStatus, Listing, LostItem, Match, Notification, Ride, TopicId } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
 
 /**
@@ -101,30 +101,52 @@ export function seedReplies(): ReplyRow[] {
   ];
 }
 
-const member = (authorId: string, isOrganizer = false): PlanMember => {
-  const who = IDENTITIES.find((i) => i.authorId === authorId)!;
-  return { memberId: `m_${authorId}`, displayName: who.firstName, course: who.course, year: who.year, isOrganizer };
-};
+/** A ride as stored: the owner is an author id; `members`, `isMine`, `myRequest` etc. are projected per viewer. */
+export interface RideRow extends Pick<Ride, 'id' | 'direction' | 'destination' | 'departAt' | 'windowEnd' | 'seatsTotal' | 'note' | 'meetPoint' | 'status'> {
+  ownerId: string;
+}
 
-export function seedRides(): Ride[] {
+/** A seat request: one per (ride, rider). Same machine as a join request (`@circle/shared` → sports). */
+export interface SeatRequestRow {
+  id: string;
+  rideId: string;
+  riderId: string;
+  status: JoinRequestStatus;
+  /** Declined automatically because the last seat was taken. */
+  declinedBecauseFull?: boolean;
+}
+
+/**
+ * `seatsTotal` counts the owner. Aarav's airport ride has Meera in it; my (Kabir's) DLF ride has
+ * Riya's request waiting (see seedSeatRequests + dm3); Ishaan's station ride is full with Dev.
+ */
+export function seedRides(): RideRow[] {
   return [
     {
-      id: 'ride1', direction: 'leaving', destination: 'IGI Airport, T3', departAt: at(6, 5, 30), windowEnd: at(6, 6, 0),
-      seatsTotal: 4, members: [member('a_451', true), member('a_213')], status: 'open', joinedByMe: false,
+      id: 'ride1', direction: 'leaving', destination: 'IGI Airport, T3', departAt: at(2, 5, 30), windowEnd: at(2, 6, 0),
+      seatsTotal: 4, status: 'open', ownerId: 'a_451',
       note: 'Booking an Uber XL around 5:20. Small bags only.', meetPoint: 'Main gate, security cabin',
     },
     {
-      id: 'ride2', direction: 'leaving', destination: 'Knowledge Park II Metro', departAt: at(0, 16, 45),
-      seatsTotal: 4, members: [member('a_332', true), member('a_118'), member('a_907')], status: 'open', joinedByMe: false, meetPoint: 'Gate 2',
+      id: 'ride2', direction: 'leaving', destination: 'Knowledge Park II Metro', departAt: at(1, 16, 45),
+      seatsTotal: 3, status: 'open', ownerId: 'a_213', meetPoint: 'Gate 2',
     },
     {
-      id: 'ride3', direction: 'leaving', destination: 'DLF Mall of India', departAt: at(0, 18, 0), windowEnd: at(0, 18, 30),
-      seatsTotal: 4, members: [member('a_118', true)], status: 'open', joinedByMe: false, meetPoint: 'Hostel circle',
+      id: 'ride3', direction: 'leaving', destination: 'DLF Mall of India', departAt: at(3, 18, 0), windowEnd: at(3, 18, 30),
+      seatsTotal: 4, status: 'open', ownerId: ME_AUTHOR_ID, meetPoint: 'Hostel circle',
     },
     {
-      id: 'ride4', direction: 'leaving', destination: 'New Delhi Railway Stn', departAt: at(5, 21, 0),
-      seatsTotal: 3, members: [member('a_213', true), member('a_451'), member('a_332')], status: 'full', joinedByMe: false, meetPoint: 'Main gate',
+      id: 'ride4', direction: 'leaving', destination: 'New Delhi Railway Stn', departAt: at(1, 21, 0),
+      seatsTotal: 2, status: 'full', ownerId: 'a_907', meetPoint: 'Main gate',
     },
+  ];
+}
+
+export function seedSeatRequests(): SeatRequestRow[] {
+  return [
+    { id: 'sr1', rideId: 'ride1', riderId: 'a_213', status: 'accepted' },
+    { id: 'sr2', rideId: 'ride3', riderId: 'a_332', status: 'requested' },
+    { id: 'sr3', rideId: 'ride4', riderId: 'a_118', status: 'accepted' },
   ];
 }
 
@@ -145,12 +167,19 @@ export function seedListings(): Listing[] {
   ];
 }
 
-/** A Buy & Sell DM: one per (listing, buyer). Participants are author ids, never emails. */
+/**
+ * A DM: one-to-one, about one subject. One per (listing, buyer), (match, player) or (ride, rider).
+ * `starterId` is the buyer / player / rider, `ownerId` the seller / organizer / ride owner. Author ids, never emails.
+ */
 export interface ConversationRow {
   id: string;
-  listingId: string;
-  buyerId: string;
-  sellerId: string;
+  subject:
+    | { kind: 'listing'; listingId: string }
+    | { kind: 'match'; matchId: string }
+    | { kind: 'ride'; rideId: string }
+    | { kind: 'lost'; itemId: string };
+  starterId: string;
+  ownerId: string;
   createdAt: string;
   /** Read cursor per participant: how many messages of this conversation they have seen. */
   readCount: Record<string, number>;
@@ -164,59 +193,78 @@ export interface DmRow {
   sentAt: string;
 }
 
-/** Riya asked about my (Kabir's) study lamp; I've read her first message, not the second. */
+/**
+ * Riya asked about my (Kabir's) study lamp; I've read her first message, not the second.
+ * She also asked to join my Cricket match, and for a seat on my DLF ride; I haven't read those yet.
+ */
 export function seedConversations(): ConversationRow[] {
-  return [{ id: 'dm1', listingId: 's5', buyerId: 'a_332', sellerId: ME_AUTHOR_ID, createdAt: minutesAgo(180), readCount: { a_332: 2, [ME_AUTHOR_ID]: 1 } }];
+  return [
+    { id: 'dm1', subject: { kind: 'listing', listingId: 's5' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(180), readCount: { a_332: 2, [ME_AUTHOR_ID]: 1 } },
+    { id: 'dm2', subject: { kind: 'match', matchId: 'm3' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(40), readCount: { a_332: 1, [ME_AUTHOR_ID]: 0 } },
+    { id: 'dm3', subject: { kind: 'ride', rideId: 'ride3' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(15), readCount: { a_332: 1, [ME_AUTHOR_ID]: 0 } },
+  ];
 }
 
 export function seedDms(): DmRow[] {
   return [
     { id: 'd1', conversationId: 'dm1', senderId: 'a_332', text: 'Hi! Is the study lamp still available?', sentAt: minutesAgo(180) },
     { id: 'd2', conversationId: 'dm1', senderId: 'a_332', text: 'Could I pick it up from B-block tonight?', sentAt: minutesAgo(25) },
+    { id: 'd3', conversationId: 'dm2', senderId: 'a_332', text: 'Can I join? I bowl medium pace.', sentAt: minutesAgo(40) },
+    { id: 'd4', conversationId: 'dm3', senderId: 'a_332', text: "Hi! Can I take a seat? I'll split the fare.", sentAt: minutesAgo(15) },
   ];
 }
 
-export function seedMatches(): Match[] {
+/** A match as stored: the organizer is an author id; `organizer`, `isMine` etc. are projected per viewer. */
+export interface MatchRow extends Pick<Match, 'id' | 'sport' | 'startsAt' | 'playersTotal' | 'playersIn' | 'venue' | 'level' | 'status'> {
+  organizerId: string;
+}
+
+/** A join request: one per (match, player). See `@circle/shared` → sports. */
+export interface JoinRequestRow {
+  id: string;
+  matchId: string;
+  playerId: string;
+  status: JoinRequestStatus;
+}
+
+/**
+ * Today at `hours`, or (late at night, once that's long gone) a couple of hours from now, so
+ * the "today" match never drops out of the list while someone is clicking around.
+ */
+function laterToday(hours: number, now = new Date()): string {
+  const iso = at(0, hours, 0, now);
+  return new Date(iso).getTime() > now.getTime() ? iso : new Date(now.getTime() + 2 * 3_600_000).toISOString();
+}
+
+export function seedMatches(): MatchRow[] {
   return [
-    { id: 'm1', sport: 'Badminton', startsAt: at(0, 19, 0), playersTotal: 4, members: [member('a_451', true), member('a_118'), member('a_907')], venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', joinedByMe: false },
-    { id: 'm2', sport: 'Football', startsAt: at(1, 6, 30), playersTotal: 10, members: [member('a_213', true), member('a_332'), member('a_118'), member('a_451'), member('a_907'), member('a_118'), member('a_451')].map((m, i) => ({ ...m, memberId: `${m.memberId}_${i}` })), venue: 'Main ground', level: 'Any level', status: 'recruiting', joinedByMe: false },
-    { id: 'm3', sport: 'Cricket', startsAt: at(6, 16, 0), playersTotal: 8, members: [member('a_907', true), member('a_332'), member('a_213'), member('a_118')], venue: 'Nets', level: 'Casual', status: 'recruiting', joinedByMe: false },
+    { id: 'm1', sport: 'Badminton', startsAt: laterToday(19), playersTotal: 4, playersIn: 3, venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', organizerId: 'a_451' },
+    { id: 'm2', sport: 'Football', startsAt: at(1, 18, 30), playersTotal: 10, playersIn: 7, venue: 'Main ground', level: 'Any level', status: 'recruiting', organizerId: 'a_213' },
+    // Mine (Kabir's): Riya asked to join, see seedJoinRequests + dm2.
+    { id: 'm3', sport: 'Cricket', startsAt: at(3, 16, 0), playersTotal: 8, playersIn: 5, venue: 'Nets', level: 'Casual', status: 'recruiting', organizerId: ME_AUTHOR_ID },
+    // Full: sorts below every recruiting match.
+    { id: 'm4', sport: 'Table tennis', startsAt: at(2, 17, 0), playersTotal: 2, playersIn: 2, venue: 'Sports complex', level: 'Any level', status: 'full', organizerId: 'a_907' },
   ];
 }
 
-export interface LostRow extends Omit<LostItem, 'author' | 'isMine'> {
+export function seedJoinRequests(): JoinRequestRow[] {
+  return [{ id: 'jr1', matchId: 'm3', playerId: 'a_332', status: 'requested' }];
+}
+
+export interface LostRow extends Omit<LostItem, 'author' | 'isMine' | 'conversationId' | 'hasPhoto' | 'status'> {
   authorId: string;
   anonymous: boolean;
+  status: 'open' | 'resolved';
+  /** A data URL, when a photo was added. */
+  photo?: string;
 }
 
 export function seedLostItems(): LostRow[] {
   return [
-    { id: 'l1', kind: 'found', what: 'Black earbuds case', where: 'Library stairs', when: hoursAgo(2), checkQuestion: 'What sticker is on the back?', imageLabel: 'Black earbuds case', authorId: 'a_907', anonymous: true, status: 'open', replyCount: 3 },
-    { id: 'l2', kind: 'lost', what: 'Blue steel bottle', where: 'Block C', when: hoursAgo(26), authorId: 'a_332', anonymous: true, status: 'open', replyCount: 0 },
-    { id: 'l3', kind: 'found', what: 'Student ID, CSE 2026', where: 'Mess counter', when: hoursAgo(5), checkQuestion: 'What is the enrollment number?', authorId: 'a_213', anonymous: false, status: 'open', replyCount: 1 },
-    { id: 'l4', kind: 'lost', what: 'Grey hoodie', where: 'Cricket nets', when: hoursAgo(50), authorId: 'a_118', anonymous: true, status: 'open', replyCount: 2 },
-  ];
-}
-
-export function seedPlans(): Plan[] {
-  return [
-    { id: 'plan_m1', kind: 'match', refId: 'm1', title: 'Badminton doubles', subtitle: 'Indoor court 2 · 4 of 4, match on', startsAt: at(0, 19, 0), unread: 0, muted: false, isOrganizer: false, chat: 'active' },
-    { id: 'plan_ride1', kind: 'ride', refId: 'ride1', title: 'IGI Airport ride', subtitle: 'Main gate · 2 of 4 seats', startsAt: at(6, 5, 30), unread: 2, muted: false, isOrganizer: false, chat: 'active' },
-    { id: 'plan_m2', kind: 'match', refId: 'm2', title: '5-a-side football', subtitle: 'Main ground · 7 of 10', startsAt: at(8, 6, 30), unread: 0, muted: true, isOrganizer: false, chat: 'active' },
-  ];
-}
-
-export function seedMessages(): ChatMessage[] {
-  const m = (id: string, planId: string, from: string, mins: number, text: string): ChatMessage =>
-    ({ id, planId, from, mine: false, text, sentAt: minutesAgo(mins) });
-  return [
-    m('c1', 'plan_ride1', 'Aarav', 300, 'Booking an Uber XL around 5:20. Main gate, by the security cabin.'),
-    m('c2', 'plan_ride1', 'Meera', 280, 'Perfect, my flight is 9:40.'),
-    m('c3', 'plan_ride1', 'Meera', 279, 'One cabin bag and a backpack okay?'),
-    m('c4', 'plan_ride1', 'Aarav', 200, 'Yep, just no big suitcases.'),
-    m('c5', 'plan_ride1', 'Aarav', 30, "Welcome! Around ₹850 total, we'll split after."),
-    m('c6', 'plan_m1', 'Aarav', 90, 'Court 2 is booked from 7. Bring your own shuttles.'),
-    m('c7', 'plan_m2', 'Meera', 600, 'Bibs are with me. See you at 6:30.'),
+    { id: 'l1', kind: 'found', what: 'Black earbuds case', where: 'Library stairs', when: hoursAgo(2), createdAt: hoursAgo(2), checkQuestion: 'What sticker is on the back?', authorId: 'a_907', anonymous: true, status: 'open' },
+    { id: 'l2', kind: 'lost', what: 'Blue steel bottle', where: 'Block C', when: hoursAgo(26), createdAt: hoursAgo(25), authorId: 'a_332', anonymous: true, status: 'open' },
+    { id: 'l3', kind: 'found', what: 'Student ID, CSE 2026', where: 'Mess counter', when: hoursAgo(5), createdAt: hoursAgo(5), checkQuestion: 'What is the enrollment number?', authorId: 'a_213', anonymous: false, status: 'open' },
+    { id: 'l4', kind: 'lost', what: 'Grey hoodie', where: 'Cricket nets', when: hoursAgo(50), createdAt: hoursAgo(48), authorId: 'a_118', anonymous: true, status: 'open' },
   ];
 }
 

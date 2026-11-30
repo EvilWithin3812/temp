@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { PlanMember, Ride } from '@circle/shared';
+import type { Ride, RideMember } from '@circle/shared';
 import { matchesDestination, matchesWhen } from './filters';
 import { matchAction, needLabel } from './matchView';
-import { longDate, memberMeta, ordinal, rideAction, rideHeading, rideTimeLine, seatsLeftLabel, seatStatusLabel, shortDay, splitClock } from './rideView';
+import {
+  isRideFull, longDate, ownerName, rideAction, rideHeading, rideTimeLine, seatCount, seatsLeftLabel, seatStatusLabel, shortDay, splitClock,
+} from './rideView';
 import { parseSection } from './sections';
 
 // Sunday 29 November 2026, 10:00 local time.
 const now = new Date(2026, 10, 29, 10, 0);
 const iso = (y: number, m: number, d: number, h = 9, min = 0) => new Date(y, m, d, h, min).toISOString();
-const member = (over: Partial<PlanMember> = {}): PlanMember => ({ memberId: 'm', displayName: 'Aarav', isOrganizer: false, ...over });
+const member = (over: Partial<RideMember> = {}): RideMember => ({ name: 'Meera', isOrganizer: false, ...over });
 
 describe('explore sections', () => {
   it('defaults to rides and rejects unknown sections', () => {
@@ -46,25 +48,58 @@ describe('explore filters', () => {
 describe('ride view', () => {
   const ride = (over: Partial<Ride> = {}): Ride => ({
     id: 'r', direction: 'leaving', destination: 'IGI Airport, T3', departAt: iso(2026, 11, 5, 5, 30), windowEnd: iso(2026, 11, 5, 6, 0),
-    seatsTotal: 4, members: [member({ isOrganizer: true }), member()], status: 'open', joinedByMe: false, ...over,
+    seatsTotal: 4, members: [member({ name: 'Aarav', isOrganizer: true }), member()], status: 'open',
+    isMine: false, myRequest: 'none', conversationId: null, ...over,
+  });
+  type A = Parameters<typeof rideAction>[0];
+  const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => rideAction({ status, myRequest, isMine });
+
+  it('my own ride is "yours" while it is on', () => {
+    expect(act('open', 'none', true)).toBe('yours');
+    expect(act('full', 'none', true)).toBe('yours');
+    expect(act('closed', 'none', true)).toBe('yours');
+    expect(act('completed', 'none', true)).toBe('completed');
+    expect(act('cancelled', 'none', true)).toBe('cancelled');
   });
 
-  it('derives the one action a student has', () => {
-    expect(rideAction(ride())).toBe('join');
-    expect(rideAction(ride({ status: 'full' }))).toBe('full');
-    expect(rideAction(ride({ status: 'closed' }))).toBe('closed');
-    expect(rideAction(ride({ status: 'completed' }))).toBe('completed');
-    expect(rideAction(ride({ joinedByMe: true, status: 'full' }))).toBe('open_chat');
-    expect(rideAction(ride({ joinedByMe: true, status: 'cancelled' }))).toBe('cancelled');
+  it('offers Ask for a seat only while open, also after a decline', () => {
+    expect(act('open', 'none')).toBe('request');
+    expect(act('open', 'declined')).toBe('request');
   });
 
-  it('labels seats', () => {
-    expect(seatsLeftLabel(ride())).toBe('2 seats left');
-    expect(seatsLeftLabel(ride({ seatsTotal: 3 }))).toBe('1 seat left');
-    expect(seatsLeftLabel(ride({ seatsTotal: 2 }))).toBe('No seats left');
-    expect(seatStatusLabel(ride())).toBe('2 left');
-    expect(seatStatusLabel(ride({ status: 'full' }))).toBe('Full');
-    expect(seatStatusLabel(ride({ status: 'closed' }))).toBe('Closed');
+  it('opens the DM once I have asked or am in', () => {
+    expect(act('open', 'requested')).toBe('requested');
+    expect(act('closed', 'requested')).toBe('requested');
+    expect(act('open', 'accepted')).toBe('accepted');
+    expect(act('full', 'accepted')).toBe('accepted');
+  });
+
+  it('a full ride I am not in has no way to contact the owner', () => {
+    expect(act('full', 'none')).toBe('full');
+    expect(act('full', 'declined')).toBe('full');
+  });
+
+  it('closed, cancelled and completed rides are muted labels', () => {
+    expect(act('closed', 'none')).toBe('closed');
+    expect(act('closed', 'declined')).toBe('closed');
+    expect(act('cancelled', 'accepted')).toBe('cancelled');
+    expect(act('completed', 'accepted')).toBe('completed');
+  });
+
+  it('labels seats: the owner counts as one', () => {
+    expect(seatsLeftLabel(seatCount(ride()))).toBe('2 seats left');
+    expect(seatsLeftLabel(seatCount(ride({ seatsTotal: 3 })))).toBe('1 seat left');
+    expect(seatsLeftLabel(seatCount(ride({ seatsTotal: 2 })))).toBe('No seats left');
+    expect(seatsLeftLabel({ seatsTotal: 4, seatsTaken: 2, status: 'full' })).toBe('No seats left');
+    expect(seatStatusLabel(seatCount(ride()))).toBe('2 left');
+    expect(seatStatusLabel(seatCount(ride({ status: 'full' })))).toBe('Full');
+    expect(seatStatusLabel(seatCount(ride({ status: 'closed' })))).toBe('Closed');
+    expect(seatStatusLabel(seatCount(ride({ status: 'completed' })))).toBe('Left');
+    expect(isRideFull({ seatsTotal: 2, seatsTaken: 2, status: 'open' })).toBe(true);
+  });
+
+  it('names the owner by first name', () => {
+    expect(ownerName(ride())).toBe('Aarav');
   });
 
   it('formats time-first labels', () => {
@@ -82,23 +117,35 @@ describe('ride view', () => {
     expect(rideTimeLine(ride({ windowEnd: undefined }))).toBe('Leaving campus at 5:30 AM');
     expect(rideTimeLine(ride({ direction: 'returning', windowEnd: undefined }))).toBe('Leaving IGI Airport, T3 at 5:30 AM');
   });
-
-  it('shows only the profile fields a member allows', () => {
-    expect(memberMeta(member({ course: 'CSE', year: 3, isOrganizer: true }))).toBe('CSE · 3rd year · organizer');
-    expect(memberMeta(member({ year: 2 }))).toBe('2nd year');
-    expect(memberMeta(member())).toBe('');
-    expect([1, 2, 3, 4, 11, 12, 13, 21].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st']);
-  });
 });
 
 describe('match view', () => {
-  const m = { playersTotal: 4, members: [member(), member()] };
-  it('derives actions and need', () => {
-    expect(matchAction({ status: 'recruiting', joinedByMe: false })).toBe('join');
-    expect(matchAction({ status: 'recruiting', joinedByMe: true })).toBe('open_chat');
-    expect(matchAction({ status: 'full', joinedByMe: false })).toBe('full');
-    expect(matchAction({ status: 'cancelled', joinedByMe: true })).toBe('cancelled');
-    expect(needLabel(m)).toBe('Need 2');
-    expect(needLabel({ ...m, playersTotal: 2 })).toBe('Full');
+  type A = Parameters<typeof matchAction>[0];
+  const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => matchAction({ status, myRequest, isMine });
+
+  it('my own match is "yours" while it is on', () => {
+    expect(act('recruiting', 'none', true)).toBe('yours');
+    expect(act('full', 'none', true)).toBe('yours');
+    expect(act('played', 'none', true)).toBe('played');
+    expect(act('cancelled', 'none', true)).toBe('cancelled');
+  });
+
+  it('derives the player actions from the request and the match status', () => {
+    expect(act('recruiting', 'none')).toBe('join');
+    expect(act('recruiting', 'requested')).toBe('requested');
+    expect(act('full', 'requested')).toBe('requested');
+    expect(act('recruiting', 'accepted')).toBe('accepted');
+    expect(act('full', 'accepted')).toBe('accepted');
+    expect(act('recruiting', 'declined')).toBe('ask_again');
+    expect(act('full', 'declined')).toBe('message');
+    expect(act('full', 'none')).toBe('message');
+    expect(act('played', 'accepted')).toBe('played');
+    expect(act('cancelled', 'requested')).toBe('cancelled');
+  });
+
+  it('shows Need N, or Full', () => {
+    expect(needLabel({ playersTotal: 4, playersIn: 2, status: 'recruiting' })).toBe('Need 2');
+    expect(needLabel({ playersTotal: 4, playersIn: 4, status: 'full' })).toBe('Full');
+    expect(needLabel({ playersTotal: 4, playersIn: 3, status: 'full' })).toBe('Full');
   });
 });

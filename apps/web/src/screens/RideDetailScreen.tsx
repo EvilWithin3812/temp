@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api';
 import { EmptyState, IconButton, Screen, TopBar } from '../ui';
-import { useRide } from '../features/explore/hooks';
+import { useRide } from '../features/rides/hooks';
 import { RideDetail } from '../features/explore/RideDetail';
 
 /** `/rides/:rideId`: one ride, opened from an Explore card or right after posting it. */

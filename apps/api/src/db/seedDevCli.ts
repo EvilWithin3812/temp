@@ -18,7 +18,7 @@ try {
   // The seed never suspends or deactivates anyone, so there are no sessions to revoke.
   const services = createModuleServices(repos, { now: systemClock, onRevoked: async () => {} });
   const result = await seedDev(repos, services);
-  console.warn(`Seeded ${result.accounts} dev accounts, ${result.listings} new listings.`);
+  console.warn(`Seeded ${result.accounts} dev accounts, ${result.listings} new listings, ${result.matches} new matches, ${result.rides} new rides, ${result.lostItems} new lost & found posts.`);
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   process.exitCode = 1;
