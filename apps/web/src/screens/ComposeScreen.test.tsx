@@ -26,7 +26,8 @@ describe('Compose', () => {
     expect(screen.getByRole('button', { name: 'Add 1 more option' })).toBeDisabled();
     await user.type(screen.getByRole('textbox', { name: 'Option 3' }), 'South mess');
     expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
-  });
+    // Types ~70 characters one by one; under a full parallel run that can exceed the 5 s default.
+  }, 20_000);
 
   it('lets staff post only anonymously', async () => {
     renderApp({ path: '/compose', api: mockApiWithAuth({ getMe: async () => staffMe }) });
