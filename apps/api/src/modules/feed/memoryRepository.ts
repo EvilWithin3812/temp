@@ -54,6 +54,22 @@ export function createMemoryFeedRepository(): FeedRepository {
         .slice(0, limit)
         .map(copy);
     },
+    async countPublishedSince(since, flair) {
+      return [...posts.values()].filter(
+        (r) => r.status === 'published' && r.createdAt.getTime() > since.getTime() && (!flair || r.flair === flair),
+      ).length;
+    },
+    async publishedIdsByAuthor(authorId) {
+      return [...posts.values()].filter((r) => r.authorId === authorId && r.status === 'published').map((r) => r.id);
+    },
+    async publishedTexts(ids) {
+      const out = new Map<string, string>();
+      for (const id of ids) {
+        const r = posts.get(id);
+        if (r && r.status === 'published') out.set(id, r.text);
+      }
+      return out;
+    },
     async listSaved(authorId, limit) {
       return [...saves.entries()]
         .filter(([key]) => key.startsWith(`${authorId}:`))

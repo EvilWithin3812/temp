@@ -97,6 +97,17 @@ describe('polls (through the feed)', () => {
     await feed().remove(kabir, p.id);
     await expect(feed().vote(aarav, p.id, p.poll!.options[0]!.id)).rejects.toMatchObject({ code: 'not_found' });
   });
+
+  it('tells which polls have ended, with their ends_at (for the bell)', async () => {
+    const day = await feed().create(kabir, pollPost());
+    const week = await feed().create(kabir, pollPost({ pollDays: 7 }));
+    const plain = await feed().create(kabir, { flair: 'rant', text: 'no poll', anonymous: true });
+    const ids = [day.id, week.id, plain.id, UNKNOWN];
+    expect(await h.services.polls.endedAmong(ids)).toEqual(new Map());
+    expect(await h.services.polls.endedAmong([])).toEqual(new Map());
+    h.clock.advance(DAY_MS);
+    expect(await h.services.polls.endedAmong(ids)).toEqual(new Map([[day.id, new Date(day.poll!.endsAt)]]));
+  });
 });
 
 describe('polls API', () => {

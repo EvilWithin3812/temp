@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { systemClock } from '../clock';
 import { createMemoryRepositories, createModuleServices } from '../container';
+import { createLogger } from '../log';
 import { DEV_ACCOUNTS } from '../modules/accounts';
 import { seedDev, DEV_LISTINGS, DEV_LOST_ITEMS, DEV_MATCHES, DEV_POSTS, DEV_RIDES, istTime } from './devSeed';
 
 describe('dev seed', () => {
   it('is idempotent', async () => {
     const repos = createMemoryRepositories();
-    const services = createModuleServices(repos, { now: systemClock, onRevoked: async () => {} });
+    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {} });
     expect(await seedDev(repos, services)).toEqual({
       accounts: 6,
       listings: DEV_LISTINGS.length,
@@ -77,7 +78,7 @@ describe('dev seed', () => {
 
   it('seeds feed posts with upvotes, anonymous unless chosen otherwise', async () => {
     const repos = createMemoryRepositories();
-    const services = createModuleServices(repos, { now: systemClock, onRevoked: async () => {} });
+    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {} });
     await seedDev(repos, services);
     const kabir = await services.accounts.findByEnrollment('E23BBAU0107');
     if (!kabir) throw new Error('missing');
@@ -105,6 +106,13 @@ describe('dev seed', () => {
       parentId: first.id,
       replyingTo: { author: { kind: 'anon_label', label: 2 }, isOp: false },
     });
+
+    // The two replies to Kabir's post ring his bell; his own reply in the thread doesn't.
+    const bell = await services.notifications.list(kabir);
+    expect(bell.map((n) => [n.kind, n.href, n.read])).toEqual([
+      ['reply_to_post', `/post/${library!.id}`, false],
+      ['reply_to_post', `/post/${library!.id}`, false],
+    ]);
   });
 
   it('schedules seeded games in Indian time, never in the past', () => {
@@ -118,7 +126,7 @@ describe('dev seed', () => {
 
   it('makes active student accounts with a dev oid, a masked email and an author id', async () => {
     const repos = createMemoryRepositories();
-    const services = createModuleServices(repos, { now: systemClock, onRevoked: async () => {} });
+    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {} });
     await seedDev(repos, services);
     for (const dev of DEV_ACCOUNTS) {
       const account = await repos.accounts.findByOid(`dev:${dev.enrollment}`);

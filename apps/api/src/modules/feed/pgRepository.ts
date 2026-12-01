@@ -85,6 +85,29 @@ export function createPgFeedRepository(db: Db): FeedRepository {
       );
       return rows.map(toRecord);
     },
+    async countPublishedSince(since, flair) {
+      const { rows } = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM content.posts
+         WHERE status = 'published' AND created_at > $1 AND ($2::text IS NULL OR flair = $2)`,
+        [since, flair ?? null],
+      );
+      return rows[0]?.n ?? 0;
+    },
+    async publishedIdsByAuthor(authorId) {
+      const { rows } = await db.query<{ id: string }>(
+        `SELECT id FROM content.posts WHERE author_id = $1 AND status = 'published'`,
+        [authorId],
+      );
+      return rows.map((r) => r.id);
+    },
+    async publishedTexts(ids) {
+      if (ids.length === 0) return new Map();
+      const { rows } = await db.query<{ id: string; text: string }>(
+        `SELECT id, text FROM content.posts WHERE id = ANY($1::uuid[]) AND status = 'published'`,
+        [ids],
+      );
+      return new Map(rows.map((r) => [r.id, r.text]));
+    },
     async listSaved(authorId, limit) {
       const { rows } = await db.query<PostRow>(
         `SELECT ${COLUMNS} FROM content.post_saves s JOIN content.posts p ON p.id = s.post_id

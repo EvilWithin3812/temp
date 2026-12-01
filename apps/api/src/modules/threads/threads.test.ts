@@ -170,6 +170,25 @@ describe('threads service', () => {
     expect((await h.services.feed.list(riya, { sort: 'new' })).posts[0]?.replyCount).toBe(1);
     expect(await threads.countFor([postId, UNKNOWN])).toEqual(new Map([[postId, 1], [UNKNOWN, 0]]));
   });
+
+  it('an admin removes any reply (published → removed), looking nobody up', async () => {
+    const top = await say(aarav, { text: 'harmful', anonymous: false });
+    const child = await say(meera, { replyToId: top.id });
+    const accounts = h.services.accounts as unknown as Record<string, unknown>;
+    const spies = Object.keys(accounts)
+      .filter((k) => typeof accounts[k] === 'function')
+      .map((k) => vi.spyOn(accounts as Record<string, () => unknown>, k));
+
+    await threads.adminRemove(postId, top.id);
+    await expect(threads.adminRemove(postId, top.id)).rejects.toMatchObject({ code: 'conflict' });
+    await expect(threads.adminRemove(postId, UNKNOWN)).rejects.toMatchObject({ code: 'not_found' });
+    const other = (await h.services.feed.create(meera, postInput())).id;
+    await expect(threads.adminRemove(other, child.id)).rejects.toMatchObject({ code: 'not_found' });
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+
+    const list = await threads.list(riya, postId, 'top');
+    expect(list.map((r) => [r.id, r.deleted, r.text])).toEqual([[top.id, true, ''], [child.id, false, 'Yes, till 2 am']]);
+  });
 });
 
 describe('threads privacy', () => {
@@ -180,6 +199,7 @@ describe('threads privacy', () => {
       repo: createMemoryThreadsRepository(),
       posts: createPostLookup(h.repos.feed),
       accounts: { getPublicProfiles },
+      notifications: h.services.notifications,
       now: h.clock.now,
     });
     const [kabir, aarav, meera] = [KABIR, AARAV, MEERA].map((e) => h.seeded.find((r) => r.enrollment === e)!) as [Viewer, Viewer, Viewer];

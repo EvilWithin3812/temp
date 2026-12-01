@@ -106,6 +106,26 @@ post) need migrations `007_threads.sql` and `008_polls.sql`. Run `npm run db:mig
 db:seed` (the seed adds a thread under the library question and a mess-day poll). Try:
 `curl -H "X-Dev-User: E24BBAU0332" "http://localhost:3000/api/feed/posts/<id>/replies?sort=top"`.
 
+### Notifications and New posts ↑
+
+The bell (`GET /api/notifications` → newest 50, `POST /api/notifications/read` → 204 marks all
+mine read) needs migration `009_notifications.sql`. A reply to your post or to your reply
+notifies you (never says who); "Your poll ended" is created when you open the bell, once per
+poll (no scheduled jobs yet). `GET /api/feed/posts/new-count?since=<ISO>&flair=` → `{ count }`
+of newer published posts; every feed page carries `asOf` to use as `since`. After `npm run
+db:migrate && npm run db:seed`, Kabir has two: `curl -H "X-Dev-User: E23BBAU0107"
+http://localhost:3000/api/notifications`.
+
+### Removing a harmful post or reply (admin)
+
+```bash
+npm run admin:remove -- post <postId>
+npm run admin:remove -- reply <postId> <replyId>
+```
+
+Uses the `.env` database URLs (the app roles). `published → removed` through the feed and threads
+services; it never looks up or prints who wrote it, only "Removed post <id>." or why not.
+
 ### Resetting an existing local database
 
 Nothing is deployed, so the migrations were rewritten into one fresh set. If your `circle`

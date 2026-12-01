@@ -45,9 +45,13 @@ export interface ViewerMarks {
 /** What threads may know about a post: its author (for the OP rule) and whether it was anonymous. */
 export type ThreadPost = { authorId: string; anonymous: boolean };
 
-/** What other modules may know about a post: published posts only. */
+/** What other modules may know about posts: published posts only (threads, notifications). */
 export interface PostLookup {
   forThread(postId: string): Promise<ThreadPost | null>;
+  /** Ids of the author's published posts. */
+  publishedIdsBy(authorId: string): Promise<string[]>;
+  /** Text of the published ones among `postIds` (others are absent). */
+  publishedTexts(postIds: readonly string[]): Promise<Map<string, string>>;
 }
 
 /** Published replies per post (threads' service satisfies it). */

@@ -49,6 +49,13 @@ import {
   type MarketService,
 } from './modules/market';
 import {
+  createMemoryNotificationsRepository,
+  createNotificationsService,
+  createPgNotificationsRepository,
+  type NotificationsRepository,
+  type NotificationsService,
+} from './modules/notifications';
+import {
   createMemoryPollsRepository,
   createPgPollsRepository,
   createPollsService,
@@ -86,6 +93,7 @@ export interface Repositories {
   feed: FeedRepository;
   threads: ThreadsRepository;
   polls: PollsRepository;
+  notifications: NotificationsRepository;
   chat: ChatRepository;
   /** Writes across content repositories as one unit (a post and its poll). */
   transaction: UnitOfWork;
@@ -101,6 +109,7 @@ export interface ModuleServices {
   feed: FeedService;
   threads: ThreadsService;
   polls: PollsService;
+  notifications: NotificationsService;
   chat: ChatService;
 }
 
@@ -117,10 +126,12 @@ export interface Services extends ModuleServices {
  * (Rides reuses sports' join-request state machine for seat requests.)
  * Feed: threads reads posts through the feed's `PostLookup`; the feed gets reply counts and polls
  * through its `ReplyCounts` and `PostPolls` ports, which the threads and polls services satisfy.
+ * Notifications: threads sends through its `NotificationSender`; it reads posts through the same
+ * `PostLookup` and ended polls through its `EndedPolls` port (the polls service). It imports none of them.
  */
 export function createModuleServices(
   repos: Repositories,
-  opts: { now: Clock; onRevoked: (accountId: string) => Promise<void> },
+  opts: { now: Clock; log: Logger; onRevoked: (accountId: string) => Promise<void> },
 ): ModuleServices {
   const accounts = createAccountsService({ repo: repos.accounts, now: opts.now, onRevoked: opts.onRevoked });
   const dms = createDmDirectory({ repo: repos.chat, now: opts.now });
@@ -128,8 +139,10 @@ export function createModuleServices(
   const sports = createSportsService({ repo: repos.sports, accounts, dms, now: opts.now });
   const rides = createRidesService({ repo: repos.rides, accounts, dms, now: opts.now });
   const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, now: opts.now });
-  const threads = createThreadsService({ repo: repos.threads, posts: createPostLookup(repos.feed), accounts, now: opts.now });
+  const posts = createPostLookup(repos.feed);
   const polls = createPollsService({ repo: repos.polls, now: opts.now });
+  const notifications = createNotificationsService({ repo: repos.notifications, posts, polls, log: opts.log, now: opts.now });
+  const threads = createThreadsService({ repo: repos.threads, posts, accounts, notifications, now: opts.now });
   const feed = createFeedService({
     repo: repos.feed,
     accounts,
@@ -147,7 +160,7 @@ export function createModuleServices(
     accounts,
     now: opts.now,
   });
-  return { accounts, market, sports, rides, lostFound, feed, threads, polls, chat };
+  return { accounts, market, sports, rides, lostFound, feed, threads, polls, notifications, chat };
 }
 
 /** Everything the app needs: the modules plus auth (sessions and sign-in flows live in Redis). */
@@ -163,6 +176,7 @@ export function createServices(deps: {
   const sessions = createSessionStore(deps.redis);
   const modules = createModuleServices(deps.repos, {
     now: deps.now,
+    log: deps.log,
     onRevoked: (accountId) => sessions.destroyAll(accountId),
   });
   const auth = createAuthService({
@@ -188,6 +202,7 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
     feed: createPgFeedRepository(content),
     threads: createPgThreadsRepository(content),
     polls: createPgPollsRepository(content),
+    notifications: createPgNotificationsRepository(content),
     chat: createPgChatRepository(pools.content),
     transaction: content,
   };
@@ -203,6 +218,7 @@ export function createMemoryRepositories(): Repositories {
     feed: createMemoryFeedRepository(),
     threads: createMemoryThreadsRepository(),
     polls: createMemoryPollsRepository(),
+    notifications: createMemoryNotificationsRepository(),
     chat: createMemoryChatRepository(),
     transaction: memoryUnitOfWork,
   };

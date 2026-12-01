@@ -5,6 +5,7 @@ import { AppError } from '../../http/errors';
 import type { AccountsService, PublicProfile } from '../accounts';
 import type { Viewer } from '../auth';
 import type { PostLookup, ThreadPost } from '../feed';
+import type { NotificationSender } from '../notifications';
 import { transitionReply } from './replyState';
 import type { ThreadsRepository } from './repository';
 import type { ReplyRecord } from './types';
@@ -16,7 +17,9 @@ import type { ReplyRecord } from './types';
  *   shows who it answers (`replyingTo`).
  * - Anonymous replies show the author's Anon N for this thread (stable, per post only); the post's
  *   author is OP and shows as "Anonymous". Staff and faculty always reply anonymously.
- * - The author deletes (published → removed): it shows "deleted", replies under it stay.
+ * - The author deletes (published → removed): it shows "deleted", replies under it stay. An admin
+ *   removes any reply the same way, with no viewer and no lookup of who wrote it (step 7).
+ * - A new reply notifies the author of what it answers, through the `NotificationSender` port.
  * Rate limits are per account, in the routes (`accountRateLimit`).
  */
 export interface ThreadsService {
@@ -30,12 +33,15 @@ export interface ThreadsService {
   setUpvote(viewer: Viewer, postId: string, replyId: string, on: boolean): Promise<Reply>;
   /** Published replies per post, 0 for none (the feed's `ReplyCounts`). */
   countFor(postIds: readonly string[]): Promise<Map<string, number>>;
+  /** Admin remove (the `admin:remove` command): published → removed. 404 if unknown or in another post; 409 if already removed. */
+  adminRemove(postId: string, replyId: string): Promise<void>;
 }
 
 export interface ThreadsServiceDeps {
   repo: ThreadsRepository;
   posts: PostLookup;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
+  notifications: NotificationSender;
   now: Clock;
 }
 
@@ -58,7 +64,7 @@ function orderThread(rows: ReplyRecord[], sort: ReplySort): ReplyRecord[] {
   return firstLevel.flatMap((r) => [r, ...(children.get(r.id) ?? [])]);
 }
 
-export function createThreadsService({ repo, posts, accounts, now }: ThreadsServiceDeps): ThreadsService {
+export function createThreadsService({ repo, posts, accounts, notifications, now }: ThreadsServiceDeps): ThreadsService {
   /** How everyone in the thread sees a reply's author. */
   function publicOf(r: ReplyRecord, op: ThreadPost, profiles: Map<string, PublicProfile>) {
     // On an anonymous post, a reply with the author's name is never marked OP: that would show
@@ -152,6 +158,14 @@ export function createThreadsService({ repo, posts, accounts, now }: ThreadsServ
         // The post's author is OP, never Anon N.
         { withLabel: anonymous && viewer.authorId !== op.authorId },
       );
+      // Never throws (see NotificationSender): the reply stands even if the bell misses it.
+      await notifications.replyCreated({
+        postId,
+        replyId: row.id,
+        replierAuthorId: viewer.authorId,
+        postAuthorId: op.authorId,
+        replyToAuthorId: target ? target.authorId : null,
+      });
       return toReply(viewer, op, row);
     },
 
@@ -175,6 +189,13 @@ export function createThreadsService({ repo, posts, accounts, now }: ThreadsServ
     async countFor(postIds) {
       const counts = await repo.countPublished(postIds);
       return new Map(postIds.map((id) => [id, counts.get(id) ?? 0]));
+    },
+
+    async adminRemove(postId, replyId) {
+      const row = await repo.findById(replyId);
+      if (!row || row.postId !== postId) throw replyNotFound();
+      transitionReply(row.status, 'removed');
+      if (!(await repo.remove(replyId, now()))) throw replyNotFound();
     },
   };
 }

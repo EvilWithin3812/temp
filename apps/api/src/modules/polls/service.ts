@@ -2,7 +2,7 @@ import type { PollDays, PollView } from '@circle/shared';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import type { Viewer } from '../auth';
-import { assertCanVote, pollEndsAt, pollStatus } from './pollState';
+import { assertCanVote, pollEndsAt, pollPhase, pollStatus } from './pollState';
 import type { PollsRepository } from './repository';
 import type { PollRecord } from './types';
 
@@ -21,6 +21,8 @@ export interface PollsService {
    * poll has closed or the person already voted. The caller checks the post is published.
    */
   vote(viewer: Viewer, postId: string, optionId: string): Promise<void>;
+  /** Post id → `ends_at`, for those of `postIds` whose poll has closed (notifications' `EndedPolls`). */
+  endedAmong(postIds: readonly string[]): Promise<Map<string, Date>>;
 }
 
 export interface PollsServiceDeps {
@@ -60,6 +62,13 @@ export function createPollsService({ repo, now }: PollsServiceDeps): PollsServic
       assertCanVote(poll.endsAt, at, choices.has(postId));
       // A concurrent second vote loses at the database: same answer as voting twice.
       if (!(await repo.vote(postId, viewer.authorId, optionId, at))) throw new AppError('conflict', 'You already voted.');
+    },
+
+    async endedAmong(postIds) {
+      if (postIds.length === 0) return new Map();
+      const at = now();
+      const polls = await repo.findByPosts(postIds);
+      return new Map(polls.filter((p) => pollPhase(p.endsAt, at) === 'closed').map((p) => [p.postId, p.endsAt]));
     },
   };
 }

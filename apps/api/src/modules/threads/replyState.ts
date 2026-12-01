@@ -4,7 +4,7 @@ import { AppError } from '../../http/errors';
  * Reply lifecycle (docs/TECH.md → State machines → Reply). Owned by the threads module; only its
  * service changes a reply's status, and only through `transitionReply()`.
  *
- *   published → removed   (the author deletes it)
+ *   published → removed   (the author deletes it, or an admin removes it: `npm run admin:remove`)
  *
  * `removed` is final. A removed reply still shows in its thread as "deleted" (no text, same
  * author label and upvotes), so replies under it keep their place.

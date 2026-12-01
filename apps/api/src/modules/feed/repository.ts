@@ -1,3 +1,4 @@
+import type { FlairId } from '@circle/shared';
 import type { FeedFilter, NewPost, PostRecord, ViewerMarks } from './types';
 
 export interface FeedRepository {
@@ -12,6 +13,12 @@ export interface FeedRepository {
   listFeed(filter: FeedFilter): Promise<PostRecord[]>;
   /** The author's published posts, newest first, at most `limit`. */
   listByAuthor(authorId: string, limit: number): Promise<PostRecord[]>;
+  /** Published posts created strictly after `since`, with that flair if given ("New posts ↑"). */
+  countPublishedSince(since: Date, flair?: FlairId): Promise<number>;
+  /** Ids of every published post of the author. */
+  publishedIdsByAuthor(authorId: string): Promise<string[]>;
+  /** Text of the published ones among `ids`. */
+  publishedTexts(ids: readonly string[]): Promise<Map<string, string>>;
   /** Published posts the person saved, most recently saved first, at most `limit`. */
   listSaved(authorId: string, limit: number): Promise<PostRecord[]>;
   /** `published → removed` only if still published (no lost updates); null otherwise. */

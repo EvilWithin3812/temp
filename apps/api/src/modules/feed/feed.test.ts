@@ -1,4 +1,14 @@
-import { FEED_LIMITS, FEED_PAGE_SIZE, feedPage, hotScore, MY_LISTS_MAX, post, type CreatePostInput, type FeedQueryInput } from '@circle/shared';
+import {
+  FEED_LIMITS,
+  FEED_PAGE_SIZE,
+  feedPage,
+  hotScore,
+  MY_LISTS_MAX,
+  newPostsCount,
+  post,
+  type CreatePostInput,
+  type FeedQueryInput,
+} from '@circle/shared';
 import { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testEnv } from '../../../test/env';
@@ -198,6 +208,43 @@ describe('feed service', () => {
     expect((await feed.mine(kabir)).map((p) => [p.text, p.isMine])).toEqual([['b', true], ['a', true]]);
   });
 
+  it('stamps every page with the server time it was read (the next "New posts ↑" since)', async () => {
+    const asOf = h.clock.now().toISOString();
+    expect((await feed.list(kabir, query())).asOf).toBe(asOf);
+    h.clock.advance(1);
+    await create(aarav, input());
+    expect(await feed.newCount({ since: asOf })).toEqual({ count: 1 });
+  });
+
+  it('counts published posts newer than `since` for "New posts ↑", with the flair filter', async () => {
+    const since = h.clock.now().toISOString();
+    expect(await feed.newCount({ since })).toEqual({ count: 0 });
+    h.clock.advance(1);
+    await create(kabir, input());
+    await create(aarav, input({ flair: 'food' }));
+    const removed = await create(meera, input());
+    await feed.remove(meera, removed.id);
+    expect(await feed.newCount({ since })).toEqual({ count: 2 });
+    expect(await feed.newCount({ since, flair: 'food' })).toEqual({ count: 1 });
+    expect(await feed.newCount({ since: h.clock.now().toISOString() })).toEqual({ count: 0 });
+  });
+
+  it('an admin removes any post (published → removed), looking nobody up', async () => {
+    const p = await create(kabir, input({ anonymous: false }));
+    const accounts = h.services.accounts as unknown as Record<string, unknown>;
+    const spies = Object.keys(accounts)
+      .filter((k) => typeof accounts[k] === 'function')
+      .map((k) => vi.spyOn(accounts as Record<string, () => unknown>, k));
+
+    await feed.adminRemove(p.id);
+    await expect(feed.adminRemove(p.id)).rejects.toMatchObject({ code: 'conflict' });
+    await expect(feed.adminRemove(UNKNOWN)).rejects.toMatchObject({ code: 'not_found' });
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+
+    await expect(feed.get(aarav, p.id)).rejects.toMatchObject({ code: 'not_found' });
+    expect((await h.repos.feed.findById(p.id))?.status).toBe('removed');
+  });
+
   it('caps Saved and Your posts at MY_LISTS_MAX', async () => {
     for (let i = 0; i < MY_LISTS_MAX + 2; i++) {
       const p = await create(kabir, input({ text: `p${i}` }));
@@ -255,7 +302,11 @@ describe('feed API', () => {
 
     const page = await h.get('/api/feed/posts?sort=new&flair=question&q=library', AARAV);
     expect(page.status).toBe(200);
-    expect(feedPage.parse(page.body)).toMatchObject({ posts: [{ id, author: { kind: 'enrollment', enrollment: KABIR } }], nextCursor: null });
+    expect(feedPage.parse(page.body)).toMatchObject({
+      posts: [{ id, author: { kind: 'enrollment', enrollment: KABIR } }],
+      nextCursor: null,
+      asOf: expect.any(String),
+    });
     expect((await h.get('/api/feed/posts', AARAV)).body.posts).toHaveLength(1); // sort defaults to hot
     expect((await h.get(`/api/feed/posts/${id}`, AARAV)).body).toMatchObject({ id, isMine: false });
 
@@ -269,6 +320,20 @@ describe('feed API', () => {
     expect((await h.delete(`/api/feed/posts/${id}`, AARAV)).status).toBe(403);
     expect((await h.delete(`/api/feed/posts/${id}`, KABIR)).status).toBe(204);
     expect((await h.get(`/api/feed/posts/${id}`, AARAV)).status).toBe(404);
+  });
+
+  it('serves the new-posts count without colliding with /posts/:id', async () => {
+    const since = h.clock.now().toISOString();
+    h.clock.advance(1); // strictly after `since`
+    await h.post('/api/feed/posts', KABIR, input());
+    const res = await h.get(`/api/feed/posts/new-count?since=${since}`, AARAV);
+    expect(res.status).toBe(200);
+    expect(newPostsCount.parse(res.body)).toEqual({ count: 1 });
+    expect((await h.get(`/api/feed/posts/new-count?since=${since}&flair=food`, AARAV)).body).toEqual({ count: 0 });
+    expect((await h.get('/api/feed/posts/new-count', AARAV)).status).toBe(400);
+    expect((await h.get('/api/feed/posts/new-count?since=yesterday', AARAV)).status).toBe(400);
+    expect((await h.get(`/api/feed/posts/new-count?since=${since}&flair=marketplace`, AARAV)).status).toBe(400);
+    expect((await h.get(`/api/feed/posts/new-count?since=${since}`)).status).toBe(401);
   });
 
   it('validates input and needs a signed-in user', async () => {

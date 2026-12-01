@@ -13,6 +13,7 @@ import { chatRouter } from './modules/chat';
 import { feedRouter } from './modules/feed';
 import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
+import { notificationsRouter } from './modules/notifications';
 import { ridesRouter } from './modules/rides';
 import { sportsRouter } from './modules/sports';
 import { threadsRouter } from './modules/threads';
@@ -58,6 +59,7 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
   // Replies first: the threads router only takes `/posts/:id/replies…`, so each request signs in once.
   api.use('/feed', threadsRouter(services.threads, signedIn, redis));
   api.use('/feed', feedRouter(services.feed, signedIn, redis));
+  api.use('/notifications', notificationsRouter(services.notifications, signedIn));
   app.use('/api', api);
 
   app.use(notFound);

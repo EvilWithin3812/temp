@@ -23,7 +23,6 @@ export const me = z.object({
     year: z.boolean(),
     interests: z.boolean(),
   }),
-  blockedCount: z.number().int().nonnegative(),
 });
 export type Me = z.infer<typeof me>;
 export type Visibility = Me['visibility'];

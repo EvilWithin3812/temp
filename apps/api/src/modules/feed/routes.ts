@@ -1,6 +1,16 @@
 import { Router, type RequestHandler } from 'express';
 import type { Redis } from 'ioredis';
-import { createPostInput, FEED_LIMITS, feedQuery, voteInput, type CreatePostInput, type FeedQueryInput, type VoteInput } from '@circle/shared';
+import {
+  createPostInput,
+  FEED_LIMITS,
+  feedQuery,
+  newPostsQuery,
+  voteInput,
+  type CreatePostInput,
+  type FeedQueryInput,
+  type NewPostsQuery,
+  type VoteInput,
+} from '@circle/shared';
 import { idOf, idParams } from '../../http/params';
 import { accountRateLimit } from '../../http/rateLimit';
 import { validate } from '../../http/validate';
@@ -26,6 +36,11 @@ export function feedRouter(feed: FeedService, requireUser: RequestHandler, redis
 
   router.post('/posts', validate({ body: createPostInput }), postLimit, async (req, res) => {
     res.status(201).json(await feed.create(viewerOf(req), req.body as CreatePostInput));
+  });
+
+  // Before `/posts/:id`, which would take "new-count" as an id.
+  router.get('/posts/new-count', validate({ query: newPostsQuery }), async (req, res) => {
+    res.json(await feed.newCount(req.query as unknown as NewPostsQuery));
   });
 
   router.get('/posts/:id', validate({ params: idParams }), async (req, res) => {

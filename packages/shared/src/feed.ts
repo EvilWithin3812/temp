@@ -116,8 +116,21 @@ export const post = z.object({
 });
 export type Post = z.infer<typeof post>;
 
+/** "New posts ↑": how many published posts are newer than `since` (an ISO time), with the same flair filter. */
+export const newPostsQuery = z.object({ since: z.string().datetime(), flair: flairId.optional() });
+export type NewPostsQuery = z.infer<typeof newPostsQuery>;
+export const newPostsCount = z.object({ count: z.number().int().nonnegative() });
+
+/** How often the Feed asks for the new-posts count. */
+export const NEW_POSTS_POLL_MS = 30_000;
+
 /** One page of the feed. `nextCursor` is opaque: pass it back to get the next page; null at the end. */
-export const feedPage = z.object({ posts: z.array(post), nextCursor: z.string().nullable() });
+export const feedPage = z.object({
+  posts: z.array(post),
+  nextCursor: z.string().nullable(),
+  /** The server's time when this page was read: "New posts ↑" counts posts newer than the first page's. */
+  asOf: z.string(),
+});
 export type FeedPage = z.infer<typeof feedPage>;
 
 export const createPostInput = z

@@ -4,7 +4,7 @@ import { AppError } from '../../http/errors';
  * Post lifecycle (docs/TECH.md → State machines → Post). Owned by the feed module; only its
  * service changes a post's status, and only through `transitionPost()`.
  *
- *   published → removed   (the author deletes it; an admin remove comes in a later step)
+ *   published → removed   (the author deletes it, or an admin removes it: `npm run admin:remove`)
  *
  * `removed` is final: the post is gone for everyone. The hot score is a derived column, not a state.
  */

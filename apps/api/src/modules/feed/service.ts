@@ -7,6 +7,7 @@ import {
   type FeedPage,
   type FeedQueryInput,
   type FeedSort,
+  type NewPostsQuery,
   type Post,
   type PublicAuthor,
 } from '@circle/shared';
@@ -27,6 +28,8 @@ import type { FeedPosition, PostPolls, PostRecord, ReplyCounts } from './types';
  * - Reply counts come from the threads module, poll views from the polls module (ports).
  * - Hot and New orders, 20 per page, keyset cursors; flair and text filters.
  * - Upvotes and saves are idempotent on/off; the author deletes (published → removed).
+ * - "New posts ↑" counts published posts newer than the client's newest (step 6).
+ * - An admin removes any post without a viewer, never looking up who wrote it (step 7).
  * Rate limits are per account, in the routes (`accountRateLimit`).
  */
 export interface FeedService {
@@ -48,6 +51,13 @@ export interface FeedService {
   saved(viewer: Viewer): Promise<Post[]>;
   /** My published posts, newest first (max MY_LISTS_MAX). */
   mine(viewer: Viewer): Promise<Post[]>;
+  /** How many published posts are newer than `since` (with the flair filter, if any). */
+  newCount(query: NewPostsQuery): Promise<{ count: number }>;
+  /**
+   * Admin remove (the `admin:remove` command): published → removed with no viewer, and nobody is
+   * looked up. 404 if unknown; 409 if already removed.
+   */
+  adminRemove(postId: string): Promise<void>;
 }
 
 export interface FeedServiceDeps {
@@ -134,6 +144,8 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
 
   return {
     async list(viewer, query) {
+      // Read before the query, so a post created while it runs counts as new ("New posts ↑" uses it as `since`).
+      const asOf = now().toISOString();
       const q = query.q?.trim();
       const rows = await repo.listFeed({
         sort: query.sort,
@@ -147,6 +159,7 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
       return {
         posts: await toPosts(viewer, page),
         nextCursor: rows.length > FEED_PAGE_SIZE && last ? encodeCursor(query.sort, last) : null,
+        asOf,
       };
     },
 
@@ -206,6 +219,17 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
 
     async mine(viewer) {
       return toPosts(viewer, await repo.listByAuthor(viewer.authorId, MY_LISTS_MAX));
+    },
+
+    async newCount(query) {
+      return { count: await repo.countPublishedSince(new Date(query.since), query.flair) };
+    },
+
+    async adminRemove(postId) {
+      const row = await repo.findById(postId);
+      if (!row) throw notFound();
+      transitionPost(row.status, 'removed');
+      if (!(await repo.remove(postId, now()))) throw notFound();
     },
   };
 }

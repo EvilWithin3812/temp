@@ -27,11 +27,3 @@ export const chatMessage = z.object({
 });
 export type ChatMessage = z.infer<typeof chatMessage>;
 
-export const notification = z.object({
-  id: z.string(),
-  title: z.string(),
-  body: z.string(),
-  href: z.string(),
-  read: z.boolean(),
-});
-export type Notification = z.infer<typeof notification>;

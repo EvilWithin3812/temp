@@ -56,8 +56,6 @@ export function createAccountsService(deps: {
       ...studentFields(a),
       maskedEmail: a.maskedEmail,
       visibility: a.visibility,
-      // The blocks module doesn't exist yet; this becomes a count from it.
-      blockedCount: 0,
     };
   }
 

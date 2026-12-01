@@ -122,6 +122,15 @@ describe('privacy', () => {
     h.clock.advance(2 * 24 * 60 * 60 * 1000);
     await h.get(`/api/feed/posts/${pollId}`, KABIR);
     await h.post(`/api/feed/posts/${pollId}/vote`, KABIR, { optionId }); // 409 closed
+    // New posts ↑ and the bell (replies above rang Kabir's and Aarav's; the poll has ended).
+    const since = new Date(0).toISOString();
+    await h.get(`/api/feed/posts/new-count?since=${since}`, KABIR);
+    await h.get(`/api/feed/posts/new-count?since=${since}&flair=rant`, KABIR);
+    await h.get('/api/feed/posts/new-count?since=nope', KABIR); // 400
+    for (const as of [KABIR, AARAV, MEERA, RIYA]) await h.get('/api/notifications', as);
+    await h.post('/api/notifications/read', KABIR);
+    await h.get('/api/notifications', KABIR);
+    await h.get('/api/notifications'); // 401
     await h.delete(`/api/feed/posts/${postId}`, AARAV); // 403
     await h.delete(`/api/feed/posts/${postId}`, KABIR);
     await h.put(`/api/feed/posts/${postId}/upvote`, AARAV); // 404
@@ -141,6 +150,33 @@ describe('privacy', () => {
     // Author ids would let anyone link one person's content together (and across anonymous posts).
     for (const id of [...h.accountIds, ...h.authorIds]) expect(all).not.toContain(id);
     expect(all).not.toMatch(/accountId|account_id|authorId|author_id|email/i);
+  });
+
+  it('the bell never says who replied: no enrollment number, label or id of a person', async () => {
+    const h = await createHarness();
+    const scanned: unknown[] = [];
+    const scan = (body: unknown) => {
+      scanned.push(body);
+      const text = JSON.stringify(body);
+      expect(text).not.toMatch(ENROLLMENT);
+      expect(text).not.toMatch(EMAIL);
+      expect(text).not.toMatch(/Anon|enrollment|accountId|account_id|authorId|author_id|replier/i);
+      for (const id of [...h.accountIds, ...h.authorIds]) expect(text).not.toContain(id);
+    };
+    const named = await h.post('/api/feed/posts', KABIR, { flair: 'event', text: 'Open mic Friday', anonymous: false });
+    const anon = await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Wifi again', anonymous: true, pollOptions: ['a', 'b'] });
+    for (const id of [named.body.id, anon.body.id] as string[]) {
+      const r = await h.post(`/api/feed/posts/${id}/replies`, AARAV, { replyToId: null, text: 'Named reply', anonymous: false });
+      await h.post(`/api/feed/posts/${id}/replies`, MEERA, { replyToId: r.body.id, text: 'Anon reply', anonymous: true });
+      await h.post(`/api/feed/posts/${id}/replies`, KABIR, { replyToId: r.body.id, text: 'OP reply', anonymous: true });
+    }
+    h.clock.advance(2 * 24 * 60 * 60 * 1000);
+    for (const as of [KABIR, AARAV, MEERA]) scan((await h.get('/api/notifications', as)).body);
+    h.close();
+    const all = JSON.stringify(scanned);
+    expect(all).toContain('poll_ended'); // sanity: the bell rang
+    expect(all).toContain('reply_to_reply');
+    expect(all).not.toMatch(/Named reply|Anon reply|OP reply/);
   });
 
   it('sports responses never carry an enrollment number or an email (display name only)', async () => {
