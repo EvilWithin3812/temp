@@ -1,5 +1,13 @@
-import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Ride, FlairId } from '@circle/shared';
+import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Ride, FlairId, PostMedia } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
+// Sample media for the display-only preview (local files, mock only; real uploads come later).
+import academicBlock from './media/academic-block.svg';
+import campusWalk from './media/campus-walk.svg';
+import middaySun from './media/midday-sun.svg';
+import notesPage from './media/notes-page.svg';
+import clipPoster from './media/sample-clip-poster.jpg';
+import clip from './media/sample-clip.mp4';
+import sportsComplex from './media/sports-complex.svg';
 
 /**
  * Identity lives apart from content, mirroring the real backend (docs/PRODUCT.md → Privacy).
@@ -38,6 +46,7 @@ export interface PostRow {
   text: string;
   createdAt: string;
   imageLabel?: string;
+  media?: PostMedia;
   poll?: { endsAt: string; options: Array<{ id: string; label: string; votes: number }>; myVote?: string };
   upvotes: number;
   upvotedByMe: boolean;
@@ -80,10 +89,12 @@ export function seedPosts(): PostRow[] {
     {
       id: 'p2', status: 'published', authorId: 'a_451', anonymous: false, flair: 'academics', createdAt: hoursAgo(1), upvotes: 126, upvotedByMe: false,
       text: 'Made a one-page summary of DBMS Unit 3, normalization up to BCNF with two solved PYQs. Reply if you want it.',
+      media: { kind: 'photos', photos: [{ url: notesPage, alt: 'Handwritten DBMS notes on lined paper, with a highlighted line' }] },
     },
     {
       id: 'p3', status: 'published', authorId: ME_AUTHOR_ID, anonymous: true, flair: 'hostel', createdAt: hoursAgo(2), upvotes: 48, upvotedByMe: false,
       text: "Is anyone else's geyser in B-block cold since Monday? Raised a ticket twice already.",
+      media: { kind: 'video', url: clip, posterUrl: clipPoster, durationSec: 6, alt: 'Short clip of cold blue water running from the tap' },
     },
     {
       id: 'p4', status: 'published', authorId: 'a_907', anonymous: true, flair: 'help', createdAt: hoursAgo(3), upvotes: 19, upvotedByMe: false,
@@ -93,6 +104,15 @@ export function seedPosts(): PostRow[] {
     {
       id: 'p5', status: 'published', authorId: 'a_332', anonymous: true, flair: 'discussion', createdAt: hoursAgo(8), upvotes: 212, upvotedByMe: false,
       text: 'Shaded benches between the sports complex and the academic blocks, please.',
+      media: {
+        kind: 'photos',
+        photos: [
+          { url: campusWalk, alt: 'The walkway from the academic blocks, one bench and almost no shade' },
+          { url: academicBlock, alt: 'Academic block entrance with an open forecourt' },
+          { url: sportsComplex, alt: 'Sports complex track in full sun' },
+          { url: middaySun, alt: 'Midday sun over the path with a single small tree' },
+        ],
+      },
     },
   ];
 }

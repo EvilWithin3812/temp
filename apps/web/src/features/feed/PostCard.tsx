@@ -6,6 +6,7 @@ import { AuthorTag } from './AuthorTag';
 import { feedErrorText } from './feedErrors';
 import { useSetSaved, useSetUpvote } from './hooks';
 import { PollBlock } from './PollBlock';
+import { PostMedia } from './PostMedia';
 import s from './PostCard.module.css';
 
 interface PostCardProps {
@@ -52,7 +53,9 @@ export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
         <Link id={`post-${post.id}`} to={href} className={s.text}>{post.text}</Link>
       )}
 
-      {post.imageLabel && (
+      {post.media ? (
+        <PostMedia media={post.media} />
+      ) : post.imageLabel && (
         <div role="img" aria-label={`Photo: ${post.imageLabel}`} className={s.image}>
           <span aria-hidden="true">{post.imageLabel}</span>
         </div>

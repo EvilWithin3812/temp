@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hotScore } from './feed';
+import { hotScore, postMedia } from './feed';
 
 describe('hotScore', () => {
   const t0 = new Date('2026-12-01T12:00:00Z');
@@ -19,5 +19,24 @@ describe('hotScore', () => {
 
   it('gives 0 and 1 upvotes the same score', () => {
     expect(hotScore(0, t0)).toBe(hotScore(1, t0));
+  });
+});
+
+describe('postMedia', () => {
+  const photos = (n: number) => ({ kind: 'photos', photos: Array.from({ length: n }, (_, i) => ({ url: `/p${i}.jpg`, alt: `Photo ${i}` })) });
+
+  it('accepts 1 to 5 photos', () => {
+    for (const n of [1, 2, 5]) expect(postMedia.safeParse(photos(n)).success).toBe(true);
+  });
+
+  it('rejects 0 or 6 photos', () => {
+    expect(postMedia.safeParse(photos(0)).success).toBe(false);
+    expect(postMedia.safeParse(photos(6)).success).toBe(false);
+  });
+
+  it('accepts a video with poster and duration', () => {
+    const video = { kind: 'video', url: '/clip.mp4', posterUrl: '/clip.jpg', durationSec: 6, alt: 'A clip' };
+    expect(postMedia.safeParse(video).success).toBe(true);
+    expect(postMedia.safeParse({ ...video, posterUrl: undefined }).success).toBe(false);
   });
 });

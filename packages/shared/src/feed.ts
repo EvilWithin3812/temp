@@ -100,6 +100,28 @@ export const pollView = z.discriminatedUnion('status', [
 ]);
 export type PollView = z.infer<typeof pollView>;
 
+/** Most photos one post can carry. */
+export const POST_PHOTOS_MAX = 5;
+
+/**
+ * Photos or one video on a post (output only; uploading comes in a later step).
+ * `durationSec` drives the duration pill; `posterUrl` shows before the video plays.
+ */
+export const postMedia = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('photos'),
+    photos: z.array(z.object({ url: z.string().min(1), alt: z.string() })).min(1).max(POST_PHOTOS_MAX),
+  }),
+  z.object({
+    kind: z.literal('video'),
+    url: z.string().min(1),
+    posterUrl: z.string().min(1),
+    durationSec: z.number().nonnegative(),
+    alt: z.string(),
+  }),
+]);
+export type PostMedia = z.infer<typeof postMedia>;
+
 export const post = z.object({
   id: z.string(),
   flair: flairId,
@@ -107,6 +129,7 @@ export const post = z.object({
   createdAt: z.string(),
   author: publicAuthor,
   imageLabel: z.string().optional(),
+  media: postMedia.optional(),
   poll: pollView.optional(),
   replyCount: z.number().int().nonnegative(),
   upvotes: z.number().int().nonnegative(),

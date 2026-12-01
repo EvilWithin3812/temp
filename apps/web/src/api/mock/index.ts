@@ -128,6 +128,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     createdAt: row.createdAt,
     author: row.anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(row.authorId) },
     imageLabel: row.imageLabel,
+    media: row.media,
     poll: row.poll && toPollView(row.poll),
     replyCount: db.replies.filter((r) => r.postId === row.id && r.status === 'published').length,
     upvotes: row.upvotes,
