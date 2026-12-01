@@ -21,7 +21,17 @@ Each developer's Claude updates **only its own section** at the end of a session
   Save is a bookmark on each post (••• only on your own, for Delete); smaller reply cards.
 - Decided (TECH.md decision 26): anonymous repliers are always just "Anonymous", no Anon N.
   Migration `011` drops `content.thread_labels`; `anon_label` is gone from `PublicAuthor`.
-- Blocked on Ansh: the owners merge to `main` (first deploy); then the Microsoft redirect URI.
+- Pre-deploy check (2026-12-02): `npm run check` and the `VITE_API_URL=/api` build pass; all 11
+  migrations dry-run cleanly on Supabase (rolled back); all three DB logins connect. Fixed: the
+  deploy role must trust GitHub's immutable OIDC subject
+  (`repo:EvilWithin3812@96299811/temp@1476559458:ref:refs/heads/main`), not lowercase `owner/repo`;
+  AWS needs `cdk deploy CircleSetup` once to apply it.
+- Blocked on Ansh: apply that role fix; the owners merge to `main` (first deploy); then the
+  Microsoft redirect URI.
+- Notes for Nitesh: `nitesh` has the same content as `main` (PRs were squash-merged), so a
+  `git merge origin/main` shows fake conflicts. Take main's side: `git merge origin/main -X theirs`,
+  then `npm install && npm run db:migrate` (new 010, 011). Anonymous repliers are always
+  "Anonymous" now (no `anon_label`).
 - Notes for Nitesh: run `npm install` and `npm run db:migrate`. Redis isn't needed any more
   (`brew services stop redis` is fine). Unit tests use `createMemoryExpiringStores(now)`; the
   Postgres harness has `clock.advance`.
