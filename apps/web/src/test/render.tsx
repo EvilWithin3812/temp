@@ -23,5 +23,5 @@ export function renderApp({ path = '/', signedIn = true, api = createMockApi({ s
       <RouterProvider router={router} />
     </Providers>,
   );
-  return { ...utils, user, router, api };
+  return { ...utils, user, router, api, queryClient };
 }

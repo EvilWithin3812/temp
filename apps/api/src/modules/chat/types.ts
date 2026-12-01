@@ -1,9 +1,21 @@
-/** One Buy & Sell DM: one per (listing, buyer). Author ids never leave the server. */
+import type { JoinRequest, Listing, LostItem, Match, Ride } from '@circle/shared';
+
+/** What a DM is about. One conversation per (subject, starter). */
+export type SubjectKind = 'listing' | 'match' | 'ride' | 'lost';
+export interface SubjectRef {
+  kind: SubjectKind;
+  id: string;
+}
+
+/**
+ * One DM. The starter (buyer / player / rider) opened it with the owner (seller / organizer / ride owner).
+ * Author ids never leave the server.
+ */
 export interface ConversationRecord {
   id: string;
-  listingId: string;
-  buyerAuthorId: string;
-  sellerAuthorId: string;
+  subject: SubjectRef;
+  starterAuthorId: string;
+  ownerAuthorId: string;
   createdAt: Date;
   lastMessageAt: Date | null;
 }
@@ -25,9 +37,9 @@ export interface ConversationOverview {
 }
 
 export interface NewConversation {
-  listingId: string;
-  buyerAuthorId: string;
-  sellerAuthorId: string;
+  subject: SubjectRef;
+  starterAuthorId: string;
+  ownerAuthorId: string;
   createdAt: Date;
 }
 
@@ -36,4 +48,65 @@ export interface NewMessage {
   senderAuthorId: string;
   text: string;
   sentAt: Date;
+}
+
+// ── Ports: what chat needs from the modules that own the subjects. ──
+// Chat defines them (and imports nothing from market, sports or rides), so the dependency points
+// one way: those modules use chat's `DmDirectory`; the container hands their services to chat.
+
+/** What chat shows about a listing (market's `getSummary` satisfies it). */
+export interface ListingSubjects {
+  getSummary(listingId: string): Promise<{
+    id: string;
+    title: string;
+    pricePaise: number;
+    status: Listing['status'];
+  } | null>;
+}
+
+/** What chat shows about a match, and the player's request (sports' service satisfies it). */
+export interface MatchSubjects {
+  getSummary(matchId: string): Promise<{
+    id: string;
+    sport: Match['sport'];
+    startsAt: Date;
+    playersTotal: number;
+    playersIn: number;
+    status: Match['status'];
+  } | null>;
+  getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
+}
+
+/**
+ * What chat shows about a ride, the rider's seat request, and whether the DM can still be written
+ * in (the rides service satisfies it; the rule lives there).
+ */
+export interface RideSubjects {
+  getSummary(rideId: string): Promise<{
+    id: string;
+    direction: Ride['direction'];
+    destination: string;
+    departAt: Date;
+    seatsTotal: number;
+    seatsTaken: number;
+    status: Ride['status'];
+  } | null>;
+  getRequestOf(rideId: string, riderAuthorId: string): Promise<JoinRequest | null>;
+  /** Ride `open`, or this rider's request `accepted`. Applies to both sides of the DM. */
+  canReply(rideId: string, riderAuthorId: string): Promise<boolean>;
+}
+
+/**
+ * What chat shows about a Lost & Found item (the lostfound service satisfies it). `anonymous`:
+ * the replier must never learn anything about the poster.
+ */
+export interface LostItemSubjects {
+  getSummary(itemId: string): Promise<{
+    id: string;
+    kind: LostItem['kind'];
+    what: string;
+    hasPhoto: boolean;
+    status: LostItem['status'];
+    anonymous: boolean;
+  } | null>;
 }

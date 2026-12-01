@@ -1,7 +1,8 @@
 import pg from 'pg';
+import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { testEnv } from './env';
-import { createHarness, STUDENT, type Harness } from './harness';
+import { createHarness, NOW, STAFF, STUDENT, type Harness } from './harness';
 
 let h: Harness;
 beforeAll(async () => {
@@ -54,7 +55,7 @@ describe('circle_content can use content tables, never identity', () => {
     await asRole(url, `UPDATE content.listings SET status = 'sold', sold_at = now() WHERE id = '${id}'`);
     const c = await asRole(
       url,
-      `INSERT INTO content.dm_conversations (listing_id, buyer_author_id, seller_author_id)
+      `INSERT INTO content.dm_conversations (listing_id, starter_author_id, owner_author_id)
        VALUES ('${id}', '00000000-0000-4000-8000-0000000000b2', '${AUTHOR}') RETURNING id`,
     );
     const cid = c.rows[0].id as string;
@@ -63,11 +64,100 @@ describe('circle_content can use content tables, never identity', () => {
     expect((await asRole(url, 'SELECT count(*)::int AS n FROM content.dm_messages')).rows[0].n).toBe(1);
   });
 
-  it('cannot delete content (nothing is ever deleted)', async () => {
-    await expect(asRole(testEnv.contentDatabaseUrl, 'DELETE FROM content.listings')).rejects.toMatchObject({ code: '42501' });
+  it('can insert, read and update matches, join requests and match DMs', async () => {
+    const url = testEnv.contentDatabaseUrl;
+    const PLAYER = '00000000-0000-4000-8000-0000000000b2';
+    const { rows } = await asRole(
+      url,
+      `INSERT INTO content.matches (organizer_author_id, sport, starts_at, players_total, players_already_in)
+       VALUES ('${AUTHOR}', 'Cricket', now() + interval '1 day', 8, 5) RETURNING id`,
+    );
+    const id = rows[0].id as string;
+    const r = await asRole(
+      url,
+      `INSERT INTO content.match_requests (match_id, player_author_id) VALUES ('${id}', '${PLAYER}') RETURNING id`,
+    );
+    await asRole(url, `UPDATE content.match_requests SET status = 'accepted', decided_at = now() WHERE id = '${r.rows[0].id}'`);
+    await asRole(url, `UPDATE content.matches SET status = 'full' WHERE id = '${id}'`);
+    await asRole(
+      url,
+      `INSERT INTO content.dm_conversations (subject_kind, match_id, starter_author_id, owner_author_id)
+       VALUES ('match', '${id}', '${PLAYER}', '${AUTHOR}')`,
+    );
+    expect((await asRole(url, 'SELECT count(*)::int AS n FROM content.match_requests')).rows[0].n).toBe(1);
   });
 
-  it.each(['content.listings', 'content.dm_conversations', 'content.dm_messages', 'content.dm_reads'])(
+  it('can insert, read and update rides, seat requests and ride DMs', async () => {
+    const url = testEnv.contentDatabaseUrl;
+    const RIDER = '00000000-0000-4000-8000-0000000000b2';
+    const { rows } = await asRole(
+      url,
+      `INSERT INTO content.rides (owner_author_id, direction, destination, depart_at, seats_total, status)
+       VALUES ('${AUTHOR}', 'leaving', 'IGI Airport, T3', now() + interval '1 day', 2, 'open') RETURNING id`,
+    );
+    const id = rows[0].id as string;
+    const r = await asRole(
+      url,
+      `INSERT INTO content.ride_requests (ride_id, rider_author_id) VALUES ('${id}', '${RIDER}') RETURNING id`,
+    );
+    await asRole(url, `UPDATE content.ride_requests SET status = 'accepted', decided_at = now() WHERE id = '${r.rows[0].id}'`);
+    await asRole(url, `UPDATE content.rides SET status = 'full' WHERE id = '${id}'`);
+    await asRole(
+      url,
+      `INSERT INTO content.dm_conversations (subject_kind, ride_id, starter_author_id, owner_author_id)
+       VALUES ('ride', '${id}', '${RIDER}', '${AUTHOR}')`,
+    );
+    expect((await asRole(url, 'SELECT count(*)::int AS n FROM content.ride_requests')).rows[0].n).toBe(1);
+  });
+
+  it('a ride DM needs a ride id and nothing else', async () => {
+    const url = testEnv.contentDatabaseUrl;
+    const ride = await asRole(
+      url,
+      `INSERT INTO content.rides (owner_author_id, direction, destination, depart_at, seats_total, status)
+       VALUES ('${AUTHOR}', 'leaving', 'Metro', now(), 3, 'open') RETURNING id`,
+    );
+    await expect(
+      asRole(
+        url,
+        `INSERT INTO content.dm_conversations (subject_kind, match_id, starter_author_id, owner_author_id)
+         VALUES ('ride', '${ride.rows[0].id}', '00000000-0000-4000-8000-0000000000b2', '${AUTHOR}')`,
+      ),
+    ).rejects.toMatchObject({ code: '23514' }); // check_violation
+  });
+
+  it('a DM is about exactly one subject, matching its kind', async () => {
+    const url = testEnv.contentDatabaseUrl;
+    const m = await asRole(
+      url,
+      `INSERT INTO content.matches (organizer_author_id, sport, starts_at, players_total, players_already_in)
+       VALUES ('${AUTHOR}', 'Cricket', now(), 8, 5) RETURNING id`,
+    );
+    await expect(
+      asRole(
+        url,
+        `INSERT INTO content.dm_conversations (subject_kind, match_id, starter_author_id, owner_author_id)
+         VALUES ('listing', '${m.rows[0].id}', '00000000-0000-4000-8000-0000000000b2', '${AUTHOR}')`,
+      ),
+    ).rejects.toMatchObject({ code: '23514' }); // check_violation
+  });
+
+  it('cannot delete content (nothing is ever deleted)', async () => {
+    for (const table of ['content.listings', 'content.matches', 'content.match_requests', 'content.rides', 'content.ride_requests']) {
+      await expect(asRole(testEnv.contentDatabaseUrl, `DELETE FROM ${table}`)).rejects.toMatchObject({ code: '42501' });
+    }
+  });
+
+  it.each([
+    'content.listings',
+    'content.dm_conversations',
+    'content.dm_messages',
+    'content.dm_reads',
+    'content.matches',
+    'content.match_requests',
+    'content.rides',
+    'content.ride_requests',
+  ])(
     'circle_identity cannot read %s',
     async (table) => {
       await expect(asRole(testEnv.identityDatabaseUrl, `SELECT * FROM ${table}`)).rejects.toMatchObject({ code: '42501' });
@@ -81,6 +171,177 @@ describe('circle_content can use content tables, never identity', () => {
        WHERE n.nspname = 'content' AND c.contype = 'f' AND tn.nspname = 'identity'`,
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe('Sports responses (real sessions, Postgres)', () => {
+  const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
+  const EMAIL = /[^\s"@]+@[^\s"@]+\.[a-z]{2,}/i;
+  const UNKNOWN = '00000000-0000-4000-8000-000000000000';
+  const PLAYER = { oid: 'oid-student-0002', preferred_username: 'E24BBAU0332@bennett.edu.in', name: 'Riya Kapoor' };
+  const OTHER = { oid: 'oid-student-0003', preferred_username: 'E22CSEU0451@bennett.edu.in', name: 'Aarav Sharma' };
+
+  it('never carry an enrollment number, an email, an account or author id, or an enrollment key', async () => {
+    const organizer = await h.signUpActive(STUDENT);
+    const player = await h.signUpActive(PLAYER);
+    const other = await h.signUpActive(OTHER);
+    const staff = await h.signUpActive(STAFF);
+    const { rows } = await h.ownerPool.query<{ id: string; author_id: string }>(
+      'SELECT a.id, l.author_id FROM identity.accounts a JOIN identity.author_links l ON l.account_id = a.id',
+    );
+    const ids = rows.flatMap((r) => [r.id, r.author_id]);
+    expect(ids).toHaveLength(8);
+
+    const bodies: string[] = [];
+    const record = (res: request.Response) => {
+      bodies.push(res.text);
+      return res;
+    };
+    const get = async (path: string, token: string) => record(await h.get(path, token));
+    const post = async (path: string, token: string, body: object = {}) => record(await h.post(path, token).send(body));
+    const startsAt = new Date(NOW.getTime() + 24 * 60 * 60 * 1000).toISOString();
+    const input = { sport: 'Cricket', startsAt, playersTotal: 3, playersAlreadyIn: 1 };
+
+    const created = await post('/api/sports/matches', organizer, input);
+    expect(created.status).toBe(201);
+    const matchId = created.body.id as string;
+    expect((await post('/api/sports/matches', organizer, { ...input, sport: 'Nope' })).status).toBe(400);
+    expect((await post('/api/sports/matches', staff, input)).status).toBe(201); // staff can organize
+    await get('/api/sports/matches', organizer);
+    await get('/api/sports/matches', player);
+    const joined = await post(`/api/sports/matches/${matchId}/requests`, player);
+    expect(joined.status).toBe(200);
+    const cid = joined.body.conversationId as string;
+    expect((await post(`/api/sports/matches/${matchId}/requests`, player)).body.conversationId).toBe(cid); // idempotent
+    expect((await post(`/api/sports/matches/${matchId}/requests`, organizer)).status).toBe(403);
+    expect((await post(`/api/sports/matches/${UNKNOWN}/requests`, player)).status).toBe(404);
+    expect((await post(`/api/sports/matches/${matchId}/requests`, staff)).status).toBe(200); // staff can join
+    expect((await post(`/api/sports/matches/${matchId}/conversation`, other)).status).toBe(200);
+    expect((await post(`/api/sports/matches/${matchId}/conversation`, organizer)).status).toBe(403);
+    expect((await post(`/api/messages/${cid}/messages`, player, { text: 'Can I join?' })).status).toBe(201);
+    const asOrganizer = await get(`/api/messages/${cid}`, organizer);
+    const requestId = asOrganizer.body.subject.request.id as string;
+    await get(`/api/messages/${cid}`, player);
+    await get(`/api/messages/${cid}/messages`, organizer);
+    expect((await post(`/api/sports/requests/${requestId}/accept`, player)).status).toBe(404);
+    expect((await post(`/api/sports/requests/${requestId}/withdraw`, organizer)).status).toBe(404);
+    expect((await post(`/api/sports/requests/${requestId}/decline`, organizer)).status).toBe(204);
+    expect((await post(`/api/sports/requests/${requestId}/accept`, organizer)).status).toBe(409);
+    expect((await post(`/api/sports/matches/${matchId}/requests`, player)).status).toBe(200); // ask again
+    expect((await post(`/api/sports/requests/${requestId}/withdraw`, player)).status).toBe(204);
+    expect((await post(`/api/sports/matches/${matchId}/requests`, player)).status).toBe(200);
+    expect((await post(`/api/sports/requests/${requestId}/accept`, organizer)).status).toBe(204);
+    for (const token of [organizer, player, other, staff]) {
+      await get('/api/sports/matches', token);
+      await get('/api/sports/mine', token);
+      const inbox = (await h.get('/api/messages', token)).body as Array<{ subject: { kind: string } }>;
+      // Every DM here is about a match (Buy & Sell DMs show enrollment numbers by design).
+      expect(inbox.every((c) => c.subject.kind === 'match')).toBe(true);
+      bodies.push(JSON.stringify(inbox));
+    }
+
+    expect(bodies.length).toBeGreaterThan(30);
+    const all = bodies.join('\n');
+    expect(all).toContain('Ansh'); // sanity: first names are shown
+    expect(all).not.toMatch(ENROLLMENT);
+    expect(all).not.toMatch(EMAIL);
+    expect(all).not.toMatch(/enrollment|accountId|account_id|authorId|author_id/i);
+    for (const id of ids) expect(all).not.toContain(id);
+  });
+});
+
+describe('Rides responses (real sessions, Postgres)', () => {
+  const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
+  const EMAIL = /[^\s"@]+@[^\s"@]+\.[a-z]{2,}/i;
+  const UNKNOWN = '00000000-0000-4000-8000-000000000000';
+  const RIDER = { oid: 'oid-student-0002', preferred_username: 'E24BBAU0332@bennett.edu.in', name: 'Riya Kapoor' };
+  const OTHER = { oid: 'oid-student-0003', preferred_username: 'E22CSEU0451@bennett.edu.in', name: 'Aarav Sharma' };
+  const LATE = { oid: 'oid-student-0004', preferred_username: 'E21ECEU0213@bennett.edu.in', name: 'Meera Iyer' };
+
+  it('never carry an enrollment number, an email, an account or author id, or an enrollment key', async () => {
+    const owner = await h.signUpActive(STUDENT);
+    const rider = await h.signUpActive(RIDER);
+    const other = await h.signUpActive(OTHER);
+    const late = await h.signUpActive(LATE);
+    const staff = await h.signUpActive(STAFF);
+    const { rows } = await h.ownerPool.query<{ id: string; author_id: string }>(
+      'SELECT a.id, l.author_id FROM identity.accounts a JOIN identity.author_links l ON l.account_id = a.id',
+    );
+    const ids = rows.flatMap((r) => [r.id, r.author_id]);
+    expect(ids).toHaveLength(10);
+
+    const bodies: string[] = [];
+    const record = (res: request.Response) => {
+      bodies.push(res.text);
+      return res;
+    };
+    const get = async (path: string, token: string) => record(await h.get(path, token));
+    const post = async (path: string, token: string, body: object = {}) => record(await h.post(path, token).send(body));
+    const departAt = new Date(NOW.getTime() + 24 * 60 * 60 * 1000).toISOString();
+    const input = { direction: 'leaving', destination: 'IGI Airport, T3', departAt, seatsTotal: 3, note: 'Small bags' };
+
+    const created = await post('/api/rides', owner, input);
+    expect(created.status).toBe(201);
+    const rideId = created.body.id as string;
+    expect((await post('/api/rides', owner, { ...input, seatsTotal: 9 })).status).toBe(400);
+    expect((await post('/api/rides', staff, input)).status).toBe(201); // staff can offer rides
+    await get('/api/rides', owner);
+    await get(`/api/rides/${rideId}`, rider);
+    expect((await get(`/api/rides/${UNKNOWN}`, rider)).status).toBe(404);
+    const asked = await post(`/api/rides/${rideId}/requests`, rider);
+    expect(asked.status).toBe(200);
+    const cid = asked.body.conversationId as string;
+    expect((await post(`/api/rides/${rideId}/requests`, rider)).body.conversationId).toBe(cid); // idempotent
+    expect((await post(`/api/rides/${rideId}/requests`, owner)).status).toBe(403);
+    expect((await post(`/api/rides/${UNKNOWN}/requests`, rider)).status).toBe(404);
+    const staffAsked = await post(`/api/rides/${rideId}/requests`, staff); // staff can ask for a seat
+    expect(staffAsked.status).toBe(200);
+    const lateAsked = await post(`/api/rides/${rideId}/requests`, late);
+    expect((await post(`/api/messages/${cid}/messages`, rider, { text: 'Can I take a seat?' })).status).toBe(201);
+    const asOwner = await get(`/api/messages/${cid}`, owner);
+    const requestId = asOwner.body.subject.request.id as string;
+    await get(`/api/messages/${cid}`, rider);
+    await get(`/api/messages/${cid}/messages`, owner);
+    expect((await post(`/api/rides/requests/${requestId}/accept`, rider)).status).toBe(404);
+    expect((await post(`/api/rides/requests/${requestId}/withdraw`, owner)).status).toBe(404);
+    expect((await post(`/api/rides/requests/${requestId}/decline`, owner)).status).toBe(204);
+    expect((await post(`/api/rides/requests/${requestId}/accept`, owner)).status).toBe(409);
+    expect((await post(`/api/rides/${rideId}/requests`, rider)).status).toBe(200); // ask again
+    expect((await post(`/api/rides/requests/${requestId}/withdraw`, rider)).status).toBe(204);
+    expect((await post(`/api/rides/${rideId}/requests`, rider)).status).toBe(200);
+    expect((await post(`/api/rides/requests/${requestId}/accept`, owner)).status).toBe(204);
+    const staffDm = await get(`/api/messages/${staffAsked.body.conversationId}`, owner);
+    const staffRequest = staffDm.body.subject.request.id as string;
+    expect((await post(`/api/rides/requests/${staffRequest}/accept`, owner)).status).toBe(204); // last seat: full
+    expect((await post(`/api/rides/${rideId}/requests`, other)).status).toBe(409);
+    const lateCid = lateAsked.body.conversationId as string;
+    expect((await post(`/api/messages/${lateCid}/messages`, late, { text: 'Still room?' })).status).toBe(409);
+    await get(`/api/messages/${lateCid}`, late);
+    // Leave: refusals, then the rider gives the seat back (full → open).
+    expect((await post(`/api/rides/${rideId}/leave`, owner)).status).toBe(403);
+    expect((await post(`/api/rides/${UNKNOWN}/leave`, rider)).status).toBe(404);
+    expect((await post(`/api/rides/${rideId}/leave`, late)).status).toBe(409);
+    expect((await post(`/api/rides/${rideId}/leave`, rider)).status).toBe(204);
+    expect((await get(`/api/rides/${rideId}`, rider)).body.status).toBe('open');
+    await get(`/api/messages/${cid}`, rider);
+    await get(`/api/messages/${lateCid}`, late);
+    for (const token of [owner, rider, other, late, staff]) {
+      await get('/api/rides', token);
+      await get('/api/rides/mine', token);
+      await get(`/api/rides/${rideId}`, token);
+      const inbox = (await h.get('/api/messages', token)).body as Array<{ subject: { kind: string } }>;
+      expect(inbox.every((c) => c.subject.kind === 'ride')).toBe(true);
+      bodies.push(JSON.stringify(inbox));
+    }
+
+    expect(bodies.length).toBeGreaterThan(30);
+    const all = bodies.join('\n');
+    expect(all).toContain('Ansh'); // sanity: first names are shown
+    expect(all).toContain('Riya');
+    expect(all).not.toMatch(ENROLLMENT);
+    expect(all).not.toMatch(EMAIL);
+    expect(all).not.toMatch(/enrollment|accountId|account_id|authorId|author_id/i);
+    for (const id of ids) expect(all).not.toContain(id);
   });
 });
 

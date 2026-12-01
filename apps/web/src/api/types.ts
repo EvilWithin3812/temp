@@ -1,6 +1,6 @@
 import type {
-  ChatMessage, ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, DmMessage, Listing, LostItem, Match, Me, Notification, PendingDetails, Plan, Post,
+  ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
+  CreateReplyInput, CreateRideInput, DmMessage, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
   Reply, Ride, TopicId, Visibility,
 } from '@circle/shared';
 
@@ -55,12 +55,33 @@ export interface CircleApi {
     list(): Promise<Notification[]>;
     markAllRead(): Promise<void>;
   };
+  /**
+   * Rides: an owner posts a ride; others ask for a seat in a DM with the owner. No group chat.
+   * The owner accepts (takes a seat) or declines there. The last seat makes the ride full: waiting
+   * requests are declined automatically and nobody new can contact the owner.
+   */
   rides: {
+    /** Upcoming rides, soonest first (full ones included, shown as full). */
     list(): Promise<Ride[]>;
     get(rideId: string): Promise<Ride>;
     create(input: CreateRideInput): Promise<Ride>;
-    /** Joins the ride and returns the plan whose chat opens right away. */
-    join(rideId: string): Promise<{ ride: Ride; planId: string }>;
+    /**
+     * "Ask for a seat": opens (or reuses) my DM with the owner and files a seat request.
+     * `forbidden` on my own ride; `conflict` unless the ride is open. Already requested or
+     * accepted → just returns the DM.
+     */
+    requestSeat(rideId: string): Promise<{ conversationId: string }>;
+    /** Owner only: requested → accepted (takes a seat; `conflict` if full) or → declined. */
+    decideRequest(requestId: string, decision: 'accept' | 'decline'): Promise<void>;
+    /** Rider only: requested → withdrawn. */
+    withdrawRequest(requestId: string): Promise<void>;
+    /**
+     * An accepted rider leaves before departure: accepted → left. Frees the seat; a full ride
+     * becomes open again. `conflict` unless I'm accepted on it and it hasn't left; `not_found` if unknown.
+     */
+    leave(rideId: string): Promise<void>;
+    /** Upcoming rides I own or was accepted into, soonest first. Shown in Plans. */
+    mine(): Promise<Ride[]>;
   };
   market: {
     /** Visible listings only: active, plus sold ones for 3 days after they sold (`isListingVisible`). */
@@ -74,7 +95,7 @@ export interface CircleApi {
      */
     messageSeller(listingId: string): Promise<{ conversationId: string }>;
   };
-  /** Buy & Sell DMs: one-to-one, one conversation per (listing, buyer). Shown under Plans → Messages. */
+  /** DMs about a listing (Buy & Sell), a match (Sports), a ride (Rides) or a Lost & Found post. One-to-one. Shown under Plans → Messages. */
   messages: {
     /** My conversations, most recently active first. */
     list(): Promise<Conversation[]>;
@@ -83,24 +104,50 @@ export interface CircleApi {
     messages(conversationId: string): Promise<DmMessage[]>;
     send(conversationId: string, text: string): Promise<DmMessage>;
   };
+  /**
+   * Sports: an organizer posts a match; others ask to join through a DM with the organizer.
+   * No group chat. The organizer accepts (fills one spot) or declines in that DM.
+   */
   sports: {
+    /** Upcoming matches, recruiting first, full ones last (`compareMatches`). */
     list(): Promise<Match[]>;
     create(input: CreateMatchInput): Promise<Match>;
-    join(matchId: string): Promise<{ match: Match; planId: string }>;
+    /**
+     * "I'm in": opens (or reuses) my DM with the organizer and files a join request.
+     * `forbidden` on my own match; `conflict` if it isn't recruiting (use `messageOrganizer`).
+     * Already requested or accepted → just returns the DM.
+     */
+    requestToJoin(matchId: string): Promise<{ conversationId: string }>;
+    /** Opens (or reuses) my DM with the organizer without asking to join (e.g. the match is full). */
+    messageOrganizer(matchId: string): Promise<{ conversationId: string }>;
+    /** Organizer only: requested → accepted (fills a spot; `conflict` if full) or → declined. */
+    decideRequest(requestId: string, decision: 'accept' | 'decline'): Promise<void>;
+    /** Player only: requested → withdrawn. */
+    withdrawRequest(requestId: string): Promise<void>;
+    /** Upcoming matches I organize or was accepted into, soonest first. Shown in Plans. */
+    mine(): Promise<Match[]>;
   };
+  /**
+   * Lost & Found: anyone posts a lost or found item (anonymous or with their enrollment number;
+   * staff always anonymous), with an optional photo. Others reply privately: "This is mine" /
+   * "I found it" opens a DM with the poster. The poster closes it ("Got it back" / "Returned").
+   */
   lostFound: {
+    /** Open items (30 days), plus resolved ones for 3 days (`isLostItemVisible`). Newest first. */
     list(): Promise<LostItem[]>;
-    create(input: CreateLostItemInput): Promise<LostItem>;
-  };
-  plans: {
-    list(): Promise<Plan[]>;
-    get(planId: string): Promise<Plan>;
-    messages(planId: string): Promise<ChatMessage[]>;
-    send(planId: string, text: string): Promise<ChatMessage>;
-    setMuted(planId: string, muted: boolean): Promise<Plan>;
-    leave(planId: string): Promise<void>;
-    /** Organizer only. */
-    cancel(planId: string): Promise<void>;
+    get(itemId: string): Promise<LostItem>;
+    /** Posts the item, then uploads `photo` (a JPEG from `preparePhoto`) if given. */
+    create(input: CreateLostItemInput, photo?: Blob): Promise<LostItem>;
+    /** A URL for `<img src>` (an object or data URL). `not_found` when the item has no photo. */
+    photoUrl(itemId: string): Promise<string>;
+    /** Poster only: open → resolved. `forbidden` if not mine, `conflict` if not open. */
+    resolve(itemId: string): Promise<LostItem>;
+    /**
+     * Opens (or reuses) my DM with the poster. `answer` is required (`invalid`) when the item has a
+     * check question, and is sent as the first message. `forbidden` on my own post; `conflict` if
+     * it isn't open (unless the DM already exists).
+     */
+    contact(itemId: string, answer?: string): Promise<{ conversationId: string }>;
   };
   me: {
     updateVisibility(patch: Partial<Visibility>): Promise<Me>;

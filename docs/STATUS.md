@@ -75,6 +75,79 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-12-01 (Lost & Found)**
+- Done: Lost & Found on the real API. Post lost or found with a typed place (the place chips are
+  gone), when, one photo, a check question (found items) and anonymous on by default (staff always
+  anonymous, no switch). Tapping a post opens `/lost/:id`; **This is mine** / **I found it** opens a
+  private DM with the poster (the check answer is its first message). The poster closes it
+  (**Returned to owner** / **Got it back**): shown 3 days, then hidden; open posts expire after 30 days.
+  - Backend: `lostfound` module, migration `005_lost_found.sql`, Lost & Found DMs in `chat`
+    (`LostItemSubjects` port; `DmDirectory.openFor` takes an optional first message).
+  - Privacy: an anonymous poster shows as "Anonymous" in the DM too (never looked up); a named one
+    as first name + enrollment; the poster sees the replier's first name. Photos are re-encoded in the
+    browser and the API strips EXIF/GPS/comments again. Tests cover both.
+- Decided: photos live in Postgres (`bytea`, max 600 kB) until hosting picks object storage.
+- Notes for Ansh: run `npm run db:migrate && npm run db:seed`. `LostItem` changed (`hasPhoto`,
+  `createdAt`, `resolvedAt`, `conversationId`; `imageLabel`/`replyCount` gone; status
+  `open | resolved | expired`). `Conversation.role` adds `replier`/`poster`; `DmParticipant` can be
+  `{ name: 'Anonymous', anonymous: true }`. `CircleApi.lostFound` gained `get`, `photoUrl`,
+  `resolve`, `contact`; `create` takes an optional photo `Blob`.
+
+**2026-12-01 (dev sign-in)**
+- Done: brought back the dev-only "test as a seeded student" list on the sign-in page (reverses the
+  sign-in part of #9). It renders only when the API answers `/api/dev/accounts`, i.e. `AUTH_MODE=dev`
+  locally; with `AUTH_MODE=off` or in production it's invisible. Needed because two-person testing
+  (seller/buyer, organizer/player, owner/rider) otherwise needs two real Bennett accounts.
+- Notes for Ansh: in dev mode `/api/dev/accounts` also lists real accounts that signed in locally,
+  so the picker can act as them on that machine. Fine for local dev; worth filtering to seeded
+  accounts if you prefer.
+
+**2026-11-30 (Rides)**
+- Done: Rides by request, no group chat. "Ask for a seat" opens a DM with the owner and files a
+  seat request; the owner accepts (seats left −1) or declines. The last seat makes the ride full:
+  waiting requests are auto-declined (`declinedBecauseFull`), nobody new can contact the owner,
+  and only accepted riders keep chatting (`conversation.canReply`, enforced by the API with 409).
+  - Backend: `rides` module, migration `004_rides.sql`, ride DMs in `chat`.
+  - Leave a ride: an accepted rider can leave before departure (`POST /api/rides/:id/leave`,
+    seat request `accepted → left`). The seat frees up, a full ride goes back to open, and
+    auto-declined riders can ask again. "Leave ride" is on the ride page and in the DM banner,
+    with a confirm sheet. Rides has its own request machine now; sports never uses `left`.
+  - Web: Ask for a seat / Requested / You're in / All seats full; ride DM banner and read-only
+    state; Plans = my rides + matches. **All group chats are removed** (`CircleApi.plans`, the plan
+    chat screen and its options sheet); the shared `Plan`/`ChatMessage` schemas are now unused.
+- Notes for Ansh: run `npm run db:migrate && npm run db:seed` after pulling. `Ride` changed
+  (`members` are `{ name, isOrganizer }`, plus `isMine`, `myRequest`, `conversationId`;
+  `joinedByMe` gone). `CLAUDE.md`'s intro still says "Plans with group chats".
+
+**2026-11-30 (Sports on the shared API)**
+- Done: merged `main` (Ansh's Microsoft sign-in, sessions, author ids, `content` schema) and
+  ported Sports onto it: migration `003_sports.sql` (content schema, author ids only, renames
+  `dm_conversations` buyer/seller → starter/owner and adds `subject_kind`/`match_id`), sports
+  routes behind `requireUser`, organizer first name via `accounts.getPublicProfiles`.
+- Decided: staff and faculty can organize and join Sports (nothing there needs an enrollment);
+  they still can't use Buy & Sell.
+- Local setup on Windows: Postgres 18 (trust auth) and Redis 7 in Docker (`redis:7`, like CI).
+  All tests pass locally, integration tests included.
+- Notes for Ansh: after pulling, run `npm run db:migrate && npm run db:seed` (adds 003 and the
+  seeded games). Web tests now stub `VITE_API_URL`/`VITE_USE_MOCKS` in `test/setup.ts`, so a
+  developer's `.env.local` can't change test results.
+
+**2026-11-29 (Sports)**
+- Done: Sports joins by request, no group chat.
+  - "I'm in" files a join request and opens a DM with the organizer. The organizer accepts
+    (Need −1; the last spot makes it Full, sorted last) or declines; the player can withdraw or
+    ask again. Full games can still be messaged ("Message").
+  - Backend `apps/api`: `sports` module (match + join-request state machines, locked accept so
+    two accepts can't overfill), migration `002_sports.sql`. DMs are generalised: one-to-one about
+    a listing or a match (`chat` owns `DmDirectory`; market and sports decide when one may open).
+  - Sports DMs and cards show the first name only, never the enrollment number (privacy tests).
+  - Web: request banner in the DM, match strip, Plans lists rides + my matches (organizer or
+    accepted). Match group-chat plans removed from the mock.
+- Notes for Ansh: `Match` lost `members`/`joinedByMe` (now `playersIn`, `organizer`, `isMine`,
+  `myRequest`, `conversationId`); `Conversation.listing` became `subject` (listing | match);
+  `sports.join` is replaced by `requestToJoin`, `messageOrganizer`, `decideRequest`,
+  `withdrawRequest`, `mine`. Re-run `migrate` and `seed:dev` on local databases.
+
 **2026-11-29 (Buy & Sell)**
 - Done: Explore filters are dropdowns (`ui/FilterMenu`) as in design B; heart save on listings.
 - Done: Buy & Sell end to end.

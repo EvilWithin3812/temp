@@ -170,6 +170,8 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
     async reset() {
       await ownerPool.query(
         `TRUNCATE content.dm_reads, content.dm_messages, content.dm_conversations, content.listings,
+                  content.match_requests, content.matches, content.ride_requests, content.rides,
+                  content.lost_item_photos, content.lost_items,
                   identity.author_links, identity.accounts`,
       );
       await redis.flushdb();

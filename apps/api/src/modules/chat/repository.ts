@@ -4,12 +4,16 @@ import type {
   MessageRecord,
   NewConversation,
   NewMessage,
+  SubjectKind,
+  SubjectRef,
 } from './types';
 
 export interface ChatRepository {
   findById(id: string): Promise<ConversationRecord | null>;
-  findByListingAndBuyer(listingId: string, buyerAuthorId: string): Promise<ConversationRecord | null>;
-  /** Creates the (listing, buyer) conversation, or returns the existing one (safe under races). */
+  findBySubjectAndStarter(subject: SubjectRef, starterAuthorId: string): Promise<ConversationRecord | null>;
+  /** subject id → conversation id, for every `kind` conversation the author started. */
+  idsByStarter(starterAuthorId: string, kind: SubjectKind): Promise<Map<string, string>>;
+  /** Creates the (subject, starter) conversation, or returns the existing one (safe under races). */
   getOrCreate(c: NewConversation): Promise<ConversationRecord>;
   /** Conversations the author takes part in, latest activity (last message, else creation) first. */
   listOverviews(authorId: string): Promise<ConversationOverview[]>;

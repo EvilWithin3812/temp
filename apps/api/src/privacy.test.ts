@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AARAV, createHarness, KABIR, listingInput, MEERA } from './testing/harness';
+import { AARAV, createHarness, KABIR, listingInput, matchInput, MEERA, rideInput, RIYA } from './testing/harness';
+
+const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
+const EMAIL = /[^\s"@]+@[^\s"@]+\.[a-z]{2,}/i;
+const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 
 /**
  * Privacy: account ids, author ids and emails never leave the server (docs/TECH.md → Buy & Sell API,
@@ -35,6 +39,38 @@ describe('privacy', () => {
     await h.post(`/api/market/listings/${listingId}/sold`, AARAV);
     await h.post(`/api/market/listings/${listingId}/sold`, AARAV); // 409
     await h.post(`/api/market/listings/${listingId}/conversation`, MEERA); // 409
+
+    // Sports: every endpoint, success and error paths.
+    const m = await h.post('/api/sports/matches', KABIR, matchInput(h, { playersTotal: 3, playersAlreadyIn: 1 }));
+    const matchId = m.body.id as string;
+    await h.post('/api/sports/matches', KABIR, matchInput(h, { sport: 'Nope' })); // 400
+    await h.get('/api/sports/matches', KABIR);
+    await h.get('/api/sports/matches', RIYA);
+    const joined = await h.post(`/api/sports/matches/${matchId}/requests`, RIYA);
+    const mcid = joined.body.conversationId as string;
+    await h.post(`/api/sports/matches/${matchId}/requests`, RIYA); // idempotent
+    await h.post(`/api/sports/matches/${matchId}/requests`, KABIR); // 403
+    await h.post(`/api/sports/matches/${UNKNOWN}/requests`, RIYA); // 404
+    await h.post(`/api/sports/matches/${matchId}/conversation`, MEERA);
+    await h.post(`/api/sports/matches/${matchId}/conversation`, KABIR); // 403
+    await h.post(`/api/messages/${mcid}/messages`, RIYA, { text: 'Can I join?' });
+    const asOrganizer = await h.get(`/api/messages/${mcid}`, KABIR);
+    const requestId = asOrganizer.body.subject.request.id as string;
+    await h.get(`/api/messages/${mcid}`, RIYA);
+    await h.get(`/api/messages/${mcid}/messages`, KABIR);
+    await h.post(`/api/sports/requests/${requestId}/accept`, RIYA); // 404
+    await h.post(`/api/sports/requests/${requestId}/withdraw`, KABIR); // 404
+    await h.post(`/api/sports/requests/${requestId}/decline`, KABIR);
+    await h.post(`/api/sports/requests/${requestId}/accept`, KABIR); // 409
+    await h.post(`/api/sports/matches/${matchId}/requests`, RIYA); // ask again
+    await h.post(`/api/sports/requests/${requestId}/withdraw`, RIYA);
+    await h.post(`/api/sports/matches/${matchId}/requests`, RIYA);
+    await h.post(`/api/sports/requests/${requestId}/accept`, KABIR);
+    await h.get('/api/sports/mine', KABIR);
+    await h.get('/api/sports/mine', RIYA);
+    await h.get('/api/messages', RIYA);
+    await h.get('/api/messages', KABIR);
+
     await h.get('/api/market/listings', 'E99XXXU9999'); // 401
     await h.get('/api/nope'); // 404
 
@@ -47,5 +83,87 @@ describe('privacy', () => {
     // Author ids would let anyone link one person's content together (and across anonymous posts).
     for (const id of [...h.accountIds, ...h.authorIds]) expect(all).not.toContain(id);
     expect(all).not.toMatch(/accountId|account_id|authorId|author_id|email/i);
+  });
+
+  it('sports responses never carry an enrollment number or an email (display name only)', async () => {
+    const h = await createHarness();
+    const scanned: unknown[] = [];
+    const scan = (body: unknown) => {
+      scanned.push(body);
+      const text = JSON.stringify(body);
+      expect(text).not.toMatch(ENROLLMENT);
+      expect(text).not.toMatch(EMAIL);
+      expect(text).not.toMatch(/enrollment/i);
+    };
+
+    const m = await h.post('/api/sports/matches', KABIR, matchInput(h, { playersTotal: 3, playersAlreadyIn: 1 }));
+    scan(m.body);
+    const matchId = m.body.id as string;
+    const joined = await h.post(`/api/sports/matches/${matchId}/requests`, RIYA);
+    scan(joined.body);
+    scan((await h.post(`/api/sports/matches/${matchId}/conversation`, AARAV)).body);
+    const cid = joined.body.conversationId as string;
+    await h.post(`/api/messages/${cid}/messages`, RIYA, { text: 'Can I join?' });
+    const asOrganizer = await h.get(`/api/messages/${cid}`, KABIR);
+    scan(asOrganizer.body);
+    scan((await h.get(`/api/messages/${cid}`, RIYA)).body);
+    scan((await h.get(`/api/messages/${cid}/messages`, KABIR)).body);
+    await h.post(`/api/sports/requests/${asOrganizer.body.subject.request.id}/accept`, KABIR);
+    for (const as of [KABIR, RIYA, AARAV]) {
+      scan((await h.get('/api/sports/matches', as)).body);
+      scan((await h.get('/api/sports/mine', as)).body);
+      const inbox = (await h.get('/api/messages', as)).body as Array<{ subject: { kind: string } }>;
+      scan(inbox.filter((c) => c.subject.kind === 'match'));
+    }
+    expect(scanned.length).toBeGreaterThan(10);
+    expect(JSON.stringify(scanned)).toContain('Kabir'); // sanity: the display name is shown
+  });
+
+  it('rides responses never carry an enrollment number, an email or an id of a person (first name only)', async () => {
+    const h = await createHarness();
+    const scanned: unknown[] = [];
+    const scan = (body: unknown) => {
+      scanned.push(body);
+      const text = JSON.stringify(body);
+      expect(text).not.toMatch(ENROLLMENT);
+      expect(text).not.toMatch(EMAIL);
+      expect(text).not.toMatch(/enrollment|accountId|account_id|authorId|author_id/i);
+      for (const id of [...h.accountIds, ...h.authorIds]) expect(text).not.toContain(id);
+    };
+
+    const r = await h.post('/api/rides', KABIR, rideInput(h, { seatsTotal: 2 }));
+    scan(r.body);
+    const rideId = r.body.id as string;
+    scan((await h.post('/api/rides', KABIR, rideInput(h, { seatsTotal: 0 }))).body); // 400
+    const asked = await h.post(`/api/rides/${rideId}/requests`, RIYA);
+    scan(asked.body);
+    const waiting = await h.post(`/api/rides/${rideId}/requests`, MEERA);
+    scan((await h.post(`/api/rides/${rideId}/requests`, KABIR)).body); // 403
+    scan((await h.post(`/api/rides/${UNKNOWN}/requests`, RIYA)).body); // 404
+    const cid = asked.body.conversationId as string;
+    await h.post(`/api/messages/${cid}/messages`, RIYA, { text: 'Can I take a seat?' });
+    const asOwner = await h.get(`/api/messages/${cid}`, KABIR);
+    scan(asOwner.body);
+    scan((await h.get(`/api/messages/${cid}/messages`, KABIR)).body);
+    scan((await h.post(`/api/rides/requests/${asOwner.body.subject.request.id}/accept`, RIYA)).body); // 404
+    await h.post(`/api/rides/requests/${asOwner.body.subject.request.id}/accept`, KABIR);
+    scan((await h.post(`/api/rides/${rideId}/requests`, AARAV)).body); // 409 full
+    scan((await h.post(`/api/messages/${waiting.body.conversationId}/messages`, MEERA, { text: 'Hi' })).body); // 409
+    // Leave: refusals first, then Riya gives her seat back (full → open).
+    scan((await h.post(`/api/rides/${rideId}/leave`, KABIR)).body); // 403 own ride
+    scan((await h.post(`/api/rides/${UNKNOWN}/leave`, RIYA)).body); // 404
+    scan((await h.post(`/api/rides/${rideId}/leave`, MEERA)).body); // 409 not accepted
+    const left = await h.post(`/api/rides/${rideId}/leave`, RIYA);
+    expect(left.status).toBe(204);
+    scan(left.text);
+    scan((await h.get(`/api/messages/${cid}`, RIYA)).body);
+    for (const as of [KABIR, RIYA, MEERA, AARAV]) {
+      scan((await h.get('/api/rides', as)).body);
+      scan((await h.get('/api/rides/mine', as)).body);
+      scan((await h.get(`/api/rides/${rideId}`, as)).body);
+      scan((await h.get('/api/messages', as)).body);
+    }
+    expect(scanned.length).toBeGreaterThan(20);
+    expect(JSON.stringify(scanned)).toContain('Riya'); // sanity: first names are shown
   });
 });

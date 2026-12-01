@@ -3,22 +3,25 @@ import { Link } from 'react-router';
 import { SPORTS, type Match } from '@circle/shared';
 import { Card, FilterBar, FilterMenu, Icon, useToast } from '../../ui';
 import { cx } from '../../lib/cx';
-import { planChatPath, useJoinMatchAndOpenChat, usePlanFor } from './chat';
+import { dmPath, useMatches, useMessageOrganizer, useRequestToJoin } from '../sports/hooks';
 import { matchesWhen, WHEN_FILTERS, type WhenFilter } from './filters';
-import { useMatches } from './hooks';
 import { ListState } from './ListState';
 import { matchAction, matchTime, needLabel } from './matchView';
 import s from './Explore.module.css';
 
 type SportFilter = 'all' | Match['sport'];
 
-/** Sports: matches that need players. "I'm in" joins and opens the match chat. */
+/**
+ * Sports: matches that need players, recruiting first and full ones last (the API's order).
+ * "I'm in" files a join request and opens a private DM with the organizer. No group chat.
+ */
 export function SportsSection() {
   const [now] = useState(() => new Date());
   const [sport, setSport] = useState<SportFilter>('all');
   const [when, setWhen] = useState<WhenFilter>('any');
   const matches = useMatches();
-  const joining = useJoinMatchAndOpenChat();
+  const requesting = useRequestToJoin();
+  const messaging = useMessageOrganizer();
   const toast = useToast();
 
   const all = matches.data ?? [];
@@ -48,7 +51,14 @@ export function SportsSection() {
       >
         <ul className={s.list} aria-label="Matches">
           {visible.map((m) => (
-            <MatchCard key={m.id} match={m} now={now} joining={joining.pendingId === m.id} onJoin={() => joining.join(m.id)} />
+            <MatchCard
+              key={m.id}
+              match={m}
+              now={now}
+              busy={requesting.pendingId === m.id || messaging.pendingId === m.id}
+              onRequest={() => void requesting.start(m.id)}
+              onMessage={() => void messaging.start(m.id)}
+            />
           ))}
         </ul>
       </ListState>
@@ -66,48 +76,66 @@ export function SportsSection() {
 interface MatchCardProps {
   match: Match;
   now: Date;
-  joining: boolean;
-  onJoin: () => void;
+  busy: boolean;
+  onRequest: () => void;
+  onMessage: () => void;
 }
 
-function MatchCard({ match, now, joining, onJoin }: MatchCardProps) {
+function MatchCard({ match, now, ...actions }: MatchCardProps) {
   const time = matchTime(match.startsAt, now);
   return (
     <Card as="li" className={s.matchCard} aria-label={`${match.sport}, ${time}`}>
       <div className={s.matchBody}>
         <span className={s.matchTitle}>{match.sport}</span>
-        <span className={s.meta}>{[match.venue, time].filter(Boolean).join(' · ')}</span>
+        {/* The organizer by display name only: never an enrollment number. */}
+        <span className={s.meta}>{[match.organizer.name, match.venue, time].filter(Boolean).join(' · ')}</span>
         <span className={s.matchLevel}>
           {match.level && `${match.level} · `}
           <span className={s.need}>{needLabel(match)}</span>
         </span>
       </div>
-      <MatchCardAction match={match} joining={joining} onJoin={onJoin} />
+      <MatchCardAction match={match} {...actions} />
     </Card>
   );
 }
 
-function MatchCardAction({ match, joining, onJoin }: Omit<MatchCardProps, 'now'>) {
+function MatchCardAction({ match, busy, onRequest, onMessage }: Omit<MatchCardProps, 'now'>) {
+  /** Open my existing DM with the organizer, or create it. */
+  const toDm = (label: string, className: string | undefined) =>
+    match.conversationId ? (
+      <Link to={dmPath(match.conversationId)} className={cx(s.pill, className)}>{label}</Link>
+    ) : (
+      <button type="button" className={cx(s.pill, className)} disabled={busy} onClick={onMessage}>{label}</button>
+    );
+
   switch (matchAction(match)) {
+    case 'yours':
+      return (
+        <Link to="/plans?tab=messages" className={cx(s.pill, s.pillSoft)} aria-label="Yours · see requests in Messages">
+          Yours
+        </Link>
+      );
     case 'join':
       return (
-        <button type="button" className={cx(s.pill, s.pillPrimary)} disabled={joining} onClick={onJoin}>
-          {joining ? 'Joining…' : "I'm in"}
+        <button type="button" className={cx(s.pill, s.pillPrimary)} disabled={busy} onClick={onRequest}>
+          {busy ? 'Sending…' : "I'm in"}
         </button>
       );
-    case 'open_chat':
-      return <MatchChatLink matchId={match.id} />;
-    case 'full':
-      return <span className={cx(s.pill, s.pillMuted)}>Full</span>;
+    case 'requested':
+      return toDm('Requested', s.pillSoft);
+    case 'accepted':
+      return toDm("You're in", s.pillSoft);
+    case 'ask_again':
+      return (
+        <button type="button" className={cx(s.pill, s.pillOutline)} disabled={busy} onClick={onRequest}>
+          {busy ? 'Sending…' : 'Ask again'}
+        </button>
+      );
+    case 'message':
+      return toDm('Message', s.pillOutline);
     case 'played':
       return <span className={cx(s.pill, s.pillMuted)}>Played</span>;
     case 'cancelled':
       return <span className={cx(s.pill, s.pillMuted)}>Cancelled</span>;
   }
-}
-
-function MatchChatLink({ matchId }: { matchId: string }) {
-  const plan = usePlanFor('match', matchId);
-  if (!plan) return <span className={cx(s.pill, s.pillSoft)}>In</span>;
-  return <Link to={planChatPath(plan.id)} className={cx(s.pill, s.pillSoft)}>In · chat</Link>;
 }

@@ -28,11 +28,17 @@ describe('create sheets', () => {
       expect(await screen.findByRole('heading', { level: 1, name: 'To Pari Chowk' })).toBeInTheDocument();
       expect(router.state.location.pathname).toMatch(/^\/rides\/.+/);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Ride posted');
-      // The organizer is in the ride: chat and Edit instead of Join.
-      expect(await screen.findByRole('button', { name: 'Open chat' })).toBeEnabled();
+      // No group chat any more: seat requests arrive as DMs.
+      expect(screen.getByRole('status')).toHaveTextContent('Ride posted. Seat requests will come to your Messages.');
+      expect(screen.getByRole('status')).not.toHaveTextContent(/chat/i);
+      // The owner gets Edit and their seat requests instead of Ask for a seat.
+      expect(await screen.findByRole('button', { name: 'Seat requests' })).toBeEnabled();
       expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Join ride' })).not.toBeInTheDocument();
+      // 4 seats for others + the owner: 4 left.
       expect(screen.getByText('4 left')).toBeInTheDocument();
+      const going = screen.getByRole('region', { name: 'Going' });
+      expect(within(going).getByText('Kabir')).toBeInTheDocument();
     });
 
     it('switches between a 30-min window and an exact time', async () => {
@@ -116,17 +122,19 @@ describe('create sheets', () => {
 
       await user.click(within(sheet).getByRole('radio', { name: /I found something/ }));
       await user.type(within(sheet).getByRole('textbox', { name: 'What did you find?' }), 'Silver ring');
-      expect(within(sheet).getByRole('button', { name: 'Pick where you found it' })).toBeDisabled();
-      await user.click(within(sheet).getByRole('radio', { name: 'Mess' }));
+      expect(within(sheet).getByRole('button', { name: 'Say where you found it' })).toBeDisabled();
+      expect(within(sheet).queryByRole('radio', { name: 'Mess' })).not.toBeInTheDocument();
+      await user.type(within(sheet).getByRole('textbox', { name: 'Where did you find it?' }), 'Mess');
       expect(within(sheet).getByRole('button', { name: 'Write the check question' })).toBeDisabled();
       await user.type(within(sheet).getByRole('textbox', { name: 'Check question' }), 'What is engraved inside?');
       expect(within(sheet).getByText('Found: Silver ring · Mess · today')).toBeInTheDocument();
 
       await user.click(within(sheet).getByRole('button', { name: 'Post found item' }));
-      const posted = await screen.findByRole('button', { name: /Silver ring/ });
+      expect(await screen.findByRole('heading', { name: 'Silver ring' })).toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Found item posted');
-      expect(posted).toHaveTextContent('FOUND');
-      expect(posted).toHaveTextContent('Anonymous');
+      expect(screen.getByText('FOUND')).toBeInTheDocument();
+      expect(screen.getByText('Anonymous')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Returned to owner' })).toBeInTheDocument();
     });
   });
 
@@ -147,7 +155,7 @@ describe('create sheets', () => {
       // The seeded football match needs 3; ours needs 7 and we're already in it.
       const ours = (await screen.findByText('Need 7')).closest('li')!;
       expect(ours).toHaveAccessibleName(/^Football, /);
-      expect(screen.getByRole('status')).toHaveTextContent('Match posted. The chat is in Plans.');
+      expect(screen.getByRole('status')).toHaveTextContent('Posted. Requests will come to your Messages.');
       expect(within(ours).queryByRole('button', { name: "I'm in" })).not.toBeInTheDocument();
     });
   });

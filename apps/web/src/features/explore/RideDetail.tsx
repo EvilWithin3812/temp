@@ -1,14 +1,20 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Ride } from '@circle/shared';
 import { Button, useToast } from '../../ui';
 import { cx } from '../../lib/cx';
-import { planChatPath, useJoinRideAndOpenChat, usePlanFor } from './chat';
-import { longDate, memberMeta, rideAction, rideHeading, rideTimeLine, seatStatusLabel, splitClock } from './rideView';
+import { MY_REQUESTS_PATH } from '../plans/planItems';
+import { useRequestSeat } from '../rides/hooks';
+import { LeaveRideSheet } from '../rides/LeaveRideSheet';
+import { dmPath } from '../sports/hooks';
+import { canLeaveRide, longDate, ownerName, rideAction, rideHeading, rideTimeLine, seatCount, seatStatusLabel, splitClock } from './rideView';
 import { SeatDots } from './SeatDots';
 import s from './RideDetail.module.css';
 
-/** Ride detail (design: PTrip): time, destination, seats, who's going, note, and the one action that fits. */
+/**
+ * Ride detail (design: PTrip): time, destination, seats, who's going (first names only), note, and
+ * the one action that fits. Asking for a seat opens a private DM with the owner; no group chat.
+ */
 export function RideDetail({ ride }: { ride: Ride }) {
   const goingId = useId();
   const { time, ampm } = splitClock(ride.departAt);
@@ -35,7 +41,7 @@ export function RideDetail({ ride }: { ride: Ride }) {
             <dt>Seats</dt>
             <dd className={s.seats}>
               <SeatDots ride={ride} size="lg" />
-              <span>{seatStatusLabel(ride)}</span>
+              <span>{seatStatusLabel(seatCount(ride))}</span>
             </dd>
           </div>
         </dl>
@@ -43,14 +49,15 @@ export function RideDetail({ ride }: { ride: Ride }) {
         <section className={s.going} aria-labelledby={goingId}>
           <h2 id={goingId} className={s.eyebrow}>Going</h2>
           <ul className={s.members}>
-            {ride.members.map((m) => (
-              <li key={m.memberId} className={s.member}>
+            {/* First names only: no course, year, enrollment number or email. */}
+            {ride.members.map((m, i) => (
+              <li key={`${i}:${m.name}`} className={s.member}>
                 <span className={cx(s.avatar, m.isOrganizer && s.avatarOrganizer)} aria-hidden="true">
-                  {m.displayName.charAt(0).toUpperCase()}
+                  {m.name.charAt(0).toUpperCase()}
                 </span>
                 <span className={s.memberText}>
-                  <span className={s.memberName}>{m.displayName}</span>
-                  {memberMeta(m) && <span className={s.memberMeta}>{memberMeta(m)}</span>}
+                  <span className={s.memberName}>{m.name}</span>
+                  {m.isOrganizer && <span className={s.memberMeta}>Organizer</span>}
                 </span>
               </li>
             ))}
@@ -71,10 +78,11 @@ export function RideDetail({ ride }: { ride: Ride }) {
 }
 
 function RideActions({ ride }: { ride: Ride }) {
-  const plan = usePlanFor('ride', ride.id);
-  const joining = useJoinRideAndOpenChat();
+  const requesting = useRequestSeat();
   const navigate = useNavigate();
   const toast = useToast();
+  const owner = ownerName(ride);
+  const [leaving, setLeaving] = useState(false);
 
   const closedFor = (label: string, hint?: string) => (
     <>
@@ -82,35 +90,53 @@ function RideActions({ ride }: { ride: Ride }) {
       {hint && <span className={s.hint}>{hint}</span>}
     </>
   );
+  const openDm = (label: string, hint: string) => (
+    <>
+      <Button block disabled={!ride.conversationId} onClick={() => ride.conversationId && navigate(dmPath(ride.conversationId))}>
+        {label}
+      </Button>
+      <span className={s.hint}>{hint}</span>
+    </>
+  );
 
   switch (rideAction(ride)) {
-    case 'join': {
-      const busy = joining.pendingId === ride.id;
-      return (
-        <>
-          <Button block disabled={busy} aria-busy={busy} onClick={() => joining.join(ride.id)}>
-            {busy ? 'Joining…' : 'Join ride'}
-          </Button>
-          <span className={s.hint}>Opens the ride chat right away</span>
-        </>
-      );
-    }
-    case 'open_chat': {
-      const openChat = (
-        <Button block disabled={!plan} onClick={() => plan && navigate(planChatPath(plan.id))}>
-          Open chat
-        </Button>
-      );
-      if (!plan?.isOrganizer) return openChat;
+    case 'yours':
       return (
         <div className={s.organizer}>
           <Button variant="secondary" block onClick={() => toast('Simulated: editing the ride opens here.')}>Edit</Button>
-          {openChat}
+          <Button block onClick={() => navigate(MY_REQUESTS_PATH)}>Seat requests</Button>
         </div>
       );
+    case 'request': {
+      const busy = requesting.pendingId === ride.id;
+      return (
+        <>
+          <Button block disabled={busy} aria-busy={busy} onClick={() => void requesting.start(ride.id)}>
+            {busy ? 'Joining…' : 'Join ride'}
+          </Button>
+          <span className={s.hint}>Opens a private chat with {owner}</span>
+        </>
+      );
     }
+    case 'requested':
+      return openDm(`Message ${owner}`, `Requested · waiting for ${owner}`);
+    case 'accepted':
+      return (
+        <>
+          {openDm(`Message ${owner}`, "You're in")}
+          {canLeaveRide({ status: ride.status, departAt: ride.departAt, accepted: true }) && (
+            <>
+              <Button block size="md" variant="danger" onClick={() => setLeaving(true)}>Leave ride</Button>
+              <LeaveRideSheet
+                target={leaving ? { rideId: ride.id, owner, conversationId: ride.conversationId } : null}
+                onClose={() => setLeaving(false)}
+              />
+            </>
+          )}
+        </>
+      );
     case 'full':
-      return closedFor('Ride is full', 'Seats free up if someone leaves.');
+      return closedFor('Ride is full', 'Every seat is taken, so it takes no new riders.');
     case 'closed':
       return closedFor('Closed to new riders');
     case 'cancelled':
