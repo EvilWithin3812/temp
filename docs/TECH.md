@@ -51,8 +51,8 @@ hosting config is added in the hosting step of the build order, not before.
     listings and DMs). Each repository has a Postgres and an in-memory version.
   - `modules/feed`: `routes`, `service`, `repository`, `postState` (Ansh: community feed posts).
 - **Frontend and the real API:** `createApi` uses HTTP (`api/http.ts`) for `auth`, `market`,
-  `messages`, `sports`, `rides`, `lostFound` and the post methods of `feed` when `VITE_API_URL` is
-  set, and the mock for everything else (feed replies and polls until their build steps).
+  `messages`, `sports`, `rides`, `lostFound` and `feed` (posts, replies, polls) when `VITE_API_URL`
+  is set, and the mock for everything else.
 - TypeScript in strict mode. Tests for every service and state machine, plus privacy tests.
 
 ## Auth
@@ -128,7 +128,8 @@ hosting config is added in the hosting step of the build order, not before.
   `002_market_dm.sql` (listings and DM tables in `content`), `003_sports.sql` (matches, join
   requests; DMs get a subject), `004_rides.sql` (rides, seat requests, ride DMs) and
   `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs) and `006_feed.sql`
-  (feed posts, upvotes, saves).
+  (feed posts, upvotes, saves), `007_threads.sql` (replies, reply upvotes, thread labels) and
+  `008_polls.sql` (polls, options, votes).
 - **Photos (Lost & Found):** one JPEG per post, stored in Postgres (`content.lost_item_photos`,
   max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
   on a canvas (max 1280 px), which drops EXIF/GPS; the API strips every APP1–APP15 and comment
@@ -143,8 +144,8 @@ Each one changes only through its owning module. Store the state as a single `st
 |---|---|
 | Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
 | Post | `published → removed` (author deletes; admin remove comes in build step 7). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column (updated on upvote), not a state. Owner: `apps/api/src/modules/feed/postState.ts` |
-| Reply | `published → removed` (author deletes; shows "deleted", children stay). Owner: `threads` (planned) |
-| Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `polls` (planned) |
+| Reply | `published → removed` (author deletes; shows "deleted", children stay; can still be answered, not upvoted). Anon N labels are per thread, assigned once under a lock. Owner: `apps/api/src/modules/threads/replyState.ts` |
+| Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `apps/api/src/modules/polls/pollState.ts` |
 | Media upload | `requested` (upload link issued) `→ uploaded → ready`; videos from phones that can't compress: `uploaded → processing → ready / failed`. A post publishes only with `ready` media; `requested` older than 24 h is cleaned up. Owner: `media` (planned) |
 | Notification | `unread → read` (bell opened). Owner: `notifications` (planned) |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (owner), → `completed` (time passed). `full` when the owner + accepted riders fill `seatsTotal` (which counts the owner). Taking the last seat auto-declines every waiting request (`declinedBecauseFull`). Rides more than 2 h past departure drop out of the list. Owner: `apps/api/src/modules/rides` |
@@ -249,7 +250,7 @@ feed. Endpoints are added to this doc as each step is built.
     video Lambda (ffmpeg) makes the copy and deletes the original.
   - **New posts ↑:** the web app polls about every 30 s for a count of newer posts; no sockets.
 - **Limits (per account):** posts 5/h, replies 60/h, photos 15/day, videos 5/day, upvotes 300/h.
-- **Feed API** (build step 1, posts). Router at `/api/feed`, every route signed in. Shapes from
+- **Feed API** (build steps 1–3: posts, replies, polls). Router at `/api/feed`, every route signed in. Shapes from
   `packages/shared/src/feed.ts` (`feedQuery`, `createPostInput`, `post`, `feedPage`).
 
 | Method · path | Body → reply | Rules |
@@ -262,7 +263,18 @@ feed. Endpoints are added to this doc as each step is built.
 | `PUT` · `DELETE /api/feed/posts/:id/save` | → `Post` | Idempotent on/off; 404 on a removed post (unsaving still deletes the save) |
 | `GET /api/feed/saved` | → `Post[]` | My saves, latest first, published only, max 50 |
 | `GET /api/feed/mine` | → `Post[]` | My posts, newest first, published only, max 50 |
+| `POST /api/feed/posts/:id/vote` | `{ optionId }` → `Post` | One final vote (409 "You already voted."); 409 after `ends_at`; 400 no poll / unknown option |
+| `GET /api/feed/posts/:id/replies?sort=top\|newest` | → `Reply[]` | Flat: first-level replies in sort order, each followed by its replies oldest first. Deleted ones included (`deleted`, empty text). 404 post removed |
+| `POST /api/feed/posts/:id/replies` | `CreateReplyInput` → 201 `Reply` | `replyToId` must be a reply of this post (400). Staff always anonymous. 60 per hour per account |
+| `DELETE /api/feed/posts/:id/replies/:replyId` | → 204 | Author only (403); `published → removed`, children stay |
+| `PUT` · `DELETE /api/feed/posts/:id/replies/:replyId/upvote` | → `Reply` | Idempotent; same 300/h budget as post upvotes; 404 on a deleted reply |
 
+- **Modules:** `feed` (posts, the vote route), `threads` (replies, labels), `polls` (options, votes,
+  views). They talk through ports wired in `container.ts` (`PostLookup`, `ReplyCounts`,
+  `PostPolls`), never each other's tables. A post and its poll are created in one transaction
+  (`db/transaction.ts`, a unit of work that repositories join).
+- **OP rule:** the post author's replies are marked OP; on an anonymous post, a reply with their
+  name is never marked OP (it would show who wrote the post).
 - **Per-account limits:** `accountRateLimit` in `http/rateLimit.ts` (Redis `INCR` + `EXPIRE NX`,
   keyed by account, used after `requireUser`). Over the limit: 429 "Slow down a bit, try again in
   N minutes." Any module can use it; sign-in keeps its per-IP limit.
