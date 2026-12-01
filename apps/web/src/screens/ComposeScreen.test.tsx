@@ -1,8 +1,19 @@
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api';
 import { createMockApi } from '../api/mock';
 import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
+
+import type * as Shrink from '../lib/shrinkPhoto';
+
+// jsdom can't decode or draw images: shrinking hands the file back as a JPEG (lib/shrinkPhoto has its own tests).
+vi.mock('../lib/shrinkPhoto', async (importOriginal) => ({
+  ...(await importOriginal<typeof Shrink>()),
+  shrinkPhoto: async (file: Blob) => new Blob([file], { type: 'image/jpeg' }),
+}));
+
+const png = (name: string) => new File([name], `${name}.png`, { type: 'image/png' });
 
 describe('Compose', () => {
   it('names what is missing on the Post button until the post is valid', async () => {
@@ -74,22 +85,92 @@ describe('Compose', () => {
     expect(screen.getByRole('button', { name: 'Posting as E23BBAU0107' })).toBeInTheDocument();
   });
 
-  it('creates a post with a photo and returns to the feed', async () => {
+  it('uploads picked photos right away and posts them in order', async () => {
     const { user, router } = renderApp({ path: '/compose' });
     await user.type(await screen.findByLabelText('Post text'), 'Found a blue umbrella outside the library.');
     await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Help' }));
-    await user.click(screen.getByRole('button', { name: 'Add photo' }));
-    expect(screen.getByRole('button', { name: 'Add photo' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('group', { name: 'Attached photo' })).toHaveTextContent('Photo attached');
+    await user.upload(screen.getByTestId('photo-input'), [png('one'), png('two')]);
 
+    expect(screen.getByRole('button', { name: 'Add photos' })).toHaveAttribute('aria-pressed', 'true');
+    const strip = screen.getByRole('group', { name: 'Photos, 2 of 5' });
+    expect(await within(strip).findByRole('group', { name: 'Photo 2, ready' })).toBeInTheDocument();
+    expect(within(strip).getByRole('group', { name: 'Photo 1, ready' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Post' }));
 
     expect(await screen.findByText('Posted')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
     const card = await screen.findByRole('article', { name: /blue umbrella/ });
     expect(within(card).getByText('Anonymous')).toBeInTheDocument();
-    expect(within(card).getByRole('img', { name: 'Photo: Photo attached' })).toBeInTheDocument();
+    const photos = within(card).getByRole('group', { name: 'Photos, 1 of 2' });
+    expect(within(photos).getAllByRole('img').map((img) => img.getAttribute('alt'))).toEqual(['Photo 1 of 2', 'Photo 2 of 2']);
     expect(within(card).queryByText('E23BBAU0107')).not.toBeInTheDocument();
+  });
+
+  it('removes photos; removing the last one drops the attachment', async () => {
+    const api = createMockApi({ signedIn: true });
+    const { user } = renderApp({ path: '/compose', api });
+    await user.type(await screen.findByLabelText('Post text'), 'Sunset from the hostel roof');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Meme' }));
+    await user.upload(screen.getByTestId('photo-input'), [png('one'), png('two')]);
+    await screen.findByRole('group', { name: 'Photo 2, ready' });
+
+    await user.click(screen.getByRole('button', { name: 'Remove photo 1' }));
+    expect(screen.getByRole('group', { name: 'Photos, 1 of 5' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove photo 1' }));
+    expect(screen.queryByRole('group', { name: /^Photos,/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add photos' })).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+    expect(await screen.findByText('Posted')).toBeInTheDocument();
+    const [mine] = await api.feed.mine();
+    expect(mine!.media).toBeUndefined();
+  });
+
+  it('keeps Post disabled while a photo uploads, and after a failure until it is retried', async () => {
+    const api = createMockApi({ signedIn: true });
+    const realUpload = api.media.upload;
+    let release = () => {};
+    api.media.upload = vi.fn()
+      .mockImplementationOnce((...args: Parameters<typeof realUpload>) =>
+        new Promise((resolve) => { release = () => resolve(realUpload(...args)); }))
+      .mockRejectedValueOnce(new ApiError('unavailable', "Couldn't reach Circle."))
+      .mockImplementation(realUpload);
+    const { user } = renderApp({ path: '/compose', api });
+    await user.type(await screen.findByLabelText('Post text'), 'Library at night');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Discussion' }));
+
+    await user.upload(screen.getByTestId('photo-input'), png('slow'));
+    expect(await screen.findByRole('group', { name: 'Photo 1, uploading' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Uploading…' })).toBeDisabled();
+    await act(async () => release());
+    expect(await screen.findByRole('group', { name: 'Photo 1, ready' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+
+    await user.upload(screen.getByTestId('photo-input'), png('offline'));
+    expect(await screen.findByRole('group', { name: 'Photo 2, failed' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't reach Circle.");
+    expect(screen.getByRole('button', { name: 'Retry or remove photo' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Retry photo 2' }));
+    expect(await screen.findByRole('group', { name: 'Photo 2, ready' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+
+  it('takes at most 5 photos', async () => {
+    const { user } = renderApp({ path: '/compose' });
+    await user.upload(await screen.findByTestId('photo-input'), ['1', '2', '3', '4', '5', '6'].map(png));
+    expect(await screen.findByRole('group', { name: 'Photos, 5 of 5' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Photo 6/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add photos' })).toBeDisabled();
+  });
+
+  it('a poll replaces the photos', async () => {
+    const { user } = renderApp({ path: '/compose' });
+    await user.upload(await screen.findByTestId('photo-input'), png('one'));
+    await screen.findByRole('group', { name: 'Photo 1, ready' });
+    await user.click(screen.getByRole('button', { name: 'Create a poll' }));
+    expect(screen.queryByRole('group', { name: /^Photos,/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Poll options' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add photos' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('stays on Compose and shows the limit message after 5 posts in an hour', async () => {

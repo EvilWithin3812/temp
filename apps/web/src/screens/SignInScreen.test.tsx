@@ -22,7 +22,7 @@ describe('Sign in', () => {
 
     await user.click(screen.getByRole('button', { name: 'Continue with Microsoft' }));
     const picker = screen.getByRole('dialog', { name: 'Pick an account' });
-    expect(within(picker).getByText('Microsoft sign-in · simulated')).toBeInTheDocument();
+    expect(within(picker).getByText('Microsoft sign-in · test accounts')).toBeInTheDocument();
     await user.click(within(picker).getByRole('button', { name: /e23bbau0107@bennett\.edu\.in/ }));
 
     expect(await screen.findByRole('heading', { name: /Check your details\./ })).toBeInTheDocument();

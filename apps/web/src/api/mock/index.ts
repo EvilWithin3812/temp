@@ -1,6 +1,6 @@
 import {
-  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, NOTIFICATIONS_MAX, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
-  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type Me, type Notification, type NotificationKind, type PollView, type Post, type PublicAuthor, type Reply,
+  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type MediaPurpose, type Me, type Notification, type NotificationKind, type PollView, type Post, type PublicAuthor, type Reply,
   type ReplySort, type Ride,
 } from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
@@ -44,6 +44,14 @@ interface MockOptions {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** An uploaded photo (the backend's `media_uploads`): usable once, by its uploader, for its purpose. */
+interface MediaRow {
+  purpose: MediaPurpose;
+  url: string;
+  used: boolean;
+}
 
 /** Bell titles: they name the kind, never who replied. */
 const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
@@ -83,6 +91,10 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     postTimes: [] as number[],
     replyTimes: [] as number[],
     upvoteTimes: [] as number[],
+    /** When I uploaded photos (ms), for the daily photo limit. */
+    photoTimes: [] as number[],
+    /** Uploaded photos by media id (the mock has one signed-in person, so they're all mine). */
+    media: new Map<string, MediaRow>(),
     pending: null as PendingDetails | null,
     me: null as Me | null,
   };
@@ -264,17 +276,26 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return row;
   };
 
-  /** Per-account spam limit over a sliding hour, like the backend: records the call or throws `rate_limited`. */
-  const takeFromLimit = (times: number[], max: number) => {
+  /** Per-account spam limit over a sliding window (an hour by default), like the backend: records the call or throws `rate_limited`. */
+  const takeFromLimit = (times: number[], max: number, windowMs = HOUR_MS) => {
     const t = now().getTime();
-    const recent = times.filter((x) => t - x < HOUR_MS);
+    const recent = times.filter((x) => t - x < windowMs);
     times.splice(0, times.length, ...recent);
     if (recent.length >= max) {
-      const minutes = Math.ceil((recent[0]! + HOUR_MS - t) / 60_000);
+      const minutes = Math.ceil((recent[0]! + windowMs - t) / 60_000);
       throw new ApiError('rate_limited', `Slow down a bit, try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
     }
     times.push(t);
   };
+
+  // ---- Media (same rules as the backend's media module): each ready photo attaches once, for its purpose ----
+  /** The ready photos behind `photoIds`, checked but not used up yet (see `attachMedia`). */
+  const readyMedia = (photoIds: string[] | undefined, purpose: MediaPurpose): MediaRow[] => {
+    const rows = (photoIds ?? []).map((mediaId) => db.media.get(mediaId));
+    if (rows.some((r) => !r || r.used || r.purpose !== purpose)) throw new ApiError('invalid', "A photo didn't upload. Remove it and try again.");
+    return rows as MediaRow[];
+  };
+  const attachMedia = (rows: MediaRow[]): string[] => rows.map((r) => ((r.used = true), r.url));
 
   // ---- DMs (same rules as the backend's chat module): about a listing, a match or a ride ----
   const authorIdOf = (enrollment: string) => IDENTITIES.find((i) => i.enrollment === enrollment)!.authorId;
@@ -480,13 +501,19 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       get: async (postId) => wait(toPost(findPost(postId))),
       create: async (input) => {
         const me = requireMe();
+        const photos = readyMedia(input.photoIds, 'post');
+        if (photos.length && input.pollOptions) throw new ApiError('invalid', 'A post has photos or a poll, not both.');
         takeFromLimit(db.postTimes, FEED_LIMITS.postsPerHour);
+        const photoUrls = attachMedia(photos);
         const row: PostRow = {
           id: id('p'), status: 'published', authorId: ME_AUTHOR_ID,
           // Staff and faculty have no enrollment number to show.
           anonymous: input.anonymous || me.kind !== 'student',
           flair: input.flair, text: input.text.trim(),
           createdAt: now().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
+          media: photoUrls.length
+            ? { kind: 'photos', photos: photoUrls.map((url, i) => ({ url, alt: `Photo ${i + 1} of ${photoUrls.length}` })) }
+            : undefined,
           poll: input.pollOptions
             ? {
                 endsAt: new Date(now().getTime() + (input.pollDays ?? 1) * 24 * HOUR_MS).toISOString(),
@@ -707,11 +734,14 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         const at = now();
         return wait(db.listings.filter((l) => isListingVisible(l, at)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
       },
-      create: (input) => {
+      create: async ({ photoIds, ...input }) => {
         const me = requireMe();
         // Buy & Sell is never anonymous: the seller is always the enrollment number.
         if (!me.enrollment) return fail('forbidden', 'Buy & Sell needs an enrollment number.');
-        const listing: Listing = { id: id('s'), ...input, seller: me.enrollment, status: 'active', createdAt: now().toISOString(), isMine: true };
+        const photoUrls = attachMedia(readyMedia(photoIds, 'listing'));
+        const listing: Listing = {
+          id: id('s'), ...input, photoUrls, seller: me.enrollment, status: 'active', createdAt: now().toISOString(), isMine: true,
+        };
         db.listings.unshift(listing);
         return wait(listing);
       },
@@ -889,6 +919,21 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
           db.dms.push({ id: id('d'), conversationId: convo.id, senderId: ME_AUTHOR_ID, text: row.checkQuestion ? `Check answer: ${reply}` : reply, sentAt: now().toISOString() });
         }
         return wait({ conversationId: convo.id });
+      },
+    },
+
+    // Upload → ready in one step. The photo is shown from an object URL; where there's none, it gets a
+    // `/media/…` path like the backend's.
+    media: {
+      upload: async (file, purpose, onProgress) => {
+        requireMe();
+        if (file.size > PHOTO_MAX_BYTES) throw new ApiError('invalid', 'That photo is too large. Try another one.');
+        takeFromLimit(db.photoTimes, PHOTOS_PER_DAY, DAY_MS);
+        const mediaId = crypto.randomUUID();
+        const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : `/media/${mediaId}.jpg`;
+        db.media.set(mediaId, { purpose, url, used: false });
+        onProgress?.(1);
+        return wait({ mediaId, url, width: 1, height: 1 });
       },
     },
 

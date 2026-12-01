@@ -1,7 +1,7 @@
 import type {
   ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
-  Reply, Ride, FlairId, Visibility,
+  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MediaPurpose, MediaReady, Me,
+  Notification, PendingDetails, Post, Reply, Ride, FlairId, Visibility,
 } from '@circle/shared';
 
 export type { ConfirmDetailsInput, PendingDetails } from '@circle/shared';
@@ -171,6 +171,18 @@ export interface CircleApi {
      * it isn't open (unless the DM already exists).
      */
     contact(itemId: string, answer?: string): Promise<{ conversationId: string }>;
+  };
+  /**
+   * Photo uploads for posts and listings (backend `media` module, `@circle/shared` → media).
+   * Attach the ready `mediaId`s as `photoIds` when creating the post or listing.
+   */
+  media: {
+    /**
+     * Uploads one photo already shrunk on the phone (a JPEG from `lib/shrinkPhoto`): asks for an
+     * upload link, sends the file there, then has the API clean it. `onProgress` gets 0–1 while the
+     * file is sent. `invalid` if too big, `rate_limited` past the daily photo limit.
+     */
+    upload(file: Blob, purpose: MediaPurpose, onProgress?: (fraction: number) => void): Promise<MediaReady>;
   };
   me: {
     updateVisibility(patch: Partial<Visibility>): Promise<Me>;

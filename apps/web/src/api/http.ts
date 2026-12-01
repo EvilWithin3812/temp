@@ -1,6 +1,6 @@
 import {
-  authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, newPostsCount, notification, post, reply, ride,
-  type AuthSession,
+  authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, post, reply,
+  ride, uploadTicket, type AuthSession, type CreateUploadInput,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
   type CreateReplyInput, type CreateRideInput,
 } from '@circle/shared';
@@ -100,6 +100,37 @@ function makeRequest(baseUrl: string) {
   };
 }
 
+/** The error message in a reply body (`{ error: { code, message } }`), if any. */
+function errorBody(text: string): { code?: unknown; message?: unknown } | undefined {
+  try { return (JSON.parse(text) as { error?: { code?: unknown; message?: unknown } }).error; } catch { return undefined; }
+}
+
+/**
+ * Sends a file to an upload link with exactly the ticket's headers, nothing else: no cookies, no
+ * `X-Dev-User`. On AWS the link is a presigned S3 URL on another origin and its signature is the
+ * only permission; locally it's the API's same-origin `/api/media/local-upload/…`. XHR rather
+ * than fetch, because only XHR reports upload progress.
+ */
+function putFile(url: string, headers: Record<string, string>, body: Blob, onProgress?: (fraction: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    if (onProgress) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+      };
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      const error = errorBody(xhr.responseText);
+      reject(new ApiError(toApiErrorCode(error?.code, xhr.status), typeof error?.message === 'string' ? error.message : "Couldn't upload the photo. Try again."));
+    };
+    xhr.onerror = () => reject(new ApiError('unavailable', "Couldn't upload the photo. Check your connection."));
+    xhr.send(body);
+  });
+}
+
 /** Dev accounts the local backend accepts in `X-Dev-User` (only when it runs with AUTH_MODE=dev). */
 export interface DevAccount {
   enrollment: string;
@@ -111,8 +142,8 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
 }
 
 /**
- * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides`, `lostFound`, `feed` and
- * `notifications` are what the backend has; `me` reports `unavailable` (createApi keeps it on the mock).
+ * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides`, `lostFound`, `feed`,
+ * `notifications` and `media` are what the backend has; `me` reports `unavailable` (createApi keeps it on the mock).
  */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
@@ -221,6 +252,16 @@ export function createHttpApi(baseUrl: string): CircleApi {
       resolve: (itemId) => request('POST', `/lost/items/${id(itemId)}/resolve`, lostItem),
       contact: (itemId, answer) =>
         request('POST', `/lost/items/${id(itemId)}/conversation`, stringFields('conversationId'), answer ? { answer } : {}),
+    },
+    media: {
+      upload: async (file, purpose, onProgress) => {
+        const input: CreateUploadInput = { kind: 'photo', contentType: 'image/jpeg', bytes: file.size, purpose };
+        const ticket = await request('POST', '/media/uploads', uploadTicket, input);
+        // A relative link (local API) is on the API's origin, which may not be the page's.
+        const uploadUrl = new URL(ticket.uploadUrl, new URL(root, window.location.href)).href;
+        await putFile(uploadUrl, ticket.headers, file, onProgress);
+        return request('POST', `/media/${id(ticket.mediaId)}/complete`, mediaReady);
+      },
     },
     me: stub(['updateVisibility']),
   };

@@ -28,7 +28,7 @@ export function MicrosoftPicker({ state, onPick, onClose }: MicrosoftPickerProps
     <Sheet open title="Pick an account" onClose={checking ? noop : onClose}>
       <div className={s.msHead}>
         <MicrosoftLogo size={16} />
-        <span>Microsoft sign-in · simulated</span>
+        <span>Microsoft sign-in · test accounts</span>
       </div>
       <h2 className={s.msTitle}>Pick an account</h2>
       {state.status === 'personal_rejected' && (

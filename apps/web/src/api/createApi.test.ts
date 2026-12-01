@@ -18,7 +18,7 @@ describe('createApi', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('with an API URL, auth, market, messages, sports, rides, the whole feed and the bell use HTTP; only me is a signed-in mock', async () => {
+  it('with an API URL, auth, market, messages, sports, rides, the whole feed, the bell and photo uploads use HTTP; only me is a signed-in mock', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const api = createApi(env({ VITE_API_URL: '/api' }));
@@ -38,6 +38,11 @@ describe('createApi', () => {
       '/api/market/listings', '/api/messages', '/api/sports/matches', '/api/sports/mine', '/api/rides', '/api/rides/mine',
       '/api/feed/saved', '/api/feed/mine', '/api/feed/posts/p5/replies?sort=top', '/api/notifications',
     ]);
+
+    fetchMock.mockClear();
+    // The ticket reply here isn't a ticket, so it stops after asking: enough to show media is HTTP.
+    await expect(api.media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'unavailable' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/media/uploads']);
 
     fetchMock.mockClear();
     expect((await api.me.updateVisibility({ photo: false })).visibility.photo).toBe(false); // signed-in mock: no "sign in first"

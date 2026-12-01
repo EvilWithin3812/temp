@@ -62,10 +62,10 @@ export function SportsSection() {
           ))}
         </ul>
       </ListState>
-      <button type="button" className={s.simulate} onClick={() => toast('Simulated: a court is held for you. Nothing is actually booked.')}>
+      <button type="button" className={s.simulate} onClick={() => toast('Court booking is coming soon.')}>
         <span className={s.simulateText}>
           <span className={s.simulateTitle}>Reserve a court</span>
-          <span className={s.small}>Simulation · nothing is actually booked</span>
+          <span className={s.small}>Coming soon</span>
         </span>
         <Icon name="chevronRight" size={18} />
       </button>

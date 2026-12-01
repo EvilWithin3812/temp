@@ -83,9 +83,6 @@ function duration(sec: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-const prefersReducedMotion = () =>
-  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 /** play() rejects when the browser blocks it (and is missing in jsdom); the play button then stays. */
 const play = (video: HTMLVideoElement) => {
   Promise.resolve()
@@ -95,34 +92,28 @@ const play = (video: HTMLVideoElement) => {
 
 /**
  * Video playback, owned here: `paused` ⇄ `playing`, mirrored from the element's own play/pause
- * events. Autoplays muted while at least 60% is on screen and pauses when it leaves. Tapping the
- * video pauses or plays it (so it can always be stopped); the pill toggles sound. With reduced
- * motion it never autoplays: tap or the play button starts it.
+ * events. Never autoplays (also with reduced motion): it starts paused on its poster with the play
+ * button; tapping the video or the button plays it, tapping again pauses it. A playing video pauses
+ * by itself once it scrolls off screen. Muted by default; the pill toggles sound.
  */
 type Playback = 'paused' | 'playing';
 type Sound = 'off' | 'on';
 
 function Video({ url, posterUrl, durationSec, alt }: Extract<Media, { kind: 'video' }>) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [reducedMotion] = useState(prefersReducedMotion);
   const [playback, setPlayback] = useState<Playback>('paused');
   const [sound, setSound] = useState<Sound>('off');
 
+  // Only ever pauses: a playing video that leaves the screen stops. Nothing here starts playback.
   useEffect(() => {
     const video = ref.current;
-    if (!video || reducedMotion || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.intersectionRatio >= 0.6) play(video);
-          else video.pause();
-        }
-      },
-      { threshold: 0.6 },
-    );
+    if (!video || playback !== 'playing' || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => !e.isIntersecting)) video.pause();
+    });
     observer.observe(video);
     return () => observer.disconnect();
-  }, [reducedMotion]);
+  }, [playback]);
 
   const toggleSound = () => setSound((v) => (v === 'off' ? 'on' : 'off'));
   const togglePlayback = () => {

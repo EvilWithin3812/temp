@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostMedia as Media } from '@circle/shared';
 import { renderApp } from '../../test/render';
 import { PostMedia } from './PostMedia';
@@ -9,6 +9,44 @@ const photos = (n: number): Media => ({
   kind: 'photos',
   photos: Array.from({ length: n }, (_, i) => ({ url: `/photo-${i + 1}.svg`, alt: `Photo number ${i + 1}` })),
 });
+
+const clip: Media = { kind: 'video', url: '/clip.mp4', posterUrl: '/clip.jpg', durationSec: 6, alt: 'A short clip' };
+
+/** An IntersectionObserver stand-in the test drives by hand. */
+function stubObserver() {
+  const observers: Array<{ callback: IntersectionObserverCallback; disconnected: boolean }> = [];
+  class FakeObserver {
+    private entry: { callback: IntersectionObserverCallback; disconnected: boolean };
+    constructor(callback: IntersectionObserverCallback) {
+      this.entry = { callback, disconnected: false };
+      observers.push(this.entry);
+    }
+    observe() {}
+    disconnect() { this.entry.disconnected = true; }
+  }
+  vi.stubGlobal('IntersectionObserver', FakeObserver);
+  /** Tells every live observer the video is (not) on screen. */
+  const setVisible = (visible: boolean) =>
+    act(() => {
+      for (const o of observers.filter((x) => !x.disconnected)) {
+        o.callback([{ isIntersecting: visible, intersectionRatio: visible ? 1 : 0 } as IntersectionObserverEntry], {} as IntersectionObserver);
+      }
+    });
+  return { setVisible };
+}
+
+/** Makes play()/pause() fire the element's events, like a browser, and counts play() calls. */
+function fakePlayback(video: HTMLVideoElement) {
+  const plays = vi.fn(() => {
+    video.dispatchEvent(new Event('play'));
+    return Promise.resolve();
+  });
+  video.play = plays;
+  video.pause = () => video.dispatchEvent(new Event('pause'));
+  return plays;
+}
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('PostMedia', () => {
   it('shows several photos with a counter and dots that follow the arrow keys', async () => {
@@ -72,6 +110,32 @@ describe('PostMedia', () => {
     await user.click(video);
     expect(screen.getByRole('button', { name: 'Play video' })).toBeInTheDocument();
     expect(video.muted).toBe(true);
+  });
+
+  it('never autoplays: no play() on mount or when it comes on screen', async () => {
+    const { setVisible } = stubObserver();
+    const plays = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    render(<PostMedia media={clip} />);
+    setVisible(true);
+    expect(plays).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Play video' })).toBeInTheDocument();
+    plays.mockRestore();
+  });
+
+  it('pauses a playing video once it scrolls off screen', async () => {
+    const { setVisible } = stubObserver();
+    const user = userEvent.setup();
+    const { container } = render(<PostMedia media={clip} />);
+    const video = container.querySelector('video')!;
+    const plays = fakePlayback(video);
+
+    await user.click(screen.getByRole('button', { name: 'Play video' }));
+    expect(plays).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Play video' })).not.toBeInTheDocument();
+    setVisible(false);
+    expect(screen.getByRole('button', { name: 'Play video' })).toBeInTheDocument();
+    setVisible(true); // coming back doesn't restart it
+    expect(plays).toHaveBeenCalledTimes(1);
   });
 
   it('appears on seeded feed posts', async () => {

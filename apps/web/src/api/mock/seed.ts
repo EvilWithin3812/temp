@@ -1,6 +1,6 @@
 import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Ride, FlairId, PostMedia } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
-// Sample media for the display-only preview (local files, mock only; real uploads come later).
+// Sample media for the preview (local files, mock only).
 import academicBlock from './media/academic-block.svg';
 import campusWalk from './media/campus-walk.svg';
 import middaySun from './media/midday-sun.svg';
@@ -196,12 +196,12 @@ export function seedSeatRequests(): SeatRequestRow[] {
 
 export function seedListings(): Listing[] {
   const l = (id: string, category: Listing['category'], title: string, rupees: number, condition: Listing['condition'], seller: string, hrs: number, soldHrsAgo?: number): Listing => ({
-    id, category, title, pricePaise: rupees * 100, condition, seller, createdAt: hoursAgo(hrs), photoLabels: [title], isMine: seller === 'E23BBAU0107',
+    id, category, title, pricePaise: rupees * 100, condition, seller, createdAt: hoursAgo(hrs), photoLabels: [title], photoUrls: [], isMine: seller === 'E23BBAU0107',
     ...(soldHrsAgo === undefined ? { status: 'active' as const } : { status: 'sold' as const, soldAt: hoursAgo(soldHrsAgo) }),
   });
   return [
     l('s1', 'Electronics', 'Keychron K2 keyboard, brown switches', 3200, 'Like new', 'E22CSEU0451', 2),
-    l('s2', 'Books', 'DBMS + OS textbooks, set of two', 450, 'Good', 'E24BBAU0332', 5),
+    { ...l('s2', 'Books', 'DBMS + OS textbooks, set of two', 450, 'Good', 'E24BBAU0332', 5), photoUrls: [notesPage] },
     l('s3', 'Cycles', 'Hercules cycle with lock', 2800, 'Used', 'E23MECU0118', 24),
     l('s4', 'Electronics', 'Casio fx-991EX calculator', 900, 'Like new', 'E25CSEU0907', 26),
     l('s5', 'Hostel', 'Study lamp + extension board', 350, 'Good', 'E23BBAU0107', 48),

@@ -1,12 +1,14 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { POLL_DAYS, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, FLAIRS, type FlairId } from '@circle/shared';
+import { POLL_DAYS, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, POST_PHOTOS_MAX, FLAIRS, type FlairId } from '@circle/shared';
 import { Button, ChipGroup, Icon, IconButton, Screen, Segmented, Sheet, useToast } from '../ui';
 import { cx } from '../lib/cx';
 import { plural } from '../lib/format';
 import {
-  addPollOption, checkDraft, emptyDraft, PHOTO_LABEL, removePollOption, setPollOption, toggleAttachment, type ComposeDraft,
+  addPollOption, checkDraft, emptyDraft, removePollOption, setPollOption, toggleAttachment, withPhotos, type ComposeDraft,
 } from '../features/feed/composeDraft';
+import { PhotoFileInput, PhotoStrip } from '../features/media/PhotoPicker';
+import { usePhotoUploads } from '../features/media/usePhotoUploads';
 import { feedErrorText } from '../features/feed/feedErrors';
 import { useCreatePost } from '../features/feed/hooks';
 import { useMe } from '../features/session/hooks';
@@ -18,7 +20,8 @@ const POLL_LENGTH_OPTIONS = POLL_DAYS.map((d) => ({ value: String(d), label: plu
 
 /**
  * New post, Threads style: an avatar and a small "Anonymous ⌄" chip beside the text (the chip opens
- * Post as: Anonymous or enrollment number, and what stays private), flair, and a photo or a poll.
+ * Post as: Anonymous or enrollment number, and what stays private), flair, and up to 5 photos or a
+ * poll. Photos upload as soon as they're picked; Post waits until every one is ready.
  */
 export function ComposeScreen() {
   const navigate = useNavigate();
@@ -29,13 +32,23 @@ export function ComposeScreen() {
   const [draft, setDraft] = useState<ComposeDraft>(emptyDraft);
   const [whoOpen, setWhoOpen] = useState(false);
   const textId = useId();
+  const photos = usePhotoUploads('post', POST_PHOTOS_MAX);
+  const photoInput = useRef<HTMLInputElement>(null);
 
   // Staff and faculty have no enrollment number, so they always post anonymously.
   const enrollment = me.data?.enrollment ?? null;
-  const check = checkDraft(draft);
+  const check = checkDraft(draft, photos.gate);
   const length = draft.text.length;
   const leave = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
   const update = (patch: Partial<ComposeDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const pickPhotos = (files: File[]) => {
+    setDraft(withPhotos);
+    photos.add(files);
+  };
+  const togglePoll = () => {
+    if (draft.attachment === 'photo') photos.clear();
+    setDraft((d) => toggleAttachment(d, 'poll'));
+  };
 
   const submit = () => {
     if (!check.ok || create.isPending) return;
@@ -147,29 +160,32 @@ export function ComposeScreen() {
           )}
 
           {draft.attachment === 'photo' && (
-            <div className={s.photo} role="group" aria-label="Attached photo">
-              <span>{PHOTO_LABEL}</span>
-              <button type="button" className={s.removePhoto} onClick={() => setDraft((d) => toggleAttachment(d, 'photo'))}>Remove</button>
-            </div>
+            <PhotoStrip
+              uploads={photos}
+              label={`Photos, ${photos.items.length} of ${POST_PHOTOS_MAX}`}
+              onRemoved={(left) => left === 0 && setDraft((d) => toggleAttachment(d, 'photo'))}
+            />
           )}
         </div>
 
         <footer className={s.footer}>
           <ChipGroup<FlairId> label="Flair" options={FLAIR_OPTIONS} value={draft.flair} onChange={(flair) => update({ flair })} scroll />
           <div className={s.tools}>
+            <PhotoFileInput ref={photoInput} onPick={pickPhotos} />
             <IconButton
               icon="image"
-              label="Add photo"
+              label="Add photos"
               className={s.tool}
               aria-pressed={draft.attachment === 'photo'}
-              onClick={() => setDraft((d) => toggleAttachment(d, 'photo'))}
+              disabled={!photos.canAdd}
+              onClick={() => photoInput.current?.click()}
             />
             <IconButton
               icon="poll"
               label="Create a poll"
               className={s.tool}
               aria-pressed={draft.attachment === 'poll'}
-              onClick={() => setDraft((d) => toggleAttachment(d, 'poll'))}
+              onClick={togglePoll}
             />
             <span className={cx(s.count, length > POST_MAX_LENGTH && s.over)}>
               <span className="visually-hidden">Characters left: </span>

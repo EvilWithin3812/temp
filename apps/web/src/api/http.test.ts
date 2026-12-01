@@ -12,7 +12,7 @@ const me: Me = {
 };
 const details: PendingDetails = { kind: 'student', fullName: null, enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
 const listing = {
-  id: 's1', title: 'Lamp', pricePaise: 35000, category: 'Hostel', condition: 'Good', photoLabels: [],
+  id: 's1', title: 'Lamp', pricePaise: 35000, category: 'Hostel', condition: 'Good', photoLabels: [], photoUrls: [],
   seller: 'E23BBAU0107', status: 'active', createdAt: '2026-11-29T10:00:00.000Z', isMine: true,
 };
 
@@ -486,5 +486,83 @@ describe('HTTP client · replies and polls', () => {
     const { isMine: _, ...oldReply } = reply;
     stubFetch(json(200, [oldReply]));
     await expect(createHttpApi('/api').feed.replies('p1', 'top')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP client · media', () => {
+  const MEDIA_ID = '0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60';
+  const ticket = (uploadUrl: string) => ({
+    mediaId: MEDIA_ID, uploadUrl, headers: { 'Content-Type': 'image/jpeg', 'x-amz-meta-purpose': 'post' }, expiresAt: '2026-12-02T10:15:00.000Z',
+  });
+  const ready = { mediaId: MEDIA_ID, url: `/media/${MEDIA_ID}.jpg`, width: 1600, height: 1200 };
+
+  /** A stand-in XHR: records the PUT and answers with `status`, reporting progress first. */
+  function stubXhr(log: string[], status = 200, responseText = '') {
+    const sent: Array<{ url: string; headers: Record<string, string>; body: unknown; withCredentials: boolean }> = [];
+    class FakeXhr {
+      upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      status = 0;
+      responseText = '';
+      withCredentials = false;
+      private url = '';
+      private headers: Record<string, string> = {};
+      open(method: string, url: string) { this.url = url; log.push(`${method} ${url}`); }
+      setRequestHeader(name: string, value: string) { this.headers[name] = value; }
+      send(body: unknown) {
+        sent.push({ url: this.url, headers: this.headers, body, withCredentials: this.withCredentials });
+        queueMicrotask(() => {
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 2, total: 4 });
+          this.status = status;
+          this.responseText = responseText;
+          this.onload?.();
+        });
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    return sent;
+  }
+
+  it('asks for a ticket, PUTs the file with exactly its headers, then completes, in that order', async () => {
+    setDevUser('E23BBAU0107');
+    const log: string[] = [];
+    const fetchMock = stubFetch();
+    const responses = [json(201, ticket('https://bucket.s3.example/u/abc?sig=1')), json(200, ready)];
+    fetchMock.mockImplementation(async (url, init) => {
+      log.push(`${init?.method} ${String(url)}`);
+      return responses.shift()!;
+    });
+    const sent = stubXhr(log);
+    const file = new Blob([new Uint8Array(1234)], { type: 'image/jpeg' });
+    const progress: number[] = [];
+
+    expect(await createHttpApi(BASE).media.upload(file, 'post', (f) => progress.push(f))).toEqual(ready);
+    expect(log).toEqual([
+      `POST ${BASE}/media/uploads`,
+      'PUT https://bucket.s3.example/u/abc?sig=1',
+      `POST ${BASE}/media/${MEDIA_ID}/complete`,
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ kind: 'photo', contentType: 'image/jpeg', bytes: 1234, purpose: 'post' });
+    // Only the ticket's headers: no cookies, no X-Dev-User on the storage link.
+    expect(sent).toEqual([{ url: 'https://bucket.s3.example/u/abc?sig=1', headers: ticket('').headers, body: file, withCredentials: false }]);
+    expect(progress).toEqual([0.5]);
+  });
+
+  it('resolves a local upload link against the API, and reports a failed PUT', async () => {
+    const log: string[] = [];
+    stubFetch(json(201, ticket('/api/media/local-upload/abc')));
+    const sent = stubXhr(log, 413, JSON.stringify({ error: { code: 'invalid', message: 'That photo is too large.' } }));
+    await expect(createHttpApi('/api').media.upload(new Blob(['x']), 'listing')).rejects.toMatchObject({ code: 'invalid', message: 'That photo is too large.' });
+    expect(sent[0]!.url).toBe(`${window.location.origin}/api/media/local-upload/abc`);
+
+    stubFetch(json(201, ticket('https://bucket.s3.example/u/abc')));
+    stubXhr([], 403, '<Error>Expired</Error>');
+    await expect(createHttpApi(BASE).media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'forbidden', message: "Couldn't upload the photo. Try again." });
+  });
+
+  it('surfaces the daily photo limit from the ticket request', async () => {
+    stubFetch(json(429, { error: { code: 'rate_limited', message: 'Slow down a bit, try again in 60 minutes.' } }));
+    await expect(createHttpApi(BASE).media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'rate_limited' });
   });
 });

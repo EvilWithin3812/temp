@@ -131,6 +131,14 @@ describe('Explore', () => {
       expect(within(item).queryByText(/anonymous/i)).not.toBeInTheDocument();
     });
 
+    it('shows a listing\'s first photo as its cover, or a placeholder without photos', async () => {
+      renderApp({ path: '/explore/sell' });
+      const books = await card('DBMS + OS textbooks, set of two');
+      expect(within(books).getByRole('img', { name: 'DBMS + OS textbooks, set of two' }).tagName).toBe('IMG');
+      const lamp = await card('Study lamp + extension board');
+      expect(within(lamp).getByRole('img', { name: 'Photo of study lamp + extension board' }).tagName).toBe('SPAN');
+    });
+
     it('marks sold items and hides Message seller', async () => {
       renderApp({ path: '/explore/sell' });
       const item = await card('Mini fridge, 50 L');

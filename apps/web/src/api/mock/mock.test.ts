@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEED_LIMITS } from '@circle/shared';
+import { FEED_LIMITS, PHOTO_MAX_BYTES, PHOTOS_PER_DAY } from '@circle/shared';
 import { fillerPosts, staffMe } from '../../test/fixtures';
 import { createMockApi } from './index';
 
@@ -122,6 +122,33 @@ describe('mock API privacy', () => {
     const api = createMockApi({ signedIn: true });
     const listing = await api.market.create({ title: 'Lamp', pricePaise: 10000, category: 'Hostel', condition: 'Good', photoLabels: [] });
     expect(listing.seller).toBe('E23BBAU0107');
+  });
+
+  it('attaches uploaded photos once each, to posts or listings as they were uploaded for', async () => {
+    const api = createMockApi({ signedIn: true });
+    const jpeg = () => new Blob(['jpeg'], { type: 'image/jpeg' });
+    const progress: number[] = [];
+    const a = await api.media.upload(jpeg(), 'post', (f) => progress.push(f));
+    const b = await api.media.upload(jpeg(), 'post');
+    expect(progress).toEqual([1]);
+    const post = await api.feed.create({ flair: 'meme', text: 'two photos', anonymous: true, photoIds: [b.mediaId, a.mediaId] });
+    expect(post.media).toEqual({ kind: 'photos', photos: [{ url: b.url, alt: 'Photo 1 of 2' }, { url: a.url, alt: 'Photo 2 of 2' }] });
+    // Used already.
+    await expect(api.feed.create({ flair: 'meme', text: 'again', anonymous: true, photoIds: [a.mediaId] })).rejects.toMatchObject({ code: 'invalid' });
+
+    const forListing = await api.media.upload(jpeg(), 'listing');
+    await expect(api.feed.create({ flair: 'meme', text: 'wrong purpose', anonymous: true, photoIds: [forListing.mediaId] })).rejects.toMatchObject({ code: 'invalid' });
+    const listing = await api.market.create({ title: 'Lamp', pricePaise: 10000, category: 'Hostel', condition: 'Good', photoLabels: ['Lamp'], photoIds: [forListing.mediaId] });
+    expect(listing.photoUrls).toEqual([forListing.url]);
+    expect(listing).not.toHaveProperty('photoIds');
+    expect((await api.market.list())[0]!.photoUrls).toEqual([forListing.url]);
+  });
+
+  it('limits photo size and photos per day', async () => {
+    const api = createMockApi({ signedIn: true });
+    await expect(api.media.upload(new Blob([new Uint8Array(PHOTO_MAX_BYTES + 1)]), 'post')).rejects.toMatchObject({ code: 'invalid' });
+    for (let i = 0; i < PHOTOS_PER_DAY; i++) await api.media.upload(new Blob(['x']), 'post');
+    await expect(api.media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'rate_limited' });
   });
 
   it('rejects personal Microsoft accounts', async () => {
