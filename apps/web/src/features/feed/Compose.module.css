@@ -37,6 +37,7 @@
 .addOption { min-height: var(--touch); font-size: 14px; font-weight: 600; color: var(--cobalt-text); }
 .addOption:disabled { color: var(--faint); cursor: default; }
 .pollNote { font-size: 13px; color: var(--muted); }
+.pollLengthLabel { margin: 12px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
 
 .photo {
   height: 200px; border-radius: 18px; background: #efede8; display: flex; align-items: flex-end;

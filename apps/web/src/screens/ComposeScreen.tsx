@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, FLAIRS, type FlairId } from '@circle/shared';
+import { POLL_DAYS, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, FLAIRS, type FlairId } from '@circle/shared';
 import { Button, ChipGroup, IconButton, Screen, Segmented, useToast } from '../ui';
 import { cx } from '../lib/cx';
+import { plural } from '../lib/format';
 import {
   addPollOption, checkDraft, emptyDraft, PHOTO_LABEL, removePollOption, setPollOption, toggleAttachment, type ComposeDraft,
 } from '../features/feed/composeDraft';
@@ -12,6 +13,8 @@ import { useMe } from '../features/session/hooks';
 import s from '../features/feed/Compose.module.css';
 
 const FLAIR_OPTIONS = FLAIRS.map((t) => ({ value: t.id, label: t.label }));
+/** Chip values are strings: "1", "3", "7". */
+const POLL_LENGTH_OPTIONS = POLL_DAYS.map((d) => ({ value: String(d), label: plural(d, 'day') }));
 
 /** New post: Anonymous or enrollment number, text, flair, and a photo or a poll. */
 export function ComposeScreen() {
@@ -140,8 +143,15 @@ export function ComposeScreen() {
                 >
                   Add option
                 </button>
-                <span className={s.pollNote}>Ends in 1 day · votes are private</span>
+                <span className={s.pollNote}>Ends in {plural(draft.pollDays, 'day')} · votes are private</span>
               </div>
+              <p className={s.pollLengthLabel}>Poll length</p>
+              <ChipGroup
+                label="Poll length"
+                options={POLL_LENGTH_OPTIONS}
+                value={String(draft.pollDays)}
+                onChange={(v) => update({ pollDays: POLL_DAYS.find((d) => String(d) === v) ?? 1 })}
+              />
             </>
           )}
 

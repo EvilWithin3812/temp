@@ -1,6 +1,6 @@
 import type {
   ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
+  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
   Reply, Ride, FlairId, Visibility,
 } from '@circle/shared';
 
@@ -20,7 +20,7 @@ export type MicrosoftSignIn =
   | { kind: 'simulated'; pick(account: string): Promise<SignInResult> };
 
 export type FeedQuery = { sort: FeedSort; flair: FlairId | 'all'; q?: string };
-export type ReplySort = 'top' | 'newest';
+export type { ReplySort } from '@circle/shared';
 
 /**
  * The whole client ↔ server contract. Screens never call this directly: they use the hooks in
@@ -39,8 +39,7 @@ export interface CircleApi {
     signOutEverywhere(): Promise<void>;
   };
   /**
-   * Feed posts (backend `feed` module). Replies and polls below still run on the mock until their
-   * build steps (threads, polls), even when `VITE_API_URL` is set.
+   * The community feed: posts (backend `feed` module), polls (`polls`) and replies (`threads`).
    */
   feed: {
     /** One page (20) in Hot or New order. Pass the last page's `nextCursor` to get the next one. */
@@ -59,12 +58,16 @@ export interface CircleApi {
     saved(): Promise<Post[]>;
     /** My own posts, newest first. Only I can see which anonymous posts are mine. */
     mine(): Promise<Post[]>;
-    // Mock only for now: polls (feed build step 3) and replies (step 2) get their own modules.
+    /** Polls: one vote, final (`conflict` if I already voted or the poll closed). Returns the post with results. */
     vote(postId: string, optionId: string): Promise<Post>;
+    /** Replies (backend `threads` module). Top-level replies in `sort` order; children oldest first. */
     replies(postId: string, sort: ReplySort): Promise<Reply[]>;
-    reply(input: CreateReplyInput): Promise<Reply>;
-    toggleReplyUpvote(postId: string, replyId: string): Promise<Reply>;
-    reportReply(postId: string, replyId: string): Promise<void>;
+    /** Staff and faculty always anonymous. `rate_limited` past 60 an hour. */
+    reply(postId: string, input: CreateReplyInput): Promise<Reply>;
+    /** Upvote on or off (idempotent). Shares the 300-an-hour upvote budget with posts. */
+    setReplyUpvote(postId: string, replyId: string, upvoted: boolean): Promise<Reply>;
+    /** Author only (`forbidden` otherwise): the reply shows "deleted"; replies under it stay. */
+    removeReply(postId: string, replyId: string): Promise<void>;
   };
   notifications: {
     list(): Promise<Notification[]>;

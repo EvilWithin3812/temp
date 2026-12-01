@@ -21,6 +21,7 @@ describe('compose draft', () => {
     });
     const photo = toggleAttachment(draft({ text: 'look', flair: 'help', anonymous: false }), 'photo');
     expect(checkDraft(photo)).toMatchObject({ ok: true, input: { imageLabel: 'Photo attached', anonymous: false } });
+    expect(checkDraft({ ...photo, pollDays: 3 })).not.toMatchObject({ input: { pollDays: 3 } }); // only with a poll
   });
 
   it('drops blank poll options and keeps 2–4', () => {
@@ -28,7 +29,8 @@ describe('compose draft', () => {
     d = addPollOption(addPollOption(addPollOption(d)));
     expect(d.pollOptions).toHaveLength(4);
     d = setPollOption(setPollOption(d, 0, 'A'), 2, 'C');
-    expect(checkDraft(d)).toMatchObject({ ok: true, input: { pollOptions: ['A', 'C'] } });
+    expect(checkDraft(d)).toMatchObject({ ok: true, input: { pollOptions: ['A', 'C'], pollDays: 1 } });
+    expect(checkDraft({ ...d, pollDays: 7 })).toMatchObject({ ok: true, input: { pollDays: 7 } });
     d = removePollOption(removePollOption(removePollOption(d, 3), 1), 0);
     expect(d.pollOptions).toEqual(['A', 'C']);
   });

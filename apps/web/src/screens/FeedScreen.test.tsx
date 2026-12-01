@@ -84,6 +84,26 @@ describe('Feed', () => {
     expect(within(poll).getByText('(your vote)')).toBeInTheDocument();
   });
 
+  it("shows a closed poll's results to everyone, with my pick if I voted", async () => {
+    const closed = (votedIn: boolean) => createMockApi({
+      signedIn: true,
+      posts: (seeded) => seeded.map((p) => (p.id === 'p1' && p.poll
+        ? { ...p, poll: { ...p.poll, endsAt: new Date(Date.now() - 60_000).toISOString(), ...(votedIn ? { myVote: 'o2' } : {}) } }
+        : p)),
+    });
+    const { unmount } = renderApp({ api: closed(false) });
+    let poll = await screen.findByRole('article', { name: /Best late-night food/ });
+    expect(within(poll).getByText('312 votes · Ended · Poll closed')).toBeInTheDocument();
+    expect(within(poll).getByText('46%')).toBeInTheDocument();
+    expect(within(poll).queryByRole('button', { name: 'Kathi' })).not.toBeInTheDocument();
+    expect(within(poll).queryByText('(your vote)')).not.toBeInTheDocument();
+    unmount();
+
+    renderApp({ api: closed(true) });
+    poll = await screen.findByRole('article', { name: /Best late-night food/ });
+    expect(within(poll).getByText('Night canteen').closest('div')).toHaveTextContent('Night canteen (your vote)');
+  });
+
   const openMenu = async (user: ReturnType<typeof renderApp>['user'], name: RegExp) => {
     const card = await screen.findByRole('article', { name });
     await user.click(within(card).getByRole('button', { name: 'Post options' }));

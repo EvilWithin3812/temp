@@ -1,4 +1,6 @@
-import { createPostInput, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, type CreatePostInput, type FlairId } from '@circle/shared';
+import {
+  createPostInput, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, type CreatePostInput, type FlairId, type PollDays,
+} from '@circle/shared';
 
 /**
  * Compose form, as plain data. Photo and poll are mutually exclusive attachments, so they're
@@ -12,6 +14,8 @@ export interface ComposeDraft {
   flair: FlairId | null;
   attachment: Attachment;
   pollOptions: string[];
+  /** How long the poll stays open. */
+  pollDays: PollDays;
 }
 
 /** Simulated photo upload: the prototype attaches a label instead of a file. */
@@ -23,6 +27,7 @@ export const emptyDraft: ComposeDraft = {
   flair: null,
   attachment: 'none',
   pollOptions: ['', ''],
+  pollDays: 1,
 };
 
 export const toggleAttachment = (d: ComposeDraft, a: Exclude<Attachment, 'none'>): ComposeDraft => ({
@@ -49,6 +54,7 @@ export function toInput(d: ComposeDraft): unknown {
     anonymous: d.anonymous,
     imageLabel: d.attachment === 'photo' ? PHOTO_LABEL : undefined,
     pollOptions: d.attachment === 'poll' ? d.pollOptions.map((o) => o.trim()).filter(Boolean) : undefined,
+    pollDays: d.attachment === 'poll' ? d.pollDays : undefined,
   };
 }
 

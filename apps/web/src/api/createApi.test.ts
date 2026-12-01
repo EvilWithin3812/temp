@@ -18,7 +18,7 @@ describe('createApi', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('with an API URL, auth, market, messages, sports, rides and feed posts use HTTP; the rest is a signed-in mock', async () => {
+  it('with an API URL, auth, market, messages, sports, rides and the whole feed use HTTP; the rest is a signed-in mock', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const api = createApi(env({ VITE_API_URL: '/api' }));
@@ -32,13 +32,13 @@ describe('createApi', () => {
     expect(await api.rides.mine()).toEqual([]);
     expect(await api.feed.saved()).toEqual([]);
     expect(await api.feed.mine()).toEqual([]);
+    expect(await api.feed.replies('p5', 'top')).toEqual([]);
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/market/listings', '/api/messages', '/api/sports/matches', '/api/sports/mine', '/api/rides', '/api/rides/mine',
-      '/api/feed/saved', '/api/feed/mine',
+      '/api/feed/saved', '/api/feed/mine', '/api/feed/posts/p5/replies?sort=top',
     ]);
 
     fetchMock.mockClear();
-    expect((await api.feed.replies('p5', 'top')).length).toBeGreaterThan(0); // replies stay on the mock for now
     expect((await api.me.updateVisibility({ photo: false })).visibility.photo).toBe(false); // signed-in mock: no "sign in first"
     expect(fetchMock).not.toHaveBeenCalled();
   });

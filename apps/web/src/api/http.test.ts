@@ -109,7 +109,6 @@ describe('HTTP client · auth', () => {
   });
 
   it('keeps modules the backend lacks unavailable', async () => {
-    await expect(createHttpApi(BASE).feed.replies('p1', 'top')).rejects.toMatchObject({ code: 'unavailable' });
     await expect(createHttpApi(BASE).notifications.list()).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
@@ -399,5 +398,59 @@ describe('HTTP client · feed posts', () => {
       code: 'rate_limited', message: 'Slow down a bit, try again in 12 minutes.',
     });
     await expect(api.feed.get('p1')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP client · replies and polls', () => {
+  const reply = {
+    id: 'r1', parentId: null, replyingTo: null, text: 'Same here', createdAt: '2026-12-01T10:00:00.000Z',
+    author: { kind: 'anon_label', label: 1 }, isOp: false, deleted: false, upvotes: 0, upvotedByMe: false, isMine: true,
+  };
+  const child = { ...reply, id: 'r2', parentId: 'r1', replyingTo: { author: { kind: 'anonymous' }, isOp: true } };
+  const post = {
+    id: 'p1', flair: 'food', text: 'Kathi or canteen?', createdAt: '2026-12-01T10:00:00.000Z', author: { kind: 'anonymous' },
+    poll: { status: 'closed', options: [{ id: 'o1', label: 'Kathi', votes: 3 }], myOptionId: null, totalVotes: 3, endsAt: '2026-12-02T10:00:00.000Z' },
+    replyCount: 0, upvotes: 3, upvotedByMe: false, savedByMe: false, isMine: false,
+  };
+
+  it('lists replies with the sort, replies to a reply, and deletes my reply', async () => {
+    const input = { replyToId: 'r1', text: 'Same here', anonymous: true };
+    const fetchMock = stubFetch(json(200, [reply, child]), json(201, child), new Response(null, { status: 204 }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.replies('p 1', 'newest')).toEqual([reply, child]);
+    expect(await api.feed.reply('p1', input)).toEqual(child);
+    await expect(api.feed.removeReply('p1', 'r2')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/feed/posts/p%201/replies?sort=newest', 'GET', 'include'],
+      ['/api/feed/posts/p1/replies', 'POST', 'include'],
+      ['/api/feed/posts/p1/replies/r2', 'DELETE', 'include'],
+    ]);
+    expect(fetchMock.mock.calls[1]![1]?.body).toBe(JSON.stringify(input));
+  });
+
+  it('sets a reply upvote with PUT (on) and DELETE (off)', async () => {
+    const fetchMock = stubFetch(json(200, { ...reply, upvotes: 1, upvotedByMe: true }), json(200, reply));
+    const api = createHttpApi('/api');
+    expect((await api.feed.setReplyUpvote('p1', 'r1', true)).upvotedByMe).toBe(true);
+    await api.feed.setReplyUpvote('p1', 'r1', false);
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts/p1/replies/r1/upvote', 'PUT'],
+      ['/api/feed/posts/p1/replies/r1/upvote', 'DELETE'],
+    ]);
+  });
+
+  it('votes with the option id, and passes on a closed poll as a conflict', async () => {
+    const fetchMock = stubFetch(json(200, post), json(409, { error: { code: 'conflict', message: 'This poll has closed.' } }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.vote('p1', 'o1')).toEqual(post);
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/feed/posts/p1/vote');
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ optionId: 'o1' }) });
+    await expect(api.feed.vote('p1', 'o1')).rejects.toMatchObject({ code: 'conflict', message: 'This poll has closed.' });
+  });
+
+  it('rejects a reply without the new fields', async () => {
+    const { isMine: _, ...oldReply } = reply;
+    stubFetch(json(200, [oldReply]));
+    await expect(createHttpApi('/api').feed.replies('p1', 'top')).rejects.toMatchObject({ code: 'unavailable' });
   });
 });

@@ -24,4 +24,9 @@ describe('poll display', () => {
     const voted: PollView = { status: 'voted', options: [{ id: 'a', label: 'A', votes: 1 }], myOptionId: 'a', totalVotes: 1, endsAt: inHours(6) };
     expect(pollMeta(voted, now)).toBe('1 vote · 6h left · Your vote is private');
   });
+
+  it('says a closed poll has ended, whatever the local clock says', () => {
+    const closed: PollView = { status: 'closed', options: [{ id: 'a', label: 'A', votes: 2 }], myOptionId: null, totalVotes: 2, endsAt: inHours(1) };
+    expect(pollMeta(closed, now)).toBe('2 votes · Ended · Poll closed');
+  });
 });

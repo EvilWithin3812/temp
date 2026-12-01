@@ -16,7 +16,7 @@ const SORTS = [
   { value: 'newest', label: 'Newest' },
 ] as const;
 
-/** A post and its replies: Top/Newest, one level of nesting, per-thread Anon labels. */
+/** A post and its replies: Top/Newest, flat under first-level replies ("replying to …"), per-thread Anon labels. */
 export function ThreadScreen() {
   const { postId = '' } = useParams();
   const navigate = useNavigate();
@@ -73,7 +73,7 @@ export function ThreadScreen() {
             target={target}
             onClearTarget={clearTarget}
             onSent={(reply) => {
-              // A fresh top-level reply has no upvotes yet; show it where the student will see it.
+              // A fresh first-level reply has no upvotes yet; show it where the student will see it.
               if (!reply.parentId) setSort('newest');
             }}
           />

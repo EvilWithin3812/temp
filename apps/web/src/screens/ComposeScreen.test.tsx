@@ -30,6 +30,26 @@ describe('Compose', () => {
     // Types ~70 characters one by one; under a full parallel run that can exceed the 5 s default.
   }, 20_000);
 
+  it('posts a poll that stays open for the chosen length', async () => {
+    const api = createMockApi({ signedIn: true });
+    const { user } = renderApp({ path: '/compose', api });
+    await user.type(await screen.findByLabelText('Post text'), 'Mess or Kathi?');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Food' }));
+    await user.click(screen.getByRole('button', { name: 'Create a poll' }));
+    const length = screen.getByRole('radiogroup', { name: 'Poll length' });
+    expect(within(length).getByRole('radio', { name: '1 day' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(within(length).getByRole('radio', { name: '7 days' }));
+    expect(screen.getByText('Ends in 7 days · votes are private')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Option 1' }), 'Mess');
+    await user.type(screen.getByRole('textbox', { name: 'Option 2' }), 'Kathi');
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+
+    expect(await screen.findByText('Posted')).toBeInTheDocument();
+    const [mine] = await api.feed.mine();
+    const days = (new Date(mine!.poll!.endsAt).getTime() - new Date(mine!.createdAt).getTime()) / 86_400_000;
+    expect(Math.round(days)).toBe(7);
+  }, 20_000);
+
   it('lets staff post only anonymously', async () => {
     renderApp({ path: '/compose', api: mockApiWithAuth({ getMe: async () => staffMe }) });
     expect(await screen.findByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();

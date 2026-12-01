@@ -1,6 +1,7 @@
 import {
   compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
-  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type Me, type Post, type PublicAuthor, type Reply, type Ride,
+  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type Me, type PollView, type Post, type PublicAuthor, type Reply,
+  type ReplySort, type Ride,
 } from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
@@ -66,8 +67,11 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     dms: seedDms(),
     /** My saved post ids, most recently saved first. */
     savedPostIds: [] as string[],
-    /** When I posted or upvoted (ms), for the per-account limits. */
+    /** Stable Anon N per (thread, person), like the backend's `thread_labels`. */
+    threadLabels: [] as Array<{ postId: string; authorId: string; label: number }>,
+    /** When I posted, replied or upvoted (ms), for the per-account limits. Post and reply upvotes share one budget. */
     postTimes: [] as number[],
+    replyTimes: [] as number[],
     upvoteTimes: [] as number[],
     pending: null as PendingDetails | null,
     me: null as Me | null,
@@ -115,35 +119,79 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     createdAt: row.createdAt,
     author: row.anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(row.authorId) },
     imageLabel: row.imageLabel,
-    poll: row.poll
-      ? row.poll.myVote
-        ? { status: 'voted', options: row.poll.options, myOptionId: row.poll.myVote, totalVotes: sum(row.poll.options), endsAt: row.poll.endsAt }
-        : { status: 'not_voted', options: row.poll.options.map(({ id: oid, label }) => ({ id: oid, label })), totalVotes: sum(row.poll.options), endsAt: row.poll.endsAt }
-      : undefined,
-    replyCount: db.replies.filter((r) => r.postId === row.id).length,
+    poll: row.poll && toPollView(row.poll),
+    replyCount: db.replies.filter((r) => r.postId === row.id && r.status === 'published').length,
     upvotes: row.upvotes,
     upvotedByMe: row.upvotedByMe,
     savedByMe: db.savedPostIds.includes(row.id),
     isMine: row.authorId === ME_AUTHOR_ID,
   });
 
-  /** Anon labels are assigned in order of first reply, per thread; they never carry over. */
-  const toReplies = (postId: string): Reply[] => {
-    const post = db.posts.find((p) => p.id === postId)!;
-    const labels = new Map<string, number>();
-    const chronological = db.replies.filter((r) => r.postId === postId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return chronological.map((r: ReplyRow) => {
-      const isOp = r.authorId === post.authorId;
-      let author: PublicAuthor;
-      if (!r.anonymous) author = { kind: 'enrollment', enrollment: enrollmentOf(r.authorId) };
-      else if (isOp) author = { kind: 'anonymous' };
-      else {
-        if (!labels.has(r.authorId)) labels.set(r.authorId, labels.size + 1);
-        author = { kind: 'anon_label', label: labels.get(r.authorId)! };
-      }
-      return { id: r.id, parentId: r.parentId, text: r.text, createdAt: r.createdAt, author, isOp, upvotes: r.upvotes, upvotedByMe: r.upvotedByMe };
-    });
+  // ---- Polls (same rules as the backend's polls module): open → closed at `endsAt`, derived, never stored ----
+  const isPollOpen = (poll: NonNullable<PostRow['poll']>) => now().getTime() < new Date(poll.endsAt).getTime();
+  /** Per-option counts only after I voted, or for everyone once the poll has closed. */
+  const toPollView = (poll: NonNullable<PostRow['poll']>): PollView => {
+    const { options, endsAt } = poll;
+    const totalVotes = sum(options);
+    if (!isPollOpen(poll)) return { status: 'closed', options, myOptionId: poll.myVote ?? null, totalVotes, endsAt };
+    if (poll.myVote) return { status: 'voted', options, myOptionId: poll.myVote, totalVotes, endsAt };
+    return { status: 'not_voted', options: options.map(({ id: oid, label }) => ({ id: oid, label })), totalVotes, endsAt };
   };
+
+  // ---- Replies (same rules as the backend's threads module) ----
+  const labelOf = (postId: string, authorId: string) =>
+    db.threadLabels.find((l) => l.postId === postId && l.authorId === authorId)?.label;
+  /** Anon N on a non-OP person's first anonymous reply in a thread; numbers never shift. */
+  const assignLabel = (postId: string, authorId: string) => {
+    if (labelOf(postId, authorId) !== undefined) return;
+    const label = db.threadLabels.filter((l) => l.postId === postId).length + 1;
+    db.threadLabels.push({ postId, authorId, label });
+  };
+  const postOf = (postId: string) => db.posts.find((p) => p.id === postId)!;
+  const authorOfPost = (postId: string) => postOf(postId).authorId;
+  /** What everyone in the thread sees: the OP (`anonymous` + isOp when anonymous), Anon N, or the enrollment number. */
+  const replyAuthor = (r: ReplyRow): { author: PublicAuthor; isOp: boolean } => {
+    // On an anonymous post, a reply with the author's name is never marked OP (it would unmask the post).
+    const isOp = r.authorId === authorOfPost(r.postId) && (r.anonymous || !postOf(r.postId).anonymous);
+    if (!r.anonymous) return { author: { kind: 'enrollment', enrollment: enrollmentOf(r.authorId) }, isOp };
+    if (isOp) return { author: { kind: 'anonymous' }, isOp };
+    return { author: { kind: 'anon_label', label: labelOf(r.postId, r.authorId)! }, isOp };
+  };
+  const toReply = (r: ReplyRow): Reply => {
+    const answered = r.replyToId ? db.replies.find((x) => x.id === r.replyToId) : undefined;
+    const deleted = r.status === 'removed';
+    return {
+      id: r.id,
+      parentId: r.parentId,
+      replyingTo: answered ? replyAuthor(answered) : null,
+      text: deleted ? '' : r.text,
+      createdAt: r.createdAt,
+      ...replyAuthor(r),
+      deleted,
+      upvotes: r.upvotes,
+      upvotedByMe: r.upvotedByMe,
+      isMine: r.authorId === ME_AUTHOR_ID,
+    };
+  };
+  /** First-level replies in `sort` order (top: upvotes, then oldest; newest: latest first), each followed by its children oldest first. */
+  const threadOf = (postId: string, sort: ReplySort): Reply[] => {
+    const rows = db.replies.filter((r) => r.postId === postId);
+    const oldestFirst = (a: ReplyRow, b: ReplyRow) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+    const firstLevel = rows
+      .filter((r) => r.parentId === null)
+      .sort(sort === 'top' ? (a, b) => b.upvotes - a.upvotes || oldestFirst(a, b) : (a, b) => oldestFirst(b, a));
+    return firstLevel.flatMap((top) => [top, ...rows.filter((r) => r.parentId === top.id).sort(oldestFirst)]).map(toReply);
+  };
+  /** A published reply in this thread. */
+  const findReply = (postId: string, replyId: string): ReplyRow => {
+    const row = db.replies.find((r) => r.id === replyId && r.postId === postId && r.status === 'published');
+    if (!row) throw new ApiError('not_found', 'This reply was deleted.');
+    return row;
+  };
+  // Seeded threads get their labels the same way new replies do: in order of first anonymous reply.
+  [...db.replies].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).forEach((r) => {
+    if (r.anonymous && r.authorId !== authorOfPost(r.postId)) assignLabel(r.postId, r.authorId);
+  });
 
   // ---- Lost & Found (same rules as the backend's lostfound module) ----
   const lostConversationOf = (itemId: string, starterId: string) =>
@@ -417,7 +465,10 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
           flair: input.flair, text: input.text.trim(),
           createdAt: now().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
           poll: input.pollOptions
-            ? { endsAt: new Date(Date.now() + 86_400_000).toISOString(), options: input.pollOptions.map((label, i) => ({ id: `o${i + 1}`, label, votes: 0 })) }
+            ? {
+                endsAt: new Date(now().getTime() + (input.pollDays ?? 1) * 24 * HOUR_MS).toISOString(),
+                options: input.pollOptions.map((label, i) => ({ id: `o${i + 1}`, label, votes: 0 })),
+              }
             : undefined,
         };
         db.posts.unshift(row);
@@ -460,46 +511,61 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         return wait(rows.slice(0, MY_LISTS_MAX).map(toPost));
       },
-      vote: (postId, optionId) => {
+      // Poll vote: not_voted → voted, once and final; none after the poll closes.
+      vote: async (postId, optionId) => {
+        requireMe();
         const row = findPost(postId);
-        if (!row.poll) return fail('invalid', 'Not a poll');
-        if (row.poll.myVote) return fail('conflict', 'You already voted');
+        if (!row.poll) throw new ApiError('invalid', 'This post has no poll.');
+        if (!isPollOpen(row.poll)) throw new ApiError('conflict', 'This poll has closed.');
+        if (row.poll.myVote) throw new ApiError('conflict', 'You already voted.');
         const option = row.poll.options.find((o) => o.id === optionId);
-        if (!option) return fail('invalid', 'Unknown option');
+        if (!option) throw new ApiError('invalid', 'Pick one of the options.');
         option.votes += 1;
         row.poll.myVote = optionId;
         return wait(toPost(row));
       },
-      replies: (postId, sort) => {
+      replies: async (postId, sort) => {
         findPost(postId);
-        const list = toReplies(postId);
-        if (sort === 'top') list.sort((a, b) => b.upvotes - a.upvotes);
-        else list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        return wait(list);
+        return wait(threadOf(postId, sort));
       },
-      reply: (input) => {
-        requireMe();
-        findPost(input.postId);
+      reply: async (postId, input) => {
+        const me = requireMe();
+        findPost(postId);
+        // Like the backend: any reply of this thread can be answered, even a deleted one.
+        const answered = input.replyToId ? db.replies.find((r) => r.id === input.replyToId && r.postId === postId) : null;
+        if (answered === undefined) throw new ApiError('invalid', "That reply isn't in this thread.");
+        takeFromLimit(db.replyTimes, FEED_LIMITS.repliesPerHour);
         const row: ReplyRow = {
-          id: id('r'), postId: input.postId, parentId: input.parentId, authorId: ME_AUTHOR_ID, anonymous: input.anonymous,
-          text: input.text.trim(), createdAt: new Date().toISOString(), upvotes: 0, upvotedByMe: false,
+          id: id('r'), postId, replyToId: answered?.id ?? null, parentId: answered ? answered.parentId ?? answered.id : null,
+          authorId: ME_AUTHOR_ID,
+          // Staff and faculty have no enrollment number to show.
+          anonymous: input.anonymous || me.kind !== 'student',
+          status: 'published', text: input.text.trim(), createdAt: now().toISOString(), upvotes: 0, upvotedByMe: false,
         };
-        // One level of nesting: replying to a child attaches to its top-level parent.
-        if (row.parentId) {
-          const parent = db.replies.find((r) => r.id === row.parentId);
-          if (parent?.parentId) row.parentId = parent.parentId;
-        }
+        if (row.anonymous && row.authorId !== authorOfPost(postId)) assignLabel(postId, row.authorId);
         db.replies.push(row);
-        return wait(toReplies(input.postId).find((r) => r.id === row.id)!);
+        return wait(toReply(row));
       },
-      toggleReplyUpvote: (postId, replyId) => {
-        const row = db.replies.find((r) => r.id === replyId && r.postId === postId);
-        if (!row) return fail('not_found', 'Reply not found');
-        row.upvotedByMe = !row.upvotedByMe;
-        row.upvotes += row.upvotedByMe ? 1 : -1;
-        return wait(toReplies(postId).find((r) => r.id === replyId)!);
+      setReplyUpvote: async (postId, replyId, upvoted) => {
+        requireMe();
+        takeFromLimit(db.upvoteTimes, FEED_LIMITS.upvotesPerHour);
+        findPost(postId);
+        const row = findReply(postId, replyId);
+        if (row.upvotedByMe !== upvoted) {
+          row.upvotedByMe = upvoted;
+          row.upvotes += upvoted ? 1 : -1;
+        }
+        return wait(toReply(row));
       },
-      reportReply: () => wait(undefined),
+      // Reply: published → removed, author only. It shows "deleted"; replies under it stay.
+      removeReply: async (postId, replyId) => {
+        requireMe();
+        findPost(postId);
+        const row = findReply(postId, replyId);
+        if (row.authorId !== ME_AUTHOR_ID) throw new ApiError('forbidden', 'Only the author can delete this reply.');
+        row.status = 'removed';
+        return wait(undefined);
+      },
     },
 
     notifications: {

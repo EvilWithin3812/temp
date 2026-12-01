@@ -1,7 +1,7 @@
 import {
-  authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, post, ride, type AuthSession,
+  authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, post, reply, ride, type AuthSession,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
-  type CreateRideInput,
+  type CreateReplyInput, type CreateRideInput,
 } from '@circle/shared';
 import { getDevUser } from './devUser';
 import type { ApiErrorCode, CircleApi } from './types';
@@ -31,7 +31,7 @@ const stringFields = <K extends string>(...keys: K[]): Parser<Record<K, string>>
     return { success: true, data: Object.fromEntries(keys.map((k) => [k, rec[k]])) as Record<K, string> };
   },
 });
-/** For replies with no body we read (204: sign out, sports and ride decisions, deleting a post). */
+/** For replies with no body we read (204: sign out, sports and ride decisions, deleting a post or a reply). */
 const ignored: Parser<void> = { safeParse: () => ({ success: true, data: undefined }) };
 
 const KNOWN_CODES = new Set<ApiErrorCode>(['not_found', 'forbidden', 'invalid', 'unavailable', 'conflict', 'unauthorized', 'rate_limited']);
@@ -110,9 +110,8 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
 }
 
 /**
- * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides`, `lostFound` and feed posts
- * are what the backend has; everything else (feed replies and polls, notifications, `me`) reports `unavailable`
- * (createApi keeps those on the mock).
+ * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides`, `lostFound` and `feed`
+ * are what the backend has; everything else (notifications, `me`) reports `unavailable` (createApi keeps those on the mock).
  */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
@@ -155,10 +154,12 @@ export function createHttpApi(baseUrl: string): CircleApi {
       remove: (postId) => request('DELETE', `/feed/posts/${id(postId)}`, ignored),
       saved: () => request('GET', '/feed/saved', arrayOf(post)),
       mine: () => request('GET', '/feed/mine', arrayOf(post)),
-      // Replies (feed build step 2) and polls (step 3) aren't on the backend yet.
-      ...stub<Pick<CircleApi['feed'], 'vote' | 'replies' | 'reply' | 'toggleReplyUpvote' | 'reportReply'>>([
-        'vote', 'replies', 'reply', 'toggleReplyUpvote', 'reportReply',
-      ]),
+      vote: (postId, optionId) => request('POST', `/feed/posts/${id(postId)}/vote`, post, { optionId }),
+      replies: (postId, sort) => request('GET', `/feed/posts/${id(postId)}/replies?${new URLSearchParams({ sort })}`, arrayOf(reply)),
+      reply: (postId, input: CreateReplyInput) => request('POST', `/feed/posts/${id(postId)}/replies`, reply, input),
+      setReplyUpvote: (postId, replyId, upvoted) =>
+        request(upvoted ? 'PUT' : 'DELETE', `/feed/posts/${id(postId)}/replies/${id(replyId)}/upvote`, reply),
+      removeReply: (postId, replyId) => request('DELETE', `/feed/posts/${id(postId)}/replies/${id(replyId)}`, ignored),
     },
     notifications: stub(['list', 'markAllRead']),
     rides: {

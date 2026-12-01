@@ -43,12 +43,19 @@ export interface PostRow {
   upvotedByMe: boolean;
 }
 
+/** Reply state machine (docs/TECH.md → State machines): published → removed (shows "deleted"; replies under it stay). */
+export type ReplyStatus = 'published' | 'removed';
+
 export interface ReplyRow {
   id: string;
   postId: string;
+  /** The reply this answers; null when it answers the post. */
+  replyToId: string | null;
+  /** The first-level reply it sits under (flat, Instagram style); null for a first-level reply. */
   parentId: string | null;
   authorId: string;
   anonymous: boolean;
+  status: ReplyStatus;
   text: string;
   createdAt: string;
   upvotes: number;
@@ -61,7 +68,7 @@ export function seedPosts(): PostRow[] {
       id: 'p1', status: 'published', authorId: 'a_118', anonymous: true, flair: 'food', createdAt: minutesAgo(34), upvotes: 91, upvotedByMe: false,
       text: 'Best late-night food within walking distance? Settle this.',
       poll: {
-        endsAt: at(0, 23, 59),
+        endsAt: new Date(Date.now() + 6 * 3_600_000).toISOString(), // open for 6 more hours
         options: [
           { id: 'o1', label: 'Kathi', votes: 143 },
           { id: 'o2', label: 'Night canteen', votes: 88 },
@@ -90,19 +97,27 @@ export function seedPosts(): PostRow[] {
   ];
 }
 
+/** p5's OP is Riya (a_332). r1b answers the OP's reply and r3b answers Anon 1, so both show "replying to". */
 export function seedReplies(): ReplyRow[] {
-  const r = (id: string, postId: string, parentId: string | null, authorId: string, anonymous: boolean, mins: number, upvotes: number, text: string): ReplyRow =>
-    ({ id, postId, parentId, authorId, anonymous, createdAt: minutesAgo(mins), upvotes, upvotedByMe: false, text });
-  return [
-    r('r1', 'p5', null, 'a_118', true, 120, 54, 'Yes please. Even a few trees would help, the walk back from labs is the worst.'),
-    r('r1a', 'p5', 'r1', 'a_332', true, 60, 22, 'Exactly. Putting this in the student council form too.'),
-    r('r2', 'p5', null, 'a_213', false, 60, 41, "There's a campus feedback form on the portal. If enough of us submit it, it comes up in the monthly meeting."),
-    r('r3', 'p5', null, 'a_907', true, 40, 18, 'Add water coolers to that list.'),
-    r('r3a', 'p5', 'r3', 'a_118', true, 20, 6, 'The one near the courts is always empty.'),
-    r('r4', 'p5', null, 'a_451', true, 5, 3, 'Benches, shade and charging points. Dream setup.'),
-    r('r5', 'p3', null, 'a_213', true, 90, 12, 'Same in B-204. Warden said the plumber comes Thursday.'),
-    r('r6', 'p2', null, 'a_907', true, 50, 9, 'Yes please, the BCNF part always trips me up.'),
-  ];
+  const rows: ReplyRow[] = [];
+  const r = (id: string, postId: string, replyToId: string | null, authorId: string, anonymous: boolean, mins: number, upvotes: number, text: string) => {
+    const answered = rows.find((x) => x.id === replyToId);
+    rows.push({
+      id, postId, replyToId, parentId: answered ? answered.parentId ?? answered.id : null, authorId, anonymous, status: 'published',
+      createdAt: minutesAgo(mins), upvotes, upvotedByMe: false, text,
+    });
+  };
+  r('r1', 'p5', null, 'a_118', true, 120, 54, 'Yes please. Even a few trees would help, the walk back from labs is the worst.');
+  r('r1a', 'p5', 'r1', 'a_332', true, 60, 22, 'Exactly. Putting this in the student council form too.');
+  r('r1b', 'p5', 'r1a', 'a_118', true, 50, 7, 'Drop the form link here, I will fill it.');
+  r('r2', 'p5', null, 'a_213', false, 60, 41, "There's a campus feedback form on the portal. If enough of us submit it, it comes up in the monthly meeting.");
+  r('r3', 'p5', null, 'a_907', true, 40, 18, 'Add water coolers to that list.');
+  r('r3a', 'p5', 'r3', 'a_118', true, 20, 6, 'The one near the courts is always empty.');
+  r('r3b', 'p5', 'r3a', 'a_907', true, 10, 2, 'The library one works, at least.');
+  r('r4', 'p5', null, 'a_451', true, 5, 3, 'Benches, shade and charging points. Dream setup.');
+  r('r5', 'p3', null, 'a_213', true, 90, 12, 'Same in B-204. Warden said the plumber comes Thursday.');
+  r('r6', 'p2', null, 'a_907', true, 50, 9, 'Yes please, the BCNF part always trips me up.');
+  return rows;
 }
 
 /** A ride as stored: the owner is an author id; `members`, `isMine`, `myRequest` etc. are projected per viewer. */

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import type { CreatePostInput, CreateReplyInput, FeedPage, Post, Reply } from '@circle/shared';
-import { useApi, type FeedQuery, type ReplySort } from '../../api';
+import { ApiError, useApi, type FeedQuery, type ReplySort } from '../../api';
 import { qk } from '../queryKeys';
 
 /** The feed, 20 posts per page. `fetchNextPage` loads the next 20 (from the last page's cursor). */
@@ -80,12 +80,19 @@ export function useRemovePost() {
   });
 }
 
+/** One final vote. On `conflict` (already voted, or the poll closed) the post refetches to show where it stands. */
 export function useVote() {
   const api = useApi();
+  const qc = useQueryClient();
   const write = usePostCacheWriter();
   return useMutation({
     mutationFn: ({ postId, optionId }: { postId: string; optionId: string }) => api.feed.vote(postId, optionId),
     onSuccess: write,
+    onError: (err, { postId }) => {
+      if (!(err instanceof ApiError) || err.code !== 'conflict') return;
+      void qc.invalidateQueries({ queryKey: qk.post(postId) });
+      void qc.invalidateQueries({ queryKey: qk.feed() });
+    },
   });
 }
 
@@ -101,31 +108,41 @@ export function useCreatePost() {
   });
 }
 
-export function useCreateReply() {
+/** Reply to the post or to a reply; the thread and the post's reply count refetch. */
+export function useCreateReply(postId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateReplyInput) => api.feed.reply(input),
-    onSuccess: (_, input) => {
-      void qc.invalidateQueries({ queryKey: qk.replies(input.postId) });
-      void qc.invalidateQueries({ queryKey: qk.post(input.postId) });
+    mutationFn: (input: CreateReplyInput) => api.feed.reply(postId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.replies(postId) });
+      void qc.invalidateQueries({ queryKey: qk.post(postId) });
     },
   });
 }
 
-export function useToggleReplyUpvote(postId: string) {
+/** Upvote on or off (the opposite of what the reply shows now). */
+export function useSetReplyUpvote(postId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (replyId: string) => api.feed.toggleReplyUpvote(postId, replyId),
+    mutationFn: (reply: Reply) => api.feed.setReplyUpvote(postId, reply.id, !reply.upvotedByMe),
     onSuccess: (reply) =>
       qc.setQueriesData<Reply[]>({ queryKey: qk.replies(postId) }, (list) => list?.map((r) => (r.id === reply.id ? reply : r))),
   });
 }
 
-export function useReportReply(postId: string) {
+/** Delete my own reply: it shows "deleted" and replies under it stay, so the thread refetches. */
+export function useRemoveReply(postId: string) {
   const api = useApi();
-  return useMutation({ mutationFn: (replyId: string) => api.feed.reportReply(postId, replyId) });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (replyId: string) => api.feed.removeReply(postId, replyId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.replies(postId) });
+      void qc.invalidateQueries({ queryKey: qk.post(postId) });
+    },
+  });
 }
 
 export function useNotifications() {

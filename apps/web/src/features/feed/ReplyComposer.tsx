@@ -2,9 +2,9 @@ import { useId, useState } from 'react';
 import { createReplyInput, POST_MAX_LENGTH, type Reply } from '@circle/shared';
 import { IconButton, Switch, useToast } from '../../ui';
 import { useMe } from '../session/hooks';
-import { authorLabel } from './AuthorTag';
+import { feedErrorText } from './feedErrors';
 import { useCreateReply } from './hooks';
-import type { ReplyTarget } from './ReplyList';
+import { whoLabel, type ReplyTarget } from './ReplyList';
 import s from './Thread.module.css';
 
 interface ReplyComposerProps {
@@ -17,8 +17,7 @@ interface ReplyComposerProps {
 /** "Replied as Anon 4. Only you know it's you." — taken from what the server says others see. */
 function sentMessage(reply: Reply): string {
   if (reply.author.kind === 'enrollment') return `Replied as ${reply.author.enrollment}.`;
-  const as = reply.isOp && reply.author.kind === 'anonymous' ? 'OP' : authorLabel(reply.author);
-  return `Replied as ${as}. Only you know it's you.`;
+  return `Replied as ${whoLabel(reply)}. Only you know it's you.`;
 }
 
 /** Sticky reply box. Anonymous is on by default; turning it off warns before anything is sent. */
@@ -26,11 +25,11 @@ export function ReplyComposer({ postId, target, onClearTarget, onSent }: ReplyCo
   const [draft, setDraft] = useState('');
   const [anonymous, setAnonymous] = useState(true);
   const me = useMe();
-  const create = useCreateReply();
+  const create = useCreateReply(postId);
   const toast = useToast();
   const inputId = useId();
 
-  const parsed = createReplyInput.safeParse({ postId, parentId: target?.parentId ?? null, text: draft, anonymous });
+  const parsed = createReplyInput.safeParse({ replyToId: target?.replyToId ?? null, text: draft, anonymous });
   const canSend = parsed.success && !create.isPending;
 
   const send = () => {
@@ -42,7 +41,7 @@ export function ReplyComposer({ postId, target, onClearTarget, onSent }: ReplyCo
         toast(sentMessage(reply));
         onSent(reply);
       },
-      onError: () => toast("Couldn't send. Try again."),
+      onError: (err) => toast(feedErrorText(err, "Couldn't send. Try again.")),
     });
   };
 

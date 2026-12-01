@@ -1,8 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { createMockApi } from '../api/mock';
 import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
+/** The <li> of the reply with this text. */
+const replyItem = (text: string) => screen.getByText(text).closest('li')!;
 const topLevel = () => within(screen.getByRole('list', { name: 'Replies' })).getAllByRole('listitem').filter((li) => li.parentElement === screen.getByRole('list', { name: 'Replies' }));
 
 describe('Thread', () => {
@@ -18,13 +21,16 @@ describe('Thread', () => {
     expect(screen.getByText('Anonymous people get a label that stays the same in this thread only.')).toBeInTheDocument();
     await screen.findByRole('list', { name: 'Replies' });
 
-    // Top sort: r1 (54) first, its child r1a by the OP is nested under it.
+    // Top sort: r1 (54) first; its children, oldest first, sit flat under it and say who they answer.
     const first = topLevel()[0]!;
     expect(first).toHaveTextContent('Anon 1');
     const kids = within(first).getAllByRole('listitem');
-    expect(kids).toHaveLength(1);
+    expect(kids).toHaveLength(2);
     expect(within(kids[0]!).getByText('OP')).toBeInTheDocument();
     expect(kids[0]).toHaveTextContent('Putting this in the student council form');
+    expect(within(kids[0]!).getByText('replying to Anon 1')).toBeInTheDocument();
+    expect(within(kids[1]!).getByText('replying to OP')).toBeInTheDocument();
+    expect(within(replyItem('The library one works, at least.')).getByText('replying to Anon 1')).toBeInTheDocument();
 
     expect(screen.getByText('E21ECEU0213')).toBeInTheDocument();
     expect(screen.getAllByText('Anon 2').length).toBeGreaterThan(0);
@@ -62,7 +68,7 @@ describe('Thread', () => {
   it('replies to a reply with the enrollment number after a warning', async () => {
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('list', { name: 'Replies' });
-    await user.click(screen.getByRole('button', { name: 'Reply to Anon 2' }));
+    await user.click(within(replyItem('Add water coolers to that list.')).getAllByRole('button', { name: 'Reply to Anon 2' })[0]!);
     expect(screen.getByText('Anon 2', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.getByLabelText('Write a reply')).toHaveAttribute('placeholder', 'Reply to Anon 2…');
 
@@ -75,6 +81,7 @@ describe('Thread', () => {
 
     const parent = topLevel().find((li) => li.textContent?.includes('Add water coolers'))!;
     await waitFor(() => expect(within(parent).getByText('And shade at the bus stop.')).toBeInTheDocument());
+    expect(within(replyItem('And shade at the bus stop.')).getByText('replying to Anon 2')).toBeInTheDocument();
     expect(screen.queryByText('Replying to')).not.toBeInTheDocument();
   });
 
@@ -86,12 +93,44 @@ describe('Thread', () => {
     expect(screen.getByLabelText('Write a reply')).toHaveAttribute('placeholder', 'Add a reply…');
   });
 
-  it('reports a reply', async () => {
+  it('replies to a child reply: it stays under the first-level reply and says who it answers', async () => {
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('list', { name: 'Replies' });
-    await user.click(screen.getAllByRole('button', { name: 'Reply options' })[0]!);
-    await user.click(screen.getByRole('button', { name: 'Report reply' }));
-    expect(await screen.findByText("Reported. Moderators won't see who wrote it.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reply to OP' }));
+    expect(screen.getByLabelText('Write a reply')).toHaveAttribute('placeholder', 'Reply to OP…');
+    await user.type(screen.getByLabelText('Write a reply'), 'Sending it now.');
+    await user.click(screen.getByRole('button', { name: 'Send reply' }));
+
+    await waitFor(() => expect(within(topLevel()[0]!).getByText('Sending it now.')).toBeInTheDocument());
+    expect(within(replyItem('Sending it now.')).getByText('replying to OP')).toBeInTheDocument();
+  });
+
+  it("has no menu on other people's replies, and no Report", async () => {
+    renderApp({ path: '/post/p5' });
+    await screen.findByRole('list', { name: 'Replies' });
+    expect(screen.queryByRole('button', { name: 'Reply options' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Report/)).not.toBeInTheDocument();
+  });
+
+  it('deletes my reply after a confirm; it shows deleted and the reply under it stays', async () => {
+    const api = createMockApi({ signedIn: true });
+    const mine = await api.feed.reply('p5', { replyToId: null, text: 'Wrong thread, sorry.', anonymous: true });
+    await api.feed.reply('p5', { replyToId: mine.id, text: 'No worries.', anonymous: true });
+    const { user } = renderApp({ path: '/post/p5', api });
+    await screen.findByRole('list', { name: 'Replies' });
+
+    const item = replyItem('Wrong thread, sorry.');
+    await user.click(within(item).getAllByRole('button', { name: 'Reply options' })[0]!);
+    await user.click(screen.getByRole('button', { name: 'Delete reply' }));
+    const confirm = screen.getByRole('dialog', { name: 'Delete this reply?' });
+    expect(confirm).toHaveTextContent('It shows as deleted. Replies under it stay.');
+    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('Reply deleted')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Wrong thread, sorry.')).not.toBeInTheDocument());
+    const deleted = screen.getByText('deleted').closest('li')!;
+    expect(within(deleted).getByText('No worries.')).toBeInTheDocument();
+    expect(within(deleted).getAllByRole('button', { name: /Upvote reply/ })).toHaveLength(1); // only the child's
   });
 
   it('deleting my post goes back to the feed, where it is gone', async () => {
