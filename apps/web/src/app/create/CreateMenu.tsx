@@ -8,7 +8,7 @@ import s from './CreateMenu.module.css';
 const TILES: Array<{ kind: CreateKind; name: string; hint: string; icon: IconName }> = [
   { kind: 'ride', name: 'Ride', hint: 'Share a cab', icon: 'car' },
   { kind: 'sell', name: 'Sell', hint: 'List something', icon: 'tag' },
-  { kind: 'lost', name: 'Lost / Found', hint: 'Help it get home', icon: 'pin' },
+  { kind: 'lost', name: 'Lost / Found', hint: 'Report an item', icon: 'pin' },
   { kind: 'match', name: 'Find players', hint: 'Fill a game', icon: 'ball' },
 ];
 
@@ -44,21 +44,19 @@ export function CreateMenu() {
             navigate('/compose');
           }}
         >
-          <span className={s.postIcon}><Icon name="pencil" size={20} strokeWidth={1.9} /></span>
+          <span className={s.postIcon}><Icon name="pencil" size={16} strokeWidth={1.6} /></span>
           <span className={s.text}>
             <span className={s.name}>Post</span>
             <span className={s.hint}>Say something or start a poll</span>
           </span>
-          <Icon name="chevronRight" size={16} strokeWidth={2} />
+          <Icon name="chevronRight" size={16} strokeWidth={1.8} className={s.chev} />
         </button>
-        <div className={s.grid}>
+        <div className={s.list}>
           {TILES.map((t) => (
-            <button key={t.kind} type="button" role="menuitem" className={s.tile} onClick={() => pick(t.kind)}>
-              <Icon name={t.icon} size={24} />
-              <span className={s.text}>
-                <span className={s.tileName}>{t.name}</span>
-                <span className={s.tileHint}>{t.hint}</span>
-              </span>
+            <button key={t.kind} type="button" role="menuitem" className={s.row} onClick={() => pick(t.kind)}>
+              <span className={s.rowIcon}><Icon name={t.icon} size={17} strokeWidth={1.5} /></span>
+              <span className={s.rowName}>{t.name}</span>
+              <span className={s.rowHint}>{t.hint}</span>
             </button>
           ))}
         </div>
