@@ -4,6 +4,25 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-01 (hosting as code, build step 8)**
+- Done: AWS hosting written as code; nothing deployed yet. Ansh chose: deploys only from GitHub
+  Actions after a merge to `main`; the one-time AWS setup is done by hand, each piece approved.
+  - `infra/` (new workspace, AWS CDK): `CircleSetup` (GitHub OIDC deploy role for `main` only,
+    6 USD budget alarm) and `CircleApp` (private S3 site, API Lambda Node 22 arm64, CloudFront with
+    `/api/*` → Lambda, 14-day logs). Template tests in `infra/test`. Setup steps: `infra/README.md`.
+  - API: `runtime.ts` (shared by `server.ts` and the new `lambda.ts`), secrets from SSM at cold
+    start, `cloudFrontOnly` (secret header, client IP from CloudFront), config `DB_POOL_MAX`,
+    `ORIGIN_VERIFY_SECRET` (required in production, with an https origin); `DATABASE_URL` is optional.
+  - `.github/workflows/deploy.yml`: CI checks → migrations → web build → `cdk deploy CircleApp`;
+    skipped until the repo variable `AWS_DEPLOY_ROLE_ARN` is set. `ci.yml` is reusable.
+  - Web: the "Testing as" dev picker never shows in a production build.
+- Blocked on Ansh: Supabase project and Upstash Redis (accounts), the SSM values, the Microsoft
+  redirect URI after the first deploy.
+- Known gap before launch: profile visibility (`me.updateVisibility`) is still mock-only, so on the
+  live site the switches on You don't persist.
+- Notes for Nitesh: run `npm install` (new `infra` workspace). Merging to `main` will deploy once
+  setup is done.
+
 **2026-12-01 (community feed: posts, replies, polls, bell, admin remove)**
 - Done: flairs replace topics. `FLAIRS`/`FlairId`/`flairLabel` in `packages/shared/src/feed.ts`
   (Question, Discussion, Rant, Confession, Meme, Help, Event, Academics, Hostel, Food); `Post.flair`,

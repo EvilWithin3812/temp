@@ -298,7 +298,9 @@ feed. Endpoints are added to this doc as each step is built.
 
 ## Hosting
 
-Decided 2026-12-01 (Ansh). Free plans first, costs near ₹0. Not set up yet (build step 8).
+Decided 2026-12-01 (Ansh). Free plans first, costs near ₹0. Build step 8: written as code in `infra/`
+(AWS CDK, see `infra/README.md`) and `.github/workflows/deploy.yml`; not deployed until the one-time
+setup is done and `main` is merged.
 
 ```
 browser ──► CloudFront (one address, HTTPS)
@@ -323,7 +325,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | Logs | CloudWatch Logs | 14-day retention; identity already redacted by `pino` |
 | Infrastructure | AWS CDK (TypeScript) | Everything defined in code, nothing clicked by hand |
 | Deploys | GitHub Actions after a merge to `main` | AWS access through OIDC, no stored keys. Never from a Claude session |
-| Cost alarm | AWS Budgets | Email at ₹500/month |
+| Cost alarm | AWS Budgets | Email at 6 USD (~₹500)/month; budgets are in USD |
 
 - **No Docker:** nothing here runs a server we manage (Lambda takes a zip; ffmpeg is a layer).
 - **Cost:** about ₹0–100/month while small (mostly S3 storage). Grows only past Upstash's free
@@ -331,8 +333,23 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 - **Free-plan limits to watch:** Supabase 500 MB database and ~5 GB egress/month (keep responses
   small; no files in Postgres); Supabase pauses after ~1 week idle; Lambda cold start ~1 s.
   Check current limits before relying on them.
-- **To change when hosting:** add the CloudFront address as a Microsoft redirect URI; read the
-  client IP from CloudFront's header for rate limits (`trust proxy`); set `PUBLIC_ORIGIN`.
+- **How the API runs on Lambda:** `apps/api/src/lambda.ts` wraps the same Express app
+  (`runtime.ts`, shared with `server.ts`). On a cold start it reads its settings from SSM
+  (`/circle/prod/api/*`; nothing secret in the Lambda environment), with 2 connections per pool.
+  The owner database URL (`/circle/prod/deploy/DATABASE_URL`) is read only by the deploy job, for
+  migrations.
+- **Only CloudFront reaches the API:** CloudFront adds a secret `x-origin-verify` header and the
+  API refuses requests without it (`http/cloudFront.ts`, on when `ORIGIN_VERIFY_SECRET` is set,
+  required in production). The rate-limit client IP then comes from `CloudFront-Viewer-Address`.
+  CloudFront forwards only `origin`, `content-type`, `accept` and that header, plus cookies and the
+  query string, and never caches `/api/*`.
+- **`PUBLIC_ORIGIN`** is the CloudFront address, written to SSM by the stack (an env var would
+  make the Lambda and CloudFront depend on each other). Production refuses a non-https origin.
+- **Deploy order** (`deploy.yml`, after a merge to `main`): the CI checks, then migrations, then
+  the web build (`VITE_API_URL=/api`), then `cdk deploy CircleApp`. The dev "Testing as" picker
+  never appears in a production build.
+- **Still to do at launch:** add `<SiteUrl>/api/auth/microsoft/callback` as a Microsoft
+  redirect URI; the `__Host-` cookie on our own domain; Redis TLS comes with Upstash's `rediss://` URL.
 
 ## Decisions
 
