@@ -1,0 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { App } from 'aws-cdk-lib';
+import { AppStack } from '../lib/appStack';
+import { SetupStack } from '../lib/setupStack';
+
+const app = new App();
+const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: 'ap-south-1' };
+
+const budgetEmail: unknown = app.node.tryGetContext('budgetEmail');
+const budgetUsd: unknown = app.node.tryGetContext('budgetUsd');
+
+new SetupStack(app, 'CircleSetup', {
+  env,
+  githubRepo: 'evilwithin3812/temp',
+  budgetEmail: typeof budgetEmail === 'string' && budgetEmail ? budgetEmail : undefined,
+  // Context from the CLI (-c budgetUsd=10) arrives as a string.
+  budgetUsd: budgetUsd === undefined ? 6 : Number(budgetUsd),
+});
+
+const webDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../apps/web/dist');
+
+new AppStack(app, 'CircleApp', {
+  env,
+  webDistDir: fs.existsSync(webDist) ? webDist : null,
+});
