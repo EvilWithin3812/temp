@@ -4,7 +4,7 @@ import { Card, Icon, IconButton, UpvotePill, useToast } from '../../ui';
 import { plural, timeAgo } from '../../lib/format';
 import { AuthorTag } from './AuthorTag';
 import { feedErrorText } from './feedErrors';
-import { useSetUpvote } from './hooks';
+import { useSetSaved, useSetUpvote } from './hooks';
 import { PollBlock } from './PollBlock';
 import s from './PostCard.module.css';
 
@@ -12,12 +12,24 @@ interface PostCardProps {
   post: Post;
   /** `feed`: text links to the thread. `detail`: the thread's headline post, author marked OP. */
   variant?: 'feed' | 'detail';
+  /** Opens the ••• menu (Delete), shown on my own posts only. */
   onMore: (post: Post) => void;
 }
 
 export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
   const upvote = useSetUpvote();
+  const setSaved = useSetSaved();
   const toast = useToast();
+  const toggleSaved = () => {
+    const saved = !post.savedByMe;
+    setSaved.mutate(
+      { postId: post.id, saved },
+      {
+        onSuccess: () => toast(saved ? 'Saved' : 'Removed from saved'),
+        onError: (err) => toast(feedErrorText(err, "That didn't work. Try again.")),
+      },
+    );
+  };
   const href = `/post/${post.id}`;
   const detail = variant === 'detail';
   const replies = plural(post.replyCount, 'reply', 'replies');
@@ -28,7 +40,10 @@ export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
         <span className={s.flair}>{flairLabel(post.flair)}</span>
         <span className={s.sep} aria-hidden="true" />
         <time className={s.time} dateTime={post.createdAt}>{timeAgo(post.createdAt)}</time>
-        <IconButton icon="more" label="Post options" iconSize={20} className={s.more} onClick={() => onMore(post)} />
+        <span className={s.actions}>
+          <IconButton icon="bookmark" label="Save post" pressed={post.savedByMe} iconSize={20} className={s.save} onClick={toggleSaved} />
+          {post.isMine && <IconButton icon="more" label="Post options" iconSize={20} className={s.more} onClick={() => onMore(post)} />}
+        </span>
       </div>
 
       {detail ? (

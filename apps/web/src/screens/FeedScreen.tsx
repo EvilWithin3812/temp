@@ -95,6 +95,7 @@ export function FeedScreen() {
           <div className={s.sort}>
             <Segmented<FeedSort>
               label="Sort posts"
+              compact
               options={SORT_OPTIONS}
               value={sort}
               onChange={(next) => setParam('sort', next === 'hot' ? null : next)}

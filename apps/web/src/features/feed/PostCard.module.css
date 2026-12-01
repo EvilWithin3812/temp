@@ -7,7 +7,10 @@
 .flair { font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
 .sep { width: 3px; height: 3px; border-radius: 50%; background: #b5b3ad; }
 .time { font-size: 13px; color: var(--muted); }
-.more { margin-left: auto; margin-right: -12px; color: var(--faint); }
+.actions { margin-left: auto; margin-right: -12px; display: flex; }
+.more { color: var(--faint); }
+.save { color: var(--faint); }
+.save[aria-pressed='true'] { color: var(--ink); }
 
 .text { display: block; margin: 10px 0 0; font-size: 17px; line-height: 26px; letter-spacing: -0.005em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .headline {

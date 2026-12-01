@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Post } from '@circle/shared';
 import { ActionList, Button, Sheet, useToast } from '../../ui';
 import { feedErrorText } from './feedErrors';
-import { useRemovePost, useSetSaved } from './hooks';
+import { useRemovePost } from './hooks';
 import s from './PostMenu.module.css';
 
 const FAILED = "That didn't work. Try again.";
@@ -15,27 +15,14 @@ interface PostMenuProps {
 }
 
 /**
- * The ••• menu: Save / Remove from saved, and Delete post on my own posts. Deleting asks first,
- * in its own sheet (the menu closes, the confirm step keeps the post).
+ * The ••• menu, on my own posts only: Delete post (Save is the bookmark on the card). Deleting asks
+ * first, in its own sheet (the menu closes, the confirm step keeps the post).
  */
 export function PostMenu({ post, onClose, onRemoved }: PostMenuProps) {
-  const setSaved = useSetSaved();
   const remove = useRemovePost();
   const toast = useToast();
   const [confirming, setConfirming] = useState<Post | null>(null);
   const closeConfirm = () => setConfirming(null);
-
-  const toggleSaved = (target: Post) => {
-    onClose();
-    const saved = !target.savedByMe;
-    setSaved.mutate(
-      { postId: target.id, saved },
-      {
-        onSuccess: () => toast(saved ? 'Saved' : 'Removed from saved'),
-        onError: (err) => toast(feedErrorText(err, FAILED)),
-      },
-    );
-  };
 
   const askToDelete = (target: Post) => {
     onClose();
@@ -60,7 +47,6 @@ export function PostMenu({ post, onClose, onRemoved }: PostMenuProps) {
         {post && (
           <ActionList
             items={[
-              { key: 'save', label: post.savedByMe ? 'Remove from saved' : 'Save', onSelect: () => toggleSaved(post) },
               ...(post.isMine ? [{ key: 'delete', label: 'Delete post', danger: true, onSelect: () => askToDelete(post) }] : []),
             ]}
           />

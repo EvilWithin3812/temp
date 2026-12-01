@@ -111,14 +111,17 @@ describe('Feed', () => {
     return screen.getByRole('dialog', { name: 'Post options' });
   };
 
-  it('••• → Save, then Remove from saved', async () => {
+  it('the bookmark saves a post, and tapping it again removes it from saved', async () => {
     const { user, api } = renderApp();
-    await user.click(within(await openMenu(user, /Shaded benches/)).getByRole('button', { name: 'Save' }));
+    const card = await screen.findByRole('article', { name: /Shaded benches/ });
+    const save = within(card).getByRole('button', { name: 'Save post' });
+    expect(save).toHaveAttribute('aria-pressed', 'false');
+    await user.click(save);
     expect(await screen.findByText('Saved')).toBeInTheDocument();
-    expect(screen.getByRole('article', { name: /Shaded benches/ })).toBeInTheDocument();
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Save post' })).toHaveAttribute('aria-pressed', 'true'));
     expect((await api.feed.saved()).map((p) => p.id)).toEqual(['p5']);
 
-    await user.click(within(await openMenu(user, /Shaded benches/)).getByRole('button', { name: 'Remove from saved' }));
+    await user.click(within(card).getByRole('button', { name: 'Save post' }));
     expect(await screen.findByText('Removed from saved')).toBeInTheDocument();
     expect(await api.feed.saved()).toEqual([]);
   });
@@ -144,11 +147,17 @@ describe('Feed', () => {
     expect(screen.getByRole('article', { name: /geyser in B-block/ })).toBeInTheDocument();
   });
 
-  it("offers only Save on others' posts: no Delete, Report, Block or Show less", async () => {
+  it("others' posts have only the bookmark: no ••• menu, so no Delete, Report, Block or Show less", async () => {
+    renderApp();
+    const card = await screen.findByRole('article', { name: /Shaded benches/ });
+    expect(within(card).getByRole('button', { name: 'Save post' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Post options' })).not.toBeInTheDocument();
+  });
+
+  it('the ••• menu on my own post holds only Delete post', async () => {
     const { user } = renderApp();
-    const menu = await openMenu(user, /Shaded benches/);
-    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save']);
-    expect(within(menu).queryByRole('button', { name: /Delete|Report|Block|less/ })).not.toBeInTheDocument();
+    const menu = await openMenu(user, /geyser in B-block/);
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Delete post']);
   });
 
   it('upvotes a post', async () => {

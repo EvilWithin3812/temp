@@ -24,7 +24,8 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 - **Feed (community):** a large "Campus" title, **Hot | New** tabs, a flair filter, search and
   the bell. Full rules in **Community feed** below.
   - Each post card shows: flair · time · text · optional photos, video or poll · author · replies · upvote.
-  - The ••• menu: **Save** only (no Show less, Block or Report for now).
+  - **Save** is a bookmark icon on every post (filled when saved). The ••• menu is only on your own
+    posts and holds Delete. No Show less, Block or Report for now.
 - **Compose:** an Anonymous / enrollment-number switch, text (500 characters), a flair, and up
   to 5 photos **or** 1 video **or** a poll (2–4 options).
 - **Thread:**
@@ -88,7 +89,7 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
 - **Videos:** one per post. The phone makes a 720p copy (about 25 MB for 2 minutes) and uploads
   only that. If the phone can't (checked first), it uploads the original (max 1 GB) and the
   server makes the copy, then deletes the original.
-- **••• menu:** Save only (a Saved list on You). Show less, Block and Report come later.
+- **Save:** a bookmark icon on each post (a Saved list on You). **•••** only on your own posts, for Delete. Show less, Block and Report come later.
 - **Harmful posts:** no Report button for now. Students contact us (listed on You); Ansh or
   Nitesh can remove any post, without seeing who wrote it.
 - **Notifications:** the Feed bell, for a reply to your post, a reply to your reply, and your

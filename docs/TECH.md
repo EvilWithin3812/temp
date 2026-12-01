@@ -373,7 +373,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 16 | Sports has no group chat: joining is a request in a DM with the organizer, who accepts (Need −1) or declines; full matches sort last; Sports cards and DMs show the first name only |
 | 18 | Lost & Found replies are private DMs with the poster, never public threads. Anonymous posters stay anonymous in the DM. Photos live in Postgres for now (decide object storage with hosting) |
 | 17 | Rides have no group chat: a seat is requested in a DM with the owner, who accepts (seats left −1) or declines; when full, waiting requests are auto-declined, nobody new can contact the owner, and only accepted riders keep chatting |
-| 19 | Feed: flairs replace topics; Hot (default) and New; up to 5 photos or 1 video or a poll per post; Instagram-style flat replies; upvotes only; ••• menu is Save only; no Report, Block or Show less for now |
+| 19 | Feed: flairs replace topics; Hot (default) and New; up to 5 photos or 1 video or a poll per post; Instagram-style flat replies; upvotes only; Save is a bookmark on each post, ••• only on your own (Delete); no Report, Block or Show less for now |
 | 20 | Nobody can see who wrote an anonymous post, admins included: no author lookup tool. Harmful posts are removed by Ansh or Nitesh without seeing the author |
 | 21 | Hosting: AWS Lambda + S3 + CloudFront, Supabase free (Postgres), Mumbai; no Docker; infrastructure in AWS CDK |
 | 22 | Photos and videos live in S3, never in Postgres; uploads go straight from the phone with one-time links |
