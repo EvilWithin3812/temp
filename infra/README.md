@@ -44,7 +44,9 @@ repo, the templates or the Lambda environment.
 `infra/scripts/setup-supabase.sh <project-ref> <pooler-host>` (both on Supabase → Connect →
 Session pooler; ours: `nqpvfkagkdgxkccnutdh`, `aws-1-ap-south-1.pooler.supabase.com`). It reads
 the password from the clipboard and clears it, creates `circle_identity` / `circle_content` with
-random passwords (sent as SCRAM hashes), saves the URLs below with `sslmode=no-verify`
+random passwords (sent as SCRAM hashes), saves `/circle/prod/api/IDENTITY_DATABASE_URL` and `CONTENT_DATABASE_URL` (transaction pooler, 6543) and
+`/circle/prod/deploy/DATABASE_URL` (owner, session pooler 5432: migrations take a session-level advisory
+lock; read only by the deploy role) with `sslmode=no-verify`
 (encrypted; Supabase's CA isn't public) and checks both roles sign in. Safe to re-run.
 
 The rest by hand, so values stay out of your shell history, each pasted at a hidden prompt:
@@ -52,14 +54,8 @@ The rest by hand, so values stay out of your shell history, each pasted at a hid
 ```bash
 put() { read -rs "v?$2 value: "; echo; aws ssm put-parameter --region ap-south-1 --overwrite --type "$1" --name "$2" --value "$v"; unset v; }
 
-put SecureString /circle/prod/api/IDENTITY_DATABASE_URL   # Supabase transaction pooler (port 6543), user circle_identity.<project-ref>
-put SecureString /circle/prod/api/CONTENT_DATABASE_URL    # same, user circle_content.<project-ref>
-put SecureString /circle/prod/api/REDIS_URL               # Upstash, rediss://…
 put SecureString /circle/prod/api/MICROSOFT_CLIENT_ID
 put SecureString /circle/prod/api/MICROSOFT_CLIENT_SECRET
-# Owner connection, read only by the deploy role for migrations (never by the API).
-# Supabase session pooler (port 5432): migrations take a session-level advisory lock.
-put SecureString /circle/prod/deploy/DATABASE_URL
 ```
 
 (`read -rs "v?…"` is zsh; in bash use `read -rsp "$2 value: " v`.)

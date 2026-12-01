@@ -19,7 +19,6 @@ const schema = z
     IDENTITY_DATABASE_URL: z.string().min(1),
     /** Role `circle_content`: content tables only; can never read identity. */
     CONTENT_DATABASE_URL: z.string().min(1),
-    REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
     /** Connections per pool (identity and content each). Lambda handles one request at a time, so it uses 2. */
     DB_POOL_MAX: z.coerce.number().int().positive().default(10),
     /**

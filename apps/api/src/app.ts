@@ -1,12 +1,12 @@
 import cookieParser from 'cookie-parser';
 import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
-import type { Redis } from 'ioredis';
 import type { Config } from './config';
 import type { Services } from './container';
 import { cloudFrontOnly } from './http/cloudFront';
 import { errorHandler, notFound } from './http/errorHandler';
 import { originCheck } from './http/originCheck';
+import type { RateLimitStore } from './http/rateLimit';
 import { requestLog } from './http/requestLog';
 import type { Logger } from './log';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
@@ -23,7 +23,7 @@ export interface AppDeps {
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'> & Partial<Pick<Config, 'ORIGIN_VERIFY_SECRET'>>;
   services: Services;
   /** Rate limits (per IP on sign-in, per account in the feed). */
-  redis: Redis;
+  rateLimits: RateLimitStore;
   log: Logger;
 }
 
@@ -32,7 +32,7 @@ export interface AppDeps {
  * tests). Everything lives under `/api`. The browser reaches it on PUBLIC_ORIGIN (in dev through
  * the Vite proxy), so there is one origin and no CORS.
  */
-export function createApp({ config, services, redis, log }: AppDeps): Express {
+export function createApp({ config, services, rateLimits, log }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // On AWS, only CloudFront may reach the API (localhost has no secret, so this is skipped).
@@ -45,7 +45,7 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
 
   app.use(
     AUTH_BASE_PATH,
-    authRouter({ auth: services.auth, redis, secureCookies: config.PUBLIC_ORIGIN.startsWith('https://') }),
+    authRouter({ auth: services.auth, rateLimits, secureCookies: config.PUBLIC_ORIGIN.startsWith('https://') }),
   );
 
   const signedIn = requireUser(services.auth);
@@ -60,8 +60,8 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
   api.use('/rides', ridesRouter(services.rides, signedIn));
   api.use('/lost', lostFoundRouter(services.lostFound, signedIn));
   // Replies first: the threads router only takes `/posts/:id/replies…`, so each request signs in once.
-  api.use('/feed', threadsRouter(services.threads, signedIn, redis));
-  api.use('/feed', feedRouter(services.feed, signedIn, redis));
+  api.use('/feed', threadsRouter(services.threads, signedIn, rateLimits));
+  api.use('/feed', feedRouter(services.feed, signedIn, rateLimits));
   api.use('/notifications', notificationsRouter(services.notifications, signedIn));
   app.use('/api', api);
 

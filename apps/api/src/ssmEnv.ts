@@ -3,7 +3,7 @@ import { GetParametersByPathCommand, type SSMClient } from '@aws-sdk/client-ssm'
 /**
  * Production secrets live in AWS SSM Parameter Store under one path (e.g. `/circle/prod/api/`),
  * never in code, settings files or the Lambda's environment. Reads every parameter there
- * (SecureStrings decrypted) and returns them by name: `/circle/prod/api/REDIS_URL` → `REDIS_URL`.
+ * (SecureStrings decrypted) and returns them by name: `/circle/prod/api/IDENTITY_DATABASE_URL` → `IDENTITY_DATABASE_URL`.
  */
 export async function readSsmParameters(ssm: Pick<SSMClient, 'send'>, path: string): Promise<Record<string, string>> {
   const values: Record<string, string> = {};

@@ -1,8 +1,10 @@
-import type { Redis } from 'ioredis';
 import type { Pool } from 'pg';
 import type { Clock } from './clock';
 import type { Config } from './config';
 import { createDb, memoryUnitOfWork, type UnitOfWork } from './db/transaction';
+import { createMemoryRateLimitStore, type MemoryRateLimitStore } from './http/memoryRateLimitStore';
+import { createPgRateLimitStore } from './http/pgRateLimitStore';
+import type { RateLimitStore } from './http/rateLimit';
 import type { Logger } from './log';
 import {
   createAccountsService,
@@ -13,10 +15,14 @@ import {
 } from './modules/accounts';
 import {
   createAuthService,
-  createFlowStore,
-  createSessionStore,
+  createMemoryFlowStore,
+  createMemorySessionStore,
+  createPgFlowStore,
+  createPgSessionStore,
   type AuthService,
+  type FlowStore,
   type MicrosoftClient,
+  type SessionStore,
 } from './modules/auth';
 import {
   createChatService,
@@ -118,6 +124,16 @@ export interface Services extends ModuleServices {
 }
 
 /**
+ * Short-lived state with its own expiry: sessions, sign-in flows (auth) and rate-limit counters
+ * (http). On Postgres these are identity tables (migration 010), reached only through the identity pool.
+ */
+export interface ExpiringStores {
+  sessions: SessionStore;
+  flows: FlowStore;
+  rateLimits: RateLimitStore;
+}
+
+/**
  * Wires the module services together. The same wiring for Postgres and memory repositories.
  * DMs: market, sports, rides and lostfound open them through chat's `DmDirectory`; chat reads their
  * subjects through its own ports (`ListingSubjects`, `MatchSubjects`, `RideSubjects`,
@@ -163,17 +179,17 @@ export function createModuleServices(
   return { accounts, market, sports, rides, lostFound, feed, threads, polls, notifications, chat };
 }
 
-/** Everything the app needs: the modules plus auth (sessions and sign-in flows live in Redis). */
+/** Everything the app needs: the modules plus auth (on the given sessions and sign-in flows). */
 export function createServices(deps: {
   repos: Repositories;
-  redis: Redis;
+  stores: Pick<ExpiringStores, 'sessions' | 'flows'>;
   /** Null when Microsoft isn't configured: sign-in then answers 503. */
   microsoft: MicrosoftClient | null;
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
   log: Logger;
   now: Clock;
 }): Services {
-  const sessions = createSessionStore(deps.redis);
+  const { sessions } = deps.stores;
   const modules = createModuleServices(deps.repos, {
     now: deps.now,
     log: deps.log,
@@ -182,7 +198,7 @@ export function createServices(deps: {
   const auth = createAuthService({
     config: deps.config,
     microsoft: deps.microsoft,
-    flows: createFlowStore(deps.redis),
+    flows: deps.stores.flows,
     sessions,
     accounts: modules.accounts,
     log: deps.log,
@@ -221,5 +237,22 @@ export function createMemoryRepositories(): Repositories {
     notifications: createMemoryNotificationsRepository(),
     chat: createMemoryChatRepository(),
     transaction: memoryUnitOfWork,
+  };
+}
+
+/** Sessions, sign-in flows and rate limits on Postgres, through the identity pool only (never content). */
+export function createPgExpiringStores(identity: Pool, now: Clock): ExpiringStores {
+  return {
+    sessions: createPgSessionStore(identity, now),
+    flows: createPgFlowStore(identity, now),
+    rateLimits: createPgRateLimitStore(identity, now),
+  };
+}
+
+export function createMemoryExpiringStores(now: Clock): ExpiringStores & { rateLimits: MemoryRateLimitStore } {
+  return {
+    sessions: createMemorySessionStore(now),
+    flows: createMemoryFlowStore(now),
+    rateLimits: createMemoryRateLimitStore(now),
   };
 }

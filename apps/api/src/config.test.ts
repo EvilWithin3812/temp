@@ -14,7 +14,6 @@ describe('config', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       PUBLIC_ORIGIN: 'http://localhost:5173',
-      REDIS_URL: 'redis://localhost:6379',
       AUTH_MODE: 'off',
       DB_POOL_MAX: 10,
       ORIGIN_VERIFY_SECRET: undefined,

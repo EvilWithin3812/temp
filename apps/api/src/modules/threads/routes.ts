@@ -1,9 +1,8 @@
 import { Router, type RequestHandler } from 'express';
-import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { createReplyInput, FEED_LIMITS, replySort, type CreateReplyInput, type ReplySort } from '@circle/shared';
 import { idOf, idParams } from '../../http/params';
-import { accountRateLimit } from '../../http/rateLimit';
+import { accountRateLimit, type RateLimitStore } from '../../http/rateLimit';
 import { validate } from '../../http/validate';
 import { viewerOf } from '../auth';
 import type { ThreadsService } from './service';
@@ -18,12 +17,12 @@ const replyParams = idParams.extend({ replyId: z.uuid({ message: 'Not a valid id
  * Mounted at `/api/feed`, beside the feed router, for `/posts/:id/replies…` only. Signed in;
  * replying and upvoting are limited per account (upvotes share the feed's 'feed-upvote' budget).
  */
-export function threadsRouter(threads: ThreadsService, requireUser: RequestHandler, redis: Redis): Router {
+export function threadsRouter(threads: ThreadsService, requireUser: RequestHandler, rateLimits: RateLimitStore): Router {
   const router = Router();
   router.use(REPLIES, requireUser);
-  const replyLimit = accountRateLimit(redis, { name: 'feed-reply', max: FEED_LIMITS.repliesPerHour, windowSec: HOUR_SEC });
+  const replyLimit = accountRateLimit(rateLimits, { name: 'feed-reply', max: FEED_LIMITS.repliesPerHour, windowSec: HOUR_SEC });
   // The same name as the post upvote limit: one budget for post and reply upvotes.
-  const upvoteLimit = accountRateLimit(redis, { name: 'feed-upvote', max: FEED_LIMITS.upvotesPerHour, windowSec: HOUR_SEC });
+  const upvoteLimit = accountRateLimit(rateLimits, { name: 'feed-upvote', max: FEED_LIMITS.upvotesPerHour, windowSec: HOUR_SEC });
   const replyIdOf = (req: { params: unknown }) => (req.params as z.infer<typeof replyParams>).replyId;
 
   router.get(REPLIES, validate({ params: idParams, query: repliesQuery }), async (req, res) => {

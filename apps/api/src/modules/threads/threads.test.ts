@@ -1,7 +1,6 @@
 import { FEED_LIMITS, reply, type CreatePostInput, type CreateReplyInput, type Reply } from '@circle/shared';
-import { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { testEnv } from '../../../test/env';
+import { accountLimitKey } from '../../http/rateLimit';
 import { AARAV, createHarness, DEV, KABIR, MEERA, RIYA, type Harness } from '../../testing/harness';
 import type { Viewer } from '../auth';
 import { createPostLookup } from '../feed';
@@ -268,36 +267,26 @@ describe('threads API', () => {
   });
 
   it('limits replies to 60 an hour per account', async () => {
-    const key = `rl:feed-reply:acct:${h.seeded.find((r) => r.enrollment === AARAV)!.accountId}`;
+    const key = accountLimitKey('feed-reply', h.seeded.find((r) => r.enrollment === AARAV)!.accountId);
     expect((await h.post(base(), AARAV, answer())).status).toBe(201);
-    const direct = new Redis(testEnv.redisUrl);
-    try {
-      expect(await direct.get(key)).toBe('1');
-      await direct.set(key, String(FEED_LIMITS.repliesPerHour - 1), 'KEEPTTL');
-      expect((await h.post(base(), AARAV, answer())).status).toBe(201);
-      const over = await h.post(base(), AARAV, answer());
-      expect(over.status).toBe(429);
-      expect(over.body.error.message).toBe('Slow down a bit, try again in 60 minutes.');
-      expect((await h.post(base(), MEERA, answer())).status).toBe(201);
-    } finally {
-      await direct.quit();
-    }
+    expect(h.rateLimits.hitsOf(key)).toBe(1);
+    for (let i = 1; i < FEED_LIMITS.repliesPerHour - 1; i++) await h.rateLimits.hit(key, 3600);
+    expect((await h.post(base(), AARAV, answer())).status).toBe(201);
+    const over = await h.post(base(), AARAV, answer());
+    expect(over.status).toBe(429);
+    expect(over.body.error.message).toBe('Slow down a bit, try again in 60 minutes.');
+    expect((await h.post(base(), MEERA, answer())).status).toBe(201);
   });
 
   it('reply upvotes share the post upvote budget', async () => {
     const id = (await h.post(base(), MEERA, answer())).body.id as string;
-    const key = `rl:feed-upvote:acct:${h.seeded.find((r) => r.enrollment === AARAV)!.accountId}`;
+    const key = accountLimitKey('feed-upvote', h.seeded.find((r) => r.enrollment === AARAV)!.accountId);
     await h.put(`/api/feed/posts/${postId}/upvote`, AARAV);
     await h.put(`${base()}/${id}/upvote`, AARAV);
     await h.delete(`${base()}/${id}/upvote`, AARAV);
-    const direct = new Redis(testEnv.redisUrl);
-    try {
-      expect(await direct.get(key)).toBe('3');
-      await direct.set(key, String(FEED_LIMITS.upvotesPerHour), 'KEEPTTL');
-      expect((await h.put(`${base()}/${id}/upvote`, AARAV)).status).toBe(429);
-      expect((await h.put(`/api/feed/posts/${postId}/upvote`, AARAV)).status).toBe(429);
-    } finally {
-      await direct.quit();
-    }
+    expect(h.rateLimits.hitsOf(key)).toBe(3);
+    for (let i = 3; i < FEED_LIMITS.upvotesPerHour; i++) await h.rateLimits.hit(key, 3600);
+    expect((await h.put(`${base()}/${id}/upvote`, AARAV)).status).toBe(429);
+    expect((await h.put(`/api/feed/posts/${postId}/upvote`, AARAV)).status).toBe(429);
   });
 });

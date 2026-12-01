@@ -9,10 +9,9 @@ import {
   type CreatePostInput,
   type FeedQueryInput,
 } from '@circle/shared';
-import { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { testEnv } from '../../../test/env';
 import { memoryUnitOfWork } from '../../db/transaction';
+import { accountLimitKey } from '../../http/rateLimit';
 import { AARAV, createHarness, KABIR, MEERA, RIYA, type Harness } from '../../testing/harness';
 import type { Viewer } from '../auth';
 import { createMemoryFeedRepository } from './memoryRepository';
@@ -366,19 +365,14 @@ describe('feed API', () => {
 
   it('counts upvotes and taking them back against one hourly budget', async () => {
     const id = (await h.post('/api/feed/posts', KABIR, input())).body.id as string;
-    const key = `rl:feed-upvote:acct:${h.seeded.find((r) => r.enrollment === AARAV)!.accountId}`;
+    const key = accountLimitKey('feed-upvote', h.seeded.find((r) => r.enrollment === AARAV)!.accountId);
     await h.put(`/api/feed/posts/${id}/upvote`, AARAV);
     await h.delete(`/api/feed/posts/${id}/upvote`, AARAV);
     // Jump to the edge of the budget instead of sending 300 requests.
-    const direct = new Redis(testEnv.redisUrl);
-    try {
-      expect(await direct.get(key)).toBe('2');
-      await direct.set(key, String(FEED_LIMITS.upvotesPerHour), 'KEEPTTL');
-      const over = await h.put(`/api/feed/posts/${id}/upvote`, AARAV);
-      expect(over.status).toBe(429);
-      expect(over.body.error.message).toBe('Slow down a bit, try again in 60 minutes.');
-    } finally {
-      await direct.quit();
-    }
+    expect(h.rateLimits.hitsOf(key)).toBe(2);
+    for (let i = 2; i < FEED_LIMITS.upvotesPerHour; i++) await h.rateLimits.hit(key, 3600);
+    const over = await h.put(`/api/feed/posts/${id}/upvote`, AARAV);
+    expect(over.status).toBe(429);
+    expect(over.body.error.message).toBe('Slow down a bit, try again in 60 minutes.');
   });
 });

@@ -1,5 +1,4 @@
 import { Router, type RequestHandler } from 'express';
-import type { Redis } from 'ioredis';
 import {
   createPostInput,
   FEED_LIMITS,
@@ -12,7 +11,7 @@ import {
   type VoteInput,
 } from '@circle/shared';
 import { idOf, idParams } from '../../http/params';
-import { accountRateLimit } from '../../http/rateLimit';
+import { accountRateLimit, type RateLimitStore } from '../../http/rateLimit';
 import { validate } from '../../http/validate';
 import { viewerOf } from '../auth';
 import type { FeedService } from './service';
@@ -23,12 +22,12 @@ const HOUR_SEC = 60 * 60;
  * Mounted at `/api/feed` (replies have their own router, threads'). Every route needs a signed-in
  * user; posting and upvoting are limited per account. Voting answers with the post, so it lives here.
  */
-export function feedRouter(feed: FeedService, requireUser: RequestHandler, redis: Redis): Router {
+export function feedRouter(feed: FeedService, requireUser: RequestHandler, rateLimits: RateLimitStore): Router {
   const router = Router();
   router.use(requireUser);
-  const postLimit = accountRateLimit(redis, { name: 'feed-post', max: FEED_LIMITS.postsPerHour, windowSec: HOUR_SEC });
+  const postLimit = accountRateLimit(rateLimits, { name: 'feed-post', max: FEED_LIMITS.postsPerHour, windowSec: HOUR_SEC });
   // One budget for upvoting and taking upvotes back.
-  const upvoteLimit = accountRateLimit(redis, { name: 'feed-upvote', max: FEED_LIMITS.upvotesPerHour, windowSec: HOUR_SEC });
+  const upvoteLimit = accountRateLimit(rateLimits, { name: 'feed-upvote', max: FEED_LIMITS.upvotesPerHour, windowSec: HOUR_SEC });
 
   router.get('/posts', validate({ query: feedQuery }), async (req, res) => {
     res.json(await feed.list(viewerOf(req), req.query as unknown as FeedQueryInput));

@@ -10,6 +10,9 @@ beforeAll(async () => {
 beforeEach(() => h.reset());
 afterAll(() => h.close());
 
+const flowStored = async (state: string) =>
+  (await h.ownerPool.query('SELECT 1 FROM identity.sign_in_flows WHERE state = $1', [state])).rowCount === 1;
+
 const failedWith = (code: string) => `${PUBLIC_ORIGIN}/sign-in?error=${code}`;
 
 async function expectNoAccountOrSession(res: Response) {
@@ -71,7 +74,7 @@ describe('callback rejections', () => {
     const s = await h.start();
     const res = await h.callback({ state: s.state, error: 'access_denied' }, s.flowCookie);
     expect(setCookieLine(res, 'circle_oauth')).toMatch(/Expires=Thu, 01 Jan 1970/);
-    expect(await h.redis.exists(`oauth:${s.state}`)).toBe(0);
+    expect(await flowStored(s.state)).toBe(false);
   });
 
   it.each([
@@ -82,7 +85,7 @@ describe('callback rejections', () => {
     const res = await h.callback(query(s.state), s.flowCookie);
     expect(res.headers.location).toBe(failedWith('failed'));
     expect(setCookieLine(res, 'circle_oauth')).toBeUndefined();
-    expect(await h.redis.exists(`oauth:${s.state}`)).toBe(1);
+    expect(await flowStored(s.state)).toBe(true);
 
     // The real sign-in still completes.
     const code = h.ms.issueCode(await h.ms.idToken({ ...STUDENT, nonce: s.nonce }), s.challenge);

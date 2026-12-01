@@ -1,9 +1,13 @@
-import { Redis } from 'ioredis';
 import request from 'supertest';
-import { testEnv } from '../../test/env';
 import { createApp } from '../app';
 import type { AuthMode } from '../config';
-import { createMemoryRepositories, createServices, type Repositories, type Services } from '../container';
+import {
+  createMemoryExpiringStores,
+  createMemoryRepositories,
+  createServices,
+  type Repositories,
+  type Services,
+} from '../container';
 import { seedDevAccounts } from '../db/devSeed';
 import { createLogger } from '../log';
 
@@ -20,7 +24,8 @@ export const START = new Date('2026-11-01T10:00:00.000Z');
 /**
  * An app on in-memory repositories with the dev accounts seeded and a movable clock. Requests
  * sign in with `X-Dev-User` (dev mode). Every response body is recorded in `bodies` for the
- * privacy scan. For real sessions, Postgres and Redis, use `test/harness.ts`.
+ * privacy scan. Sessions, sign-in flows and rate limits are in memory too, on the same clock.
+ * For real sessions on Postgres, use `test/harness.ts`.
  */
 export async function createHarness(opts: { authMode?: AuthMode; originVerifySecret?: string } = {}) {
   let nowMs = START.getTime();
@@ -33,15 +38,12 @@ export async function createHarness(opts: { authMode?: AuthMode; originVerifySec
   };
   const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'dev', ORIGIN_VERIFY_SECRET: opts.originVerifySecret } as const;
   const log = createLogger('silent');
-  // Sessions and rate limits live in Redis. Most tests never send a session cookie or hit a
-  // rate-limited route, so the client never connects. The feed's per-account limits do connect
-  // (keys are per account, and account ids are new in every harness); call `close()` after those.
-  const redis = new Redis(testEnv.redisUrl, { lazyConnect: true });
+  const stores = createMemoryExpiringStores(clock.now);
   const repos: Repositories = createMemoryRepositories();
-  const services: Services = createServices({ repos, redis, microsoft: null, config, log, now: clock.now });
+  const services: Services = createServices({ repos, stores, microsoft: null, config, log, now: clock.now });
   const seeded = await seedDevAccounts(services.accounts);
 
-  const app = createApp({ config, services, redis, log });
+  const app = createApp({ config, services, rateLimits: stores.rateLimits, log });
   const bodies: string[] = [];
 
   async function call(
@@ -64,6 +66,8 @@ export async function createHarness(opts: { authMode?: AuthMode; originVerifySec
     clock,
     repos,
     services,
+    /** Rate-limit counters (in memory), to read or fill a window in tests. */
+    rateLimits: stores.rateLimits,
     /** The seeded dev accounts, in DEV_ACCOUNTS order. */
     seeded,
     accountIds: seeded.map((r) => r.accountId),
@@ -73,10 +77,8 @@ export async function createHarness(opts: { authMode?: AuthMode; originVerifySec
     post: (path: string, as?: string, body?: unknown) => call('post', path, as, body),
     put: (path: string, as?: string) => call('put', path, as),
     delete: (path: string, as?: string) => call('delete', path, as),
-    /** Drops the Redis connection if a rate-limited route opened one. */
-    close() {
-      redis.disconnect();
-    },
+    /** Nothing to release: everything is in memory. Kept so every test can tear down the same way. */
+    close() {},
     /** An active staff account (no enrollment number), as a viewer for direct service calls. */
     async staff() {
       const account = await services.accounts.findOrCreate({ oid: 'oid-staff', email: 'rahul.sharma@bennett.edu.in', name: 'Rahul Sharma' });

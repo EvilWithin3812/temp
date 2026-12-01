@@ -70,7 +70,7 @@ describe('AppStack', () => {
       SSM_PARAMETER_PATH: '/circle/prod/api/',
     });
     for (const key of Object.keys(vars)) {
-      expect(key).not.toMatch(/DATABASE|REDIS|SECRET|PUBLIC_ORIGIN/);
+      expect(key).not.toMatch(/DATABASE|SECRET|PUBLIC_ORIGIN/);
     }
   });
 

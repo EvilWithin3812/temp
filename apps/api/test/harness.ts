@@ -5,16 +5,15 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey,
 import request from 'supertest';
 import { createApp } from '../src/app';
 import type { AuthMode } from '../src/config';
-import { createPgRepositories, createServices } from '../src/container';
+import { createPgExpiringStores, createPgRepositories, createServices } from '../src/container';
 import { createPool } from '../src/db/pool';
 import { createLogger } from '../src/log';
 import { BENNETT_TENANT_ID, createMicrosoftClient, MICROSOFT_ISSUER } from '../src/modules/auth/microsoft';
-import { createRedis } from '../src/redis';
 import { testEnv } from './env';
 
 export const PUBLIC_ORIGIN = 'http://localhost:5173';
 export const CLIENT_ID = 'test-client-id';
-/** Fixed clock: Nov 2026, so batch 2023 is in year 4. */
+/** The clock's start (and where `reset()` puts it back): Nov 2026, so batch 2023 is in year 4. */
 export const NOW = new Date('2026-11-15T10:00:00Z');
 
 export const STUDENT = { oid: 'oid-student-0001', preferred_username: 'E23CSEU2281@bennett.edu.in', name: 'Ansh Kumar Sonkar' };
@@ -78,8 +77,9 @@ export function setCookieLine(res: request.Response, name: string): string | und
 }
 
 /**
- * The real app on Postgres (circle_identity and circle_content pools) and Redis, with a fake
- * Microsoft. `microsoft: false` builds it as if MICROSOFT_CLIENT_ID/SECRET were not set.
+ * The real app on Postgres (circle_identity and circle_content pools), with a fake Microsoft and
+ * a clock that stays at NOW unless a test moves it. `microsoft: false` builds it as if
+ * MICROSOFT_CLIENT_ID/SECRET were not set.
  */
 export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boolean } = {}) {
   const logLines: string[] = [];
@@ -93,19 +93,26 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
   const identityPool = createPool(testEnv.identityDatabaseUrl);
   const contentPool = createPool(testEnv.contentDatabaseUrl);
   const ownerPool = createPool(testEnv.databaseUrl);
-  const redis = createRedis(testEnv.redisUrl);
+  let nowMs = NOW.getTime();
+  const clock = {
+    now: () => new Date(nowMs),
+    advance(ms: number) {
+      nowMs += ms;
+    },
+  };
+  const stores = createPgExpiringStores(identityPool, clock.now);
   const ms = await createFakeMicrosoft();
   const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'off' } as const;
   const repos = createPgRepositories({ identity: identityPool, content: contentPool });
   const services = createServices({
     repos,
-    redis,
+    stores,
     microsoft: opts.microsoft === false ? null : ms.client,
     config,
     log,
-    now: () => NOW,
+    now: clock.now,
   });
-  const app: Express = createApp({ config, services, redis, log });
+  const app: Express = createApp({ config, services, rateLimits: stores.rateLimits, log });
 
   /** GET /api/auth/microsoft/start, returning what the browser and Microsoft would see. */
   async function start() {
@@ -152,7 +159,9 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
   return {
     app,
     ms,
-    redis,
+    clock,
+    stores,
+    identityPool,
     ownerPool,
     repos,
     services,
@@ -175,13 +184,14 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
                   content.poll_votes, content.poll_options, content.polls,
                   content.reply_upvotes, content.thread_labels, content.replies,
                   content.post_saves, content.post_upvotes, content.posts,
+                  identity.sessions, identity.sign_in_flows, identity.rate_limits,
                   identity.author_links, identity.accounts`,
       );
-      await redis.flushdb();
+      nowMs = NOW.getTime();
       logLines.length = 0;
     },
     async close() {
-      await Promise.all([identityPool.end(), contentPool.end(), ownerPool.end(), redis.quit()]);
+      await Promise.all([identityPool.end(), contentPool.end(), ownerPool.end()]);
     },
   };
 }
