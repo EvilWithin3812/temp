@@ -11,8 +11,12 @@ Each developer's Claude updates **only its own section** at the end of a session
   Compose, mock seed moved to the new flairs. Mock only.
 - Decided: feed step 1 is cut into small slices: 1a flairs · 1b Hot/New + paging · 1c Save, delete
   own post, Saved on You · 1d backend `feed` module + migration 006 · 1e per-account limits.
-- Next: 1b (Hot | New tabs, 20 per page) on the mock.
 - Notes for Nitesh: `TOPICS`/`TopicId`/`topicLabel` are gone; use `FLAIRS`/`FlairId`/`flairLabel`.
+- Done (1b): Hot | New on Feed (`?sort=new`; Hot is the default) and 20 posts per page with
+  "Load more posts" (also loads by itself on scroll). Shared `hotScore()` (Reddit-style, 10× upvotes
+  = 12.5 h newer), `FEED_PAGE_SIZE`, `FeedPage { posts, nextCursor }`. `feed.list(query, cursor?)`
+  now returns a page. Mock only.
+- Next: 1c (Save, delete own post, Saved list on You) on the mock.
 
 **2026-12-01 (community feed and hosting plan)**
 - Done: merged `main` (#10, Nitesh's Sports, Rides and Lost & Found) into `ansh`. Planned the
