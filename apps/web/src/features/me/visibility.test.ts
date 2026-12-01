@@ -5,7 +5,7 @@ import { ordinalYear, planName, visibilityPreview } from './visibility';
 const me: Me = {
   kind: 'student', firstName: 'Kabir', fullName: 'Kabir Malhotra', enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4,
   maskedEmail: 'k••••••@bennett.edu.in',
-  visibility: { photo: true, course: true, year: true, interests: false }, blockedCount: 0,
+  visibility: { photo: true, course: true, year: true, interests: false },
 };
 
 describe('visibility', () => {

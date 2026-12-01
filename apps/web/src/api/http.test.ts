@@ -8,7 +8,7 @@ const BASE = 'https://api.example.test';
 const me: Me = {
   kind: 'staff', firstName: 'Asha', fullName: 'Asha Rao', enrollment: null, course: null, year: null,
   maskedEmail: 'a••••••@bennett.edu.in',
-  visibility: { photo: true, course: false, year: false, interests: false }, blockedCount: 0,
+  visibility: { photo: true, course: false, year: false, interests: false },
 };
 const details: PendingDetails = { kind: 'student', fullName: null, enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
 const listing = {
@@ -109,7 +109,9 @@ describe('HTTP client · auth', () => {
   });
 
   it('keeps modules the backend lacks unavailable', async () => {
-    await expect(createHttpApi(BASE).notifications.list()).rejects.toMatchObject({ code: 'unavailable' });
+    const fetchMock = stubFetch();
+    await expect(createHttpApi(BASE).me.updateVisibility({ photo: false })).rejects.toMatchObject({ code: 'unavailable' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -341,7 +343,7 @@ describe('HTTP client · feed posts', () => {
   };
 
   it('lists a page with sort, flair, q and cursor, leaving out the defaults', async () => {
-    const page = { posts: [post], nextCursor: 'c2' };
+    const page = { posts: [post], nextCursor: 'c2', asOf: '2026-12-01T12:00:00.000Z' };
     const fetchMock = stubFetch(json(200, page), json(200, page));
     const api = createHttpApi('/api');
     expect(await api.feed.list({ sort: 'hot', flair: 'all' })).toEqual(page);
@@ -390,6 +392,19 @@ describe('HTTP client · feed posts', () => {
     expect(fetchMock.mock.calls.map(([u]) => u)).toEqual(['/api/feed/saved', '/api/feed/mine']);
   });
 
+  it('asks for the new-posts count since a time, with the flair unless it is all', async () => {
+    const fetchMock = stubFetch(json(200, { count: 3 }), json(200, { count: 0 }), json(200, { count: -1 }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.newCount({ flair: 'all' }, '2026-12-01T10:00:00.000Z')).toBe(3);
+    expect(await api.feed.newCount({ flair: 'food' }, '2026-12-01T10:00:00.000Z')).toBe(0);
+    await expect(api.feed.newCount({ flair: 'all' }, '2026-12-01T10:00:00.000Z')).rejects.toMatchObject({ code: 'unavailable' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts/new-count?since=2026-12-01T10%3A00%3A00.000Z', 'GET'],
+      ['/api/feed/posts/new-count?since=2026-12-01T10%3A00%3A00.000Z&flair=food', 'GET'],
+      ['/api/feed/posts/new-count?since=2026-12-01T10%3A00%3A00.000Z', 'GET'],
+    ]);
+  });
+
   it("passes on the server's rate-limit message, and rejects a post without savedByMe", async () => {
     const api = createHttpApi('/api');
     const { savedByMe: _, ...oldPost } = post;
@@ -398,6 +413,25 @@ describe('HTTP client · feed posts', () => {
       code: 'rate_limited', message: 'Slow down a bit, try again in 12 minutes.',
     });
     await expect(api.feed.get('p1')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP client · notifications', () => {
+  it('lists the bell and marks it all read', async () => {
+    const item = {
+      id: 'n1', kind: 'reply_to_post', title: 'New reply on your post', body: 'Kathi or canteen?', href: '/post/p1',
+      createdAt: '2026-12-01T10:00:00.000Z', read: false,
+    };
+    const fetchMock = stubFetch(json(200, [item]), new Response(null, { status: 204 }), json(200, [{ ...item, kind: 'upvote' }]));
+    const api = createHttpApi('/api');
+    expect(await api.notifications.list()).toEqual([item]);
+    await expect(api.notifications.markAllRead()).resolves.toBeUndefined();
+    await expect(api.notifications.list()).rejects.toMatchObject({ code: 'unavailable' }); // unknown kind
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/notifications', 'GET', 'include'],
+      ['/api/notifications/read', 'POST', 'include'],
+      ['/api/notifications', 'GET', 'include'],
+    ]);
   });
 });
 

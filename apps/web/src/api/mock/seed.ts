@@ -1,4 +1,4 @@
-import type { JoinRequestStatus, Listing, LostItem, Match, Notification, Ride, FlairId } from '@circle/shared';
+import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Ride, FlairId } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
 
 /**
@@ -97,7 +97,10 @@ export function seedPosts(): PostRow[] {
   ];
 }
 
-/** p5's OP is Riya (a_332). r1b answers the OP's reply and r3b answers Anon 1, so both show "replying to". */
+/**
+ * p5's OP is Riya (a_332). r1b answers the OP's reply and r3b answers Anon 1, so both show "replying to".
+ * p3 is mine (Kabir's): r5 and r5b (an answer to my r5a) are my two seeded notifications.
+ */
 export function seedReplies(): ReplyRow[] {
   const rows: ReplyRow[] = [];
   const r = (id: string, postId: string, replyToId: string | null, authorId: string, anonymous: boolean, mins: number, upvotes: number, text: string) => {
@@ -116,6 +119,8 @@ export function seedReplies(): ReplyRow[] {
   r('r3b', 'p5', 'r3a', 'a_907', true, 10, 2, 'The library one works, at least.');
   r('r4', 'p5', null, 'a_451', true, 5, 3, 'Benches, shade and charging points. Dream setup.');
   r('r5', 'p3', null, 'a_213', true, 90, 12, 'Same in B-204. Warden said the plumber comes Thursday.');
+  r('r5a', 'p3', 'r5', ME_AUTHOR_ID, true, 70, 3, 'Thursday it is, thanks.');
+  r('r5b', 'p3', 'r5a', 'a_213', true, 30, 1, 'He came to B-210 today, so you should be next.');
   r('r6', 'p2', null, 'a_907', true, 50, 9, 'Yes please, the BCNF part always trips me up.');
   return rows;
 }
@@ -287,10 +292,16 @@ export function seedLostItems(): LostRow[] {
   ];
 }
 
-export function seedNotifications(): Notification[] {
-  return [
-    { id: 'n1', title: 'Metro ride now leaves 4:45 PM', body: 'Campus → KP II · Gate 2 unchanged', href: '/plans', read: false },
-    { id: 'n2', title: 'Board games night was cancelled', body: 'The organizer called it off', href: '/plans', read: false },
-    { id: 'n3', title: '4 replies on your post', body: 'You posted anonymously in Hostel', href: '/post/p3', read: false },
-  ];
+/**
+ * A bell item as stored, like the backend's `notifications` table: who it's for and what it's about,
+ * never who caused it. Title, body and link are projected from the post when the list is read.
+ * Lifecycle `unread → read`.
+ */
+export interface NotificationRow {
+  id: string;
+  recipientId: string;
+  kind: NotificationKind;
+  postId: string;
+  createdAt: string;
+  read: boolean;
 }

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import type { CreatePostInput, CreateReplyInput, FeedPage, Post, Reply } from '@circle/shared';
+import { NEW_POSTS_POLL_MS, type CreatePostInput, type CreateReplyInput, type FeedPage, type Post, type Reply } from '@circle/shared';
 import { ApiError, useApi, type FeedQuery, type ReplySort } from '../../api';
 import { qk } from '../queryKeys';
 
@@ -12,6 +12,28 @@ export function useFeed(query: FeedQuery) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+}
+
+/**
+ * "New posts ↑": while the Feed is open, asks every 30 s (paused while the tab is hidden) how many
+ * posts arrived after the first page was read (`asOf`, the server's clock, so a phone's clock
+ * doesn't matter and Hot's later pages don't count). Not while searching. The feed never changes
+ * by itself: `show()` reloads it from the first page, which also resets the count.
+ */
+export function useNewPosts(query: FeedQuery, since: string | undefined) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const enabled = since !== undefined && !query.q;
+  const count = useQuery({
+    queryKey: qk.newPosts(query.flair, since ?? ''),
+    queryFn: () => api.feed.newCount({ flair: query.flair }, since!),
+    enabled,
+    refetchInterval: NEW_POSTS_POLL_MS,
+  });
+  return {
+    count: enabled ? count.data ?? 0 : 0,
+    show: () => void qc.resetQueries({ queryKey: qk.feed(query), exact: true }),
+  };
 }
 
 type FeedCache = InfiniteData<FeedPage, string | undefined>;

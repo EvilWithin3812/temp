@@ -33,4 +33,9 @@
 .noteText { display: flex; flex-direction: column; gap: 2px; }
 .noteTitle { font-size: 14px; font-weight: 600; line-height: 19px; }
 .noteBody { font-size: 13px; line-height: 18px; color: var(--muted); }
+.noteTime { font-size: 12px; line-height: 16px; color: var(--faint); }
 .noteEmpty { padding: 16px 12px; font-size: 14px; color: var(--muted); }
+
+/* "New posts ↑": floats over the list (height 0), so the feed never moves */
+.newPosts { position: sticky; top: 12px; z-index: 5; height: 0; display: flex; justify-content: center; }
+.newPostsButton { box-shadow: var(--shadow-nav); }

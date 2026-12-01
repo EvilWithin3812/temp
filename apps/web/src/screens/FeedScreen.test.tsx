@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NEW_POSTS_POLL_MS } from '@circle/shared';
 import { ApiError } from '../api';
 import { createMockApi } from '../api/mock';
 import { fillerPosts } from '../test/fixtures';
@@ -170,9 +171,46 @@ describe('Feed', () => {
 
   it('the bell opens notifications that link into the app', async () => {
     const { user, router } = renderApp();
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 3 new' }));
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
     const panel = screen.getByRole('dialog', { name: 'Notifications' });
-    await user.click(within(panel).getByRole('link', { name: /4 replies on your post/ }));
+    await user.click(within(panel).getByRole('link', { name: /New reply to your reply/ }));
     expect(router.state.location.pathname).toBe('/post/p3');
+  });
+
+  it('shows how long ago each notification came, and marks them read on close', async () => {
+    const { user } = renderApp();
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
+    const links = within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('link');
+    expect(links.map((l) => l.querySelector('time')?.textContent)).toEqual(['30m', '1h']);
+    expect(links[0]).toHaveTextContent(/New reply to your reply \(new\)Is anyone else's geyser/);
+
+    await user.click(screen.getByRole('button', { name: 'Notifications, 2 new' }));
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+  });
+
+  it('"New posts ↑" appears when posts arrive, and only a tap loads them', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      const { user, api } = renderApp({ path: '/?sort=new' });
+      await screen.findByRole('list', { name: 'Posts' });
+      await api.feed.create({ flair: 'meme', text: 'Fresh off the press', anonymous: true });
+      await vi.advanceTimersByTimeAsync(NEW_POSTS_POLL_MS - 1000);
+      expect(screen.queryByRole('button', { name: /new post/ })).not.toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(1000);
+      const pill = await screen.findByRole('button', { name: '1 new post' });
+      expect(screen.getAllByRole('status').some((el) => el.textContent === '1 new post at the top')).toBe(true);
+      expect(posts()[0]).toHaveTextContent('Best late-night food'); // the feed never jumps by itself
+
+      await user.click(pill);
+      await waitFor(() => expect(posts()[0]).toHaveTextContent('Fresh off the press'));
+      expect(posts()).toHaveLength(6);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+      expect(screen.queryByRole('button', { name: /new post/ })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      scrollTo.mockRestore();
+    }
   });
 });

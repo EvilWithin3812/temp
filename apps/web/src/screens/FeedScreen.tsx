@@ -3,12 +3,13 @@ import { useSearchParams } from 'react-router';
 import type { FeedSort, Post } from '@circle/shared';
 import { BigTitle, Button, EmptyState, Icon, IconButton, Logo, Screen, Segmented, TopBar } from '../ui';
 import { feedHeading, parseFlair, parseSort, type FeedFlair } from '../features/feed/feedParams';
-import { useFeed, useMarkNotificationsRead, useNotifications } from '../features/feed/hooks';
+import { useFeed, useMarkNotificationsRead, useNewPosts, useNotifications } from '../features/feed/hooks';
 import { NotificationsPanel } from '../features/feed/NotificationsPanel';
 import { PostCard, PostCardSkeleton } from '../features/feed/PostCard';
 import { PostMenu } from '../features/feed/PostMenu';
 import { FlairSheet } from '../features/feed/FlairSheet';
 import { LoadMore } from '../features/feed/LoadMore';
+import { NewPostsPill } from '../features/feed/NewPostsPill';
 import s from '../features/feed/Feed.module.css';
 
 /** At most one overlay is open at a time. */
@@ -30,9 +31,11 @@ export function FeedScreen() {
   const close = useCallback(() => setOverlay(NONE), [setOverlay]);
 
   const deferredQ = useDeferredValue(q.trim());
-  const feed = useFeed({ sort, flair, q: deferredQ || undefined });
+  const query = { sort, flair, q: deferredQ || undefined };
+  const feed = useFeed(query);
   // Hot order can shift between pages (an upvote removed), so the same post may come twice.
   const posts = feed.data && uniqueById(feed.data.pages.flatMap((page) => page.posts));
+  const newPosts = useNewPosts(query, feed.data?.pages[0]?.asOf);
   const notifications = useNotifications();
   const markRead = useMarkNotificationsRead();
   const unread = notifications.data?.filter((n) => !n.read).length ?? 0;
@@ -52,6 +55,11 @@ export function FeedScreen() {
   const toggleSearch = () => {
     if (searchOpen) setParam('q', null);
     setSearchOpen(!searchOpen);
+  };
+
+  const showNewPosts = () => {
+    newPosts.show();
+    window.scrollTo({ top: 0 });
   };
 
   const closeNotifications = () => {
@@ -115,6 +123,7 @@ export function FeedScreen() {
       </header>
 
       <main>
+        <NewPostsPill count={newPosts.count} onShow={showNewPosts} />
         {feed.isPending ? (
           <div className={s.list} aria-busy="true">
             <span className="visually-hidden" role="status">Loading posts</span>

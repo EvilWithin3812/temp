@@ -8,6 +8,8 @@ export const qk = {
   post: (id: string) => ['post', id] as const,
   replies: (id: string, sort?: ReplySort) => (sort ? (['replies', id, sort] as const) : (['replies', id] as const)),
   notifications: ['notifications'] as const,
+  /** "New posts ↑" count. Not under `feed`: feed-wide cache edits must never touch it. */
+  newPosts: (flair: FeedQuery['flair'], since: string) => ['newPosts', flair, since] as const,
   rides: ['rides'] as const,
   ride: (id: string) => ['ride', id] as const,
   /** Upcoming rides I own or was accepted into (Plans). */

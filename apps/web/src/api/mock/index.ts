@@ -1,13 +1,13 @@
 import {
-  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
-  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type Me, type PollView, type Post, type PublicAuthor, type Reply,
+  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, NOTIFICATIONS_MAX, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type Me, type Notification, type NotificationKind, type PollView, type Post, type PublicAuthor, type Reply,
   type ReplySort, type Ride,
 } from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
   IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedJoinRequests, seedListings, seedLostItems, seedMatches,
-  seedNotifications, seedPosts, seedReplies, seedRides, seedSeatRequests,
-  type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type PostRow, type ReplyRow,
+  seedPosts, seedReplies, seedRides, seedSeatRequests,
+  type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type NotificationRow, type PostRow, type ReplyRow,
   type RideRow, type SeatRequestRow,
 } from './seed';
 
@@ -37,11 +37,22 @@ interface MockOptions {
   conversations?: (seeded: ConversationRow[]) => ConversationRow[];
   /** Tests: adjust the seeded feed posts (e.g. add enough to fill two pages without the post limit). */
   posts?: (seeded: PostRow[]) => PostRow[];
+  /** Tests: adjust the seeded replies (e.g. someone else answering my post). Their notifications follow. */
+  replies?: (seeded: ReplyRow[]) => ReplyRow[];
   /** Tests: adjust the signed-in account (e.g. make it staff). */
   me?: (signedIn: Me) => Me;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** Bell titles: they name the kind, never who replied. */
+const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
+  reply_to_post: 'New reply on your post',
+  reply_to_reply: 'New reply to your reply',
+  poll_ended: 'Your poll ended',
+};
+/** How much of the post a bell item quotes. */
+const NOTIFICATION_BODY_CHARS = 80;
 
 /**
  * In-browser mock of the Circle API. Lives in the web app only, never in backend code.
@@ -55,14 +66,15 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
 
   const db = {
     posts: options.posts ? options.posts(seedPosts()) : seedPosts(),
-    replies: seedReplies(),
+    replies: options.replies ? options.replies(seedReplies()) : seedReplies(),
     rides: options.rides ? options.rides(seedRides()) : seedRides(),
     seatRequests: options.seatRequests ? options.seatRequests(seedSeatRequests()) : seedSeatRequests(),
     listings: seedListings(),
     matches: options.matches ? options.matches(seedMatches()) : seedMatches(),
     joinRequests: options.joinRequests ? options.joinRequests(seedJoinRequests()) : seedJoinRequests(),
     lost: seedLostItems(),
-    notifications: seedNotifications(),
+    /** Every person's bell items; only mine are ever listed (the mock has one signed-in person). */
+    notifications: [] as NotificationRow[],
     conversations: options.conversations ? options.conversations(seedConversations()) : seedConversations(),
     dms: seedDms(),
     /** My saved post ids, most recently saved first. */
@@ -96,7 +108,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     year: self.year,
     maskedEmail: `${self.email[0]}••••••${UNIVERSITY_DOMAIN}`,
     visibility: { photo: true, course: true, year: true, interests: false },
-    blockedCount: 2,
   });
   if (options.signedIn || readSession()) db.me = options.me ? options.me(buildMe(self.fullName)) : buildMe(self.fullName);
 
@@ -188,9 +199,34 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     if (!row) throw new ApiError('not_found', 'This reply was deleted.');
     return row;
   };
-  // Seeded threads get their labels the same way new replies do: in order of first anonymous reply.
+
+  // ---- Notifications (same rules as the backend's notifications module): unread → read ----
+  const notify = (recipientId: string, kind: NotificationKind, postId: string, createdAt: string) =>
+    db.notifications.push({ id: id('n'), recipientId, kind, postId, createdAt, read: false });
+  /** One per reply: to the post author for a first-level reply, else to the author of the reply it answers. Never to yourself. */
+  const notifyReply = (r: ReplyRow) => {
+    const answered = r.replyToId ? db.replies.find((x) => x.id === r.replyToId) : undefined;
+    const recipientId = answered ? answered.authorId : authorOfPost(r.postId);
+    if (recipientId !== r.authorId) notify(recipientId, answered ? 'reply_to_reply' : 'reply_to_post', r.postId, r.createdAt);
+  };
+  /** "Your poll ended": created once, lazily, when the poll author's list is read after `endsAt`. */
+  const notifyEndedPolls = (recipientId: string) => {
+    for (const p of db.posts) {
+      if (p.authorId !== recipientId || p.status !== 'published' || !p.poll || isPollOpen(p.poll)) continue;
+      if (!db.notifications.some((n) => n.kind === 'poll_ended' && n.postId === p.id)) notify(recipientId, 'poll_ended', p.id, p.poll.endsAt);
+    }
+  };
+  /** Quotes the start of the post and links to it; never says who replied. */
+  const toNotification = ({ id: nid, kind, postId, createdAt, read }: NotificationRow): Notification => {
+    const { text } = postOf(postId);
+    const body = text.length > NOTIFICATION_BODY_CHARS ? `${text.slice(0, NOTIFICATION_BODY_CHARS)}…` : text;
+    return { id: nid, kind, title: NOTIFICATION_TITLES[kind], body, href: `/post/${postId}`, createdAt, read };
+  };
+
+  // Seeded threads get their labels and notifications the same way new replies do: in order of reply.
   [...db.replies].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).forEach((r) => {
     if (r.anonymous && r.authorId !== authorOfPost(r.postId)) assignLabel(r.postId, r.authorId);
+    notifyReply(r);
   });
 
   // ---- Lost & Found (same rules as the backend's lostfound module) ----
@@ -452,7 +488,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
           .filter(isAfter(cursor));
         const page = keyed.slice(0, FEED_PAGE_SIZE);
         const nextCursor = keyed.length > FEED_PAGE_SIZE ? toCursor(page.at(-1)!) : null;
-        return wait({ posts: page.map(({ row }) => toPost(row)), nextCursor });
+        return wait({ posts: page.map(({ row }) => toPost(row)), nextCursor, asOf: now().toISOString() });
       },
       get: async (postId) => wait(toPost(findPost(postId))),
       create: async (input) => {
@@ -504,6 +540,13 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         const rows = db.savedPostIds.flatMap((pid) => db.posts.filter((p) => p.id === pid && p.status === 'published'));
         return wait(rows.slice(0, MY_LISTS_MAX).map(toPost));
       },
+      newCount: async ({ flair }, since) => {
+        const after = new Date(since).getTime();
+        const count = db.posts.filter(
+          (p) => p.status === 'published' && (flair === 'all' || p.flair === flair) && new Date(p.createdAt).getTime() > after,
+        ).length;
+        return wait(count);
+      },
       mine: async () => {
         requireMe();
         const rows = db.posts
@@ -544,6 +587,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         };
         if (row.anonymous && row.authorId !== authorOfPost(postId)) assignLabel(postId, row.authorId);
         db.replies.push(row);
+        notifyReply(row);
         return wait(toReply(row));
       },
       setReplyUpvote: async (postId, replyId, upvoted) => {
@@ -569,9 +613,21 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     notifications: {
-      list: () => wait(db.notifications),
-      markAllRead: () => {
-        db.notifications.forEach((n) => (n.read = true));
+      // Mine only, newest first (the latest created first on a tie), removed posts left out.
+      list: async () => {
+        requireMe();
+        notifyEndedPolls(ME_AUTHOR_ID);
+        const mine = db.notifications
+          .filter((n) => n.recipientId === ME_AUTHOR_ID && postOf(n.postId).status === 'published')
+          .reverse()
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        return wait(mine.slice(0, NOTIFICATIONS_MAX).map(toNotification));
+      },
+      markAllRead: async () => {
+        requireMe();
+        db.notifications.forEach((n) => {
+          if (n.recipientId === ME_AUTHOR_ID) n.read = true;
+        });
         return wait(undefined);
       },
     },

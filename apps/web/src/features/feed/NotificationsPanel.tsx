@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { Link } from 'react-router';
 import type { Notification } from '@circle/shared';
 import { cx } from '../../lib/cx';
+import { timeAgo } from '../../lib/format';
 import s from './Feed.module.css';
 
 interface NotificationsPanelProps {
@@ -46,6 +47,7 @@ export function NotificationsPanel({ notifications, onClose }: NotificationsPane
                       {!n.read && <span className="visually-hidden"> (new)</span>}
                     </span>
                     <span className={s.noteBody}>{n.body}</span>
+                    <time className={s.noteTime} dateTime={n.createdAt}>{timeAgo(n.createdAt)}</time>
                   </span>
                 </Link>
               </li>

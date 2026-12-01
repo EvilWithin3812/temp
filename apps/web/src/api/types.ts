@@ -58,6 +58,8 @@ export interface CircleApi {
     saved(): Promise<Post[]>;
     /** My own posts, newest first. Only I can see which anonymous posts are mine. */
     mine(): Promise<Post[]>;
+    /** "New posts ↑": published posts newer than `since` (ISO), same flair filter as the feed. */
+    newCount(query: Pick<FeedQuery, 'flair'>, since: string): Promise<number>;
     /** Polls: one vote, final (`conflict` if I already voted or the poll closed). Returns the post with results. */
     vote(postId: string, optionId: string): Promise<Post>;
     /** Replies (backend `threads` module). Top-level replies in `sort` order; children oldest first. */
@@ -69,8 +71,11 @@ export interface CircleApi {
     /** Author only (`forbidden` otherwise): the reply shows "deleted"; replies under it stay. */
     removeReply(postId: string, replyId: string): Promise<void>;
   };
+  /** The Feed bell (backend `notifications` module): replies to my posts and replies, my polls ending. */
   notifications: {
+    /** Newest first, at most 50. */
     list(): Promise<Notification[]>;
+    /** unread → read for all of mine (the bell was opened). */
     markAllRead(): Promise<void>;
   };
   /**
