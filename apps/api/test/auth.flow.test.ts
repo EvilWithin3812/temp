@@ -72,7 +72,7 @@ describe('new student sign-up', () => {
       course: 'B.Tech CSE',
       year: 4,
       maskedEmail: 'E••••••@bennett.edu.in',
-      visibility: { photo: true, course: true, year: true, interests: false },
+      visibility: { course: true, year: true, interests: false },
     });
 
     const active = await h.getSession(token).expect(200);

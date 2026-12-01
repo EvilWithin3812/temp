@@ -98,7 +98,7 @@ describe('Sign in · dev "Testing as" (live API in AUTH_MODE=dev)', () => {
   const kabir: Me = {
     kind: 'student', firstName: 'Kabir', fullName: 'Kabir Malhotra', enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4,
     maskedEmail: 'e••••••@bennett.edu.in',
-    visibility: { photo: true, course: true, year: true, interests: false },
+    visibility: { course: true, year: true, interests: false },
   };
   /** Like the dev API: no session, but X-Dev-User (the picked dev user) makes `/auth/session` active. */
   const devApi = () =>

@@ -64,7 +64,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   or was accepted into. A Messages tab lists every DM with unread badges.
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
   - Organizer: edit, close, cancel.
-- **You:** "Plan members see" switches (photo, course, year, interests), "Never shown" (email),
+- **You:** no profile photo (initials only, decision 27). "Plan members see" switches (course, year, interests), "Never shown" (email),
   your posts, saved posts, a contact for reporting a harmful post, sign out.
 - **Simulated in the prototype:** court booking.
 

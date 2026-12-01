@@ -393,3 +393,4 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 24 | Rate limits are per account (not per IP), shared by every module |
 | 25 | No Redis (2026-12-02): sessions, sign-in flows and rate limits live in Postgres (`identity` schema, `circle_identity` only), one fewer hosted service. Rate-limit keys store hashes, never a raw IP or account id |
 | 26 | Anonymous repliers are always just "Anonymous": no per-thread Anon N labels (2026-12-02), so nobody can tell two anonymous people apart. OP stays |
+| 27 | No profile photos (2026-12-02): people appear as initials in a circle (a mask when anonymous); posts with a Bennett ID show the ✓ verified mark. The `photo` visibility switch is gone (migration `013`) |

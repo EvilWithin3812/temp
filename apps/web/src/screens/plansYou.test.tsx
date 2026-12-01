@@ -87,11 +87,13 @@ describe('You', () => {
     expect(screen.getByText(/Never stored in full, never shown to anyone/)).toBeInTheDocument();
     expect(screen.getByText(/Anyone who sees it can work out your\s+college email/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
-    expect(screen.getByText(/with photo · BBA \(Hons\) · 4th year/)).toBeInTheDocument();
+    const preview = (text: string) => screen.getByText((_, el) => el?.textContent === text);
+    expect(preview('As Kabir · BBA (Hons) · 4th year')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Photo' })).not.toBeInTheDocument();
     expect(screen.getByText('Verified Bennett student')).toBeInTheDocument();
     expect(screen.queryByText(/simulated/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Course' }));
-    expect(await screen.findByText(/with photo · 4th year/)).toBeInTheDocument();
+    expect(preview('As Kabir · 4th year')).toBeInTheDocument();
   });
 
   it('lists my posts and my saved posts; no Blocked row', async () => {

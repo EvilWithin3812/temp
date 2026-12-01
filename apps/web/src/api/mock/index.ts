@@ -117,7 +117,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     course: self.course,
     year: self.year,
     maskedEmail: `${self.email[0]}••••••${UNIVERSITY_DOMAIN}`,
-    visibility: { photo: true, course: true, year: true, interests: false },
+    visibility: { course: true, year: true, interests: false },
   });
   if (options.signedIn || readSession()) db.me = options.me ? options.me(buildMe(self.fullName)) : buildMe(self.fullName);
 

@@ -7,7 +7,7 @@ import type { CircleApi } from '../api';
 export const staffMe: Me = {
   kind: 'staff', firstName: 'Asha', fullName: 'Asha Rao', enrollment: null, course: null, year: null,
   maskedEmail: 'a••••••@bennett.edu.in',
-  visibility: { photo: true, course: false, year: false, interests: false },
+  visibility: { course: false, year: false, interests: false },
 };
 
 export const staffPending: PendingDetails = { kind: 'staff', fullName: 'Asha Rao', enrollment: null, course: null, year: null };

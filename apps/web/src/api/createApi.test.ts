@@ -45,7 +45,7 @@ describe('createApi', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/media/uploads']);
 
     fetchMock.mockClear();
-    expect((await api.me.updateVisibility({ photo: false })).visibility.photo).toBe(false); // signed-in mock: no "sign in first"
+    expect((await api.me.updateVisibility({ course: false })).visibility.course).toBe(false); // signed-in mock: no "sign in first"
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

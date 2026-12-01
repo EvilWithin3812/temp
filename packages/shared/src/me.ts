@@ -18,7 +18,6 @@ export const me = z.object({
   year: z.number().int().min(1).max(6).nullable(),
   maskedEmail: z.string(),
   visibility: z.object({
-    photo: z.boolean(),
     course: z.boolean(),
     year: z.boolean(),
     interests: z.boolean(),

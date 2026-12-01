@@ -8,7 +8,7 @@ const BASE = 'https://api.example.test';
 const me: Me = {
   kind: 'staff', firstName: 'Asha', fullName: 'Asha Rao', enrollment: null, course: null, year: null,
   maskedEmail: 'a••••••@bennett.edu.in',
-  visibility: { photo: true, course: false, year: false, interests: false },
+  visibility: { course: false, year: false, interests: false },
 };
 const details: PendingDetails = { kind: 'student', fullName: null, enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
 const listing = {
@@ -110,7 +110,7 @@ describe('HTTP client · auth', () => {
 
   it('keeps modules the backend lacks unavailable', async () => {
     const fetchMock = stubFetch();
-    await expect(createHttpApi(BASE).me.updateVisibility({ photo: false })).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(createHttpApi(BASE).me.updateVisibility({ course: false })).rejects.toMatchObject({ code: 'unavailable' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

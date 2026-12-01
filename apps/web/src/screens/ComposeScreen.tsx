@@ -63,13 +63,13 @@ export function ComposeScreen() {
 
   const facts = draft.anonymous
     ? [
-        { shown: false, text: 'Hidden: name, photo and enrollment number' },
+        { shown: false, text: 'Hidden: name and enrollment number' },
         { shown: false, text: "Faculty can't look up who wrote it" },
         { shown: false, text: 'Removing a harmful post never shows who wrote it' },
       ]
     : [
         { shown: true, text: `Shown: ${enrollment} and a verified check` },
-        { shown: false, text: 'Hidden: your name and photo' },
+        { shown: false, text: 'Hidden: your name' },
       ];
 
   return (

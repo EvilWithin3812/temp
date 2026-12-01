@@ -36,7 +36,7 @@ export function createMemoryAccountsRepository(): AccountsRepository {
         ...a,
         id,
         status: 'unverified',
-        visibility: { photo: true, course: true, year: true, interests: false },
+        visibility: { course: true, year: true, interests: false },
         authorId: null,
       });
     },
