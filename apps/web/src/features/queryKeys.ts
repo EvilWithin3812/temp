@@ -20,6 +20,8 @@ export const qk = {
   lostItem: (id: string) => ['lostItem', id] as const,
   lostPhoto: (id: string) => ['lostPhoto', id] as const,
   myPosts: ['myPosts'] as const,
+  /** Posts I saved (You → Saved). */
+  savedPosts: ['savedPosts'] as const,
   /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages). There are no group chats. */
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,

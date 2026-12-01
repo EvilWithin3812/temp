@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '../api';
 import { createMockApi } from '../api/mock';
+import { fillerPosts } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 const posts = () => within(screen.getByRole('list', { name: 'Posts' })).getAllByRole('article');
@@ -37,9 +39,7 @@ describe('Feed', () => {
   });
 
   it('shows 20 posts, then loads the next 20', async () => {
-    const api = createMockApi({ signedIn: true });
-    for (let i = 0; i < 25; i++) await api.feed.create({ flair: 'meme', text: `Filler post ${i}`, anonymous: true });
-    const { user } = renderApp({ api });
+    const { user } = renderApp({ api: createMockApi({ signedIn: true, posts: fillerPosts(25) }) });
     await screen.findByRole('list', { name: 'Posts' });
     expect(posts()).toHaveLength(20);
 
@@ -84,26 +84,50 @@ describe('Feed', () => {
     expect(within(poll).getByText('(your vote)')).toBeInTheDocument();
   });
 
-  it('••• → Report hides the post and confirms with a toast', async () => {
-    const { user } = renderApp();
-    const card = await screen.findByRole('article', { name: /geyser in B-block/ });
+  const openMenu = async (user: ReturnType<typeof renderApp>['user'], name: RegExp) => {
+    const card = await screen.findByRole('article', { name });
     await user.click(within(card).getByRole('button', { name: 'Post options' }));
-    const menu = screen.getByRole('dialog', { name: 'Post options' });
-    expect(within(menu).getByRole('button', { name: /Block author/ })).toBeInTheDocument();
-    await user.click(within(menu).getByRole('button', { name: 'Report' }));
+    return screen.getByRole('dialog', { name: 'Post options' });
+  };
 
-    expect(await screen.findByText("Reported. Moderators won't see who posted it.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('article', { name: /geyser in B-block/ })).not.toBeInTheDocument());
+  it('••• → Save, then Remove from saved', async () => {
+    const { user, api } = renderApp();
+    await user.click(within(await openMenu(user, /Shaded benches/)).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: /Shaded benches/ })).toBeInTheDocument();
+    expect((await api.feed.saved()).map((p) => p.id)).toEqual(['p5']);
+
+    await user.click(within(await openMenu(user, /Shaded benches/)).getByRole('button', { name: 'Remove from saved' }));
+    expect(await screen.findByText('Removed from saved')).toBeInTheDocument();
+    expect(await api.feed.saved()).toEqual([]);
+  });
+
+  it('deletes my own post after a confirm step', async () => {
+    const { user } = renderApp();
+    await user.click(within(await openMenu(user, /geyser in B-block/)).getByRole('button', { name: 'Delete post' }));
+    const confirm = screen.getByRole('dialog', { name: 'Delete this post?' });
+    expect(within(confirm).getByText("It's gone for everyone. Replies stay.")).toBeInTheDocument();
+    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('Post deleted')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Delete this post?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: /geyser in B-block/ })).not.toBeInTheDocument();
     expect(posts()).toHaveLength(4);
   });
 
-  it('Save keeps the post and says Saved', async () => {
+  it('Cancel keeps the post', async () => {
     const { user } = renderApp();
-    const card = await screen.findByRole('article', { name: /Shaded benches/ });
-    await user.click(within(card).getByRole('button', { name: 'Post options' }));
-    await user.click(screen.getByRole('button', { name: 'Save for later' }));
-    expect(await screen.findByText('Saved')).toBeInTheDocument();
-    expect(screen.getByRole('article', { name: /Shaded benches/ })).toBeInTheDocument();
+    await user.click(within(await openMenu(user, /geyser in B-block/)).getByRole('button', { name: 'Delete post' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this post?' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Delete this post?' })).not.toBeInTheDocument();
+    expect(screen.getByRole('article', { name: /geyser in B-block/ })).toBeInTheDocument();
+  });
+
+  it("offers only Save on others' posts: no Delete, Report, Block or Show less", async () => {
+    const { user } = renderApp();
+    const menu = await openMenu(user, /Shaded benches/);
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save']);
+    expect(within(menu).queryByRole('button', { name: /Delete|Report|Block|less/ })).not.toBeInTheDocument();
   });
 
   it('upvotes a post', async () => {
@@ -111,6 +135,17 @@ describe('Feed', () => {
     const card = await screen.findByRole('article', { name: /Shaded benches/ });
     await user.click(within(card).getByRole('button', { name: 'Upvote, 212' }));
     expect(await within(card).findByRole('button', { name: 'Upvote, 213' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows the rate-limit message when upvoting too fast', async () => {
+    const api = createMockApi({ signedIn: true });
+    api.feed.setUpvote = async () => {
+      throw new ApiError('rate_limited', 'Slow down a bit, try again in 7 minutes.');
+    };
+    const { user } = renderApp({ api });
+    const card = await screen.findByRole('article', { name: /Shaded benches/ });
+    await user.click(within(card).getByRole('button', { name: 'Upvote, 212' }));
+    expect(await screen.findByText('Slow down a bit, try again in 7 minutes.')).toBeInTheDocument();
   });
 
   it('the bell opens notifications that link into the app', async () => {

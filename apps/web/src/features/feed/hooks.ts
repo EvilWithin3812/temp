@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import type { CreatePostInput, CreateReplyInput, FeedPage, Post, Reply } from '@circle/shared';
-import { useApi, type FeedQuery, type PostAction, type ReplySort } from '../../api';
+import { useApi, type FeedQuery, type ReplySort } from '../../api';
 import { qk } from '../queryKeys';
 
 /** The feed, 20 posts per page. `fetchNextPage` loads the next 20 (from the last page's cursor). */
@@ -32,19 +32,52 @@ export function useReplies(postId: string, sort: ReplySort) {
   return useQuery({ queryKey: qk.replies(postId, sort), queryFn: () => api.feed.replies(postId, sort) });
 }
 
-/** Write a fresh post into every cached list and its detail. */
+/** Write a fresh post into every cached list (feed pages, Saved, my posts) and its detail. */
 function usePostCacheWriter() {
   const qc = useQueryClient();
   return (post: Post) => {
+    const replace = (list: Post[]) => list.map((p) => (p.id === post.id ? post : p));
     qc.setQueryData(qk.post(post.id), post);
-    qc.setQueriesData<FeedCache>({ queryKey: qk.feed() }, editFeedPages((list) => list.map((p) => (p.id === post.id ? post : p))));
+    qc.setQueriesData<FeedCache>({ queryKey: qk.feed() }, editFeedPages(replace));
+    qc.setQueryData<Post[]>(qk.savedPosts, (list) => list && replace(list));
+    qc.setQueryData<Post[]>(qk.myPosts, (list) => list && replace(list));
   };
 }
 
-export function useToggleUpvote() {
+/** Upvote on or off (the opposite of what the post shows now). */
+export function useSetUpvote() {
   const api = useApi();
   const write = usePostCacheWriter();
-  return useMutation({ mutationFn: (postId: string) => api.feed.toggleUpvote(postId), onSuccess: write });
+  return useMutation({ mutationFn: (post: Post) => api.feed.setUpvote(post.id, !post.upvotedByMe), onSuccess: write });
+}
+
+/** Save on or off; the Saved list refetches since its membership changed. */
+export function useSetSaved() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const write = usePostCacheWriter();
+  return useMutation({
+    mutationFn: ({ postId, saved }: { postId: string; saved: boolean }) => api.feed.setSaved(postId, saved),
+    onSuccess: (post) => {
+      write(post);
+      void qc.invalidateQueries({ queryKey: qk.savedPosts });
+    },
+  });
+}
+
+/** Delete my own post: gone from every cached feed page, Saved, my posts and its detail. */
+export function useRemovePost() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (postId: string) => api.feed.remove(postId),
+    onSuccess: (_, postId) => {
+      qc.setQueriesData<FeedCache>({ queryKey: qk.feed() }, editFeedPages((list) => list.filter((p) => p.id !== postId)));
+      qc.removeQueries({ queryKey: qk.post(postId) });
+      void qc.invalidateQueries({ queryKey: qk.savedPosts });
+      void qc.invalidateQueries({ queryKey: qk.myPosts });
+    },
+  });
 }
 
 export function useVote() {
@@ -53,17 +86,6 @@ export function useVote() {
   return useMutation({
     mutationFn: ({ postId, optionId }: { postId: string; optionId: string }) => api.feed.vote(postId, optionId),
     onSuccess: write,
-  });
-}
-
-export function usePostAction() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ postId, action }: { postId: string; action: PostAction }) => api.feed.act(postId, action),
-    onSuccess: (_, { postId, action }) => {
-      if (action !== 'save') qc.setQueriesData<FeedCache>({ queryKey: qk.feed() }, editFeedPages((list) => list.filter((p) => p.id !== postId)));
-    },
   });
 }
 

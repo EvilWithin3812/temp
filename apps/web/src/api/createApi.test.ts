@@ -18,7 +18,7 @@ describe('createApi', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('with an API URL, auth, market, messages, sports and rides use HTTP; the rest is a signed-in mock', async () => {
+  it('with an API URL, auth, market, messages, sports, rides and feed posts use HTTP; the rest is a signed-in mock', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const api = createApi(env({ VITE_API_URL: '/api' }));
@@ -30,13 +30,16 @@ describe('createApi', () => {
     expect(await api.sports.mine()).toEqual([]);
     expect(await api.rides.list()).toEqual([]);
     expect(await api.rides.mine()).toEqual([]);
+    expect(await api.feed.saved()).toEqual([]);
+    expect(await api.feed.mine()).toEqual([]);
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/market/listings', '/api/messages', '/api/sports/matches', '/api/sports/mine', '/api/rides', '/api/rides/mine',
+      '/api/feed/saved', '/api/feed/mine',
     ]);
 
     fetchMock.mockClear();
-    expect((await api.feed.list({ sort: 'hot', flair: 'all' })).posts.length).toBeGreaterThan(0);
-    expect((await api.me.myPosts()).length).toBeGreaterThanOrEqual(0); // signed-in mock: no "sign in first"
+    expect((await api.feed.replies('p5', 'top')).length).toBeGreaterThan(0); // replies stay on the mock for now
+    expect((await api.me.updateVisibility({ photo: false })).visibility.photo).toBe(false); // signed-in mock: no "sign in first"
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

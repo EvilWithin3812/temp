@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { createMockApi } from '../api/mock';
 import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
@@ -63,6 +64,18 @@ describe('Compose', () => {
     expect(within(card).getByText('Anonymous')).toBeInTheDocument();
     expect(within(card).getByRole('img', { name: 'Photo: Photo attached' })).toBeInTheDocument();
     expect(within(card).queryByText('E23BBAU0107')).not.toBeInTheDocument();
+  });
+
+  it('stays on Compose and shows the limit message after 5 posts in an hour', async () => {
+    const api = createMockApi({ signedIn: true });
+    for (let i = 0; i < 5; i++) await api.feed.create({ flair: 'meme', text: `post ${i}`, anonymous: true });
+    const { user, router } = renderApp({ path: '/compose', api });
+    await user.type(await screen.findByLabelText('Post text'), 'One more');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Rant' }));
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+
+    expect(await screen.findByText('Slow down a bit, try again in 60 minutes.')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/compose');
   });
 
   it('Cancel leaves without posting', async () => {

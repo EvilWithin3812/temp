@@ -6,6 +6,7 @@ import { cx } from '../lib/cx';
 import {
   addPollOption, checkDraft, emptyDraft, PHOTO_LABEL, removePollOption, setPollOption, toggleAttachment, type ComposeDraft,
 } from '../features/feed/composeDraft';
+import { feedErrorText } from '../features/feed/feedErrors';
 import { useCreatePost } from '../features/feed/hooks';
 import { useMe } from '../features/session/hooks';
 import s from '../features/feed/Compose.module.css';
@@ -38,7 +39,7 @@ export function ComposeScreen() {
         toast('Posted');
         navigate('/', { replace: true });
       },
-      onError: () => toast("Couldn't post. Try again."),
+      onError: (err) => toast(feedErrorText(err, "Couldn't post. Try again.")),
     });
   };
 
@@ -46,7 +47,7 @@ export function ComposeScreen() {
     ? [
         { shown: false, text: 'Hidden: name, photo and enrollment number' },
         { shown: false, text: "Faculty can't look up who wrote it" },
-        { shown: false, text: 'Moderators act on reports without seeing you' },
+        { shown: false, text: 'Removing a harmful post never shows who wrote it' },
       ]
     : [
         { shown: true, text: `Shown: ${enrollment} and a verified check` },

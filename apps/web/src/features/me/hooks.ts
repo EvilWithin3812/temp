@@ -14,5 +14,10 @@ export function useUpdateVisibility() {
 
 export function useMyPosts() {
   const api = useApi();
-  return useQuery({ queryKey: qk.myPosts, queryFn: () => api.me.myPosts() });
+  return useQuery({ queryKey: qk.myPosts, queryFn: () => api.feed.mine() });
+}
+
+export function useSavedPosts() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.savedPosts, queryFn: () => api.feed.saved() });
 }

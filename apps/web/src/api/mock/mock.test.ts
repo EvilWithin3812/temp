@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { FEED_LIMITS } from '@circle/shared';
+import { fillerPosts, staffMe } from '../../test/fixtures';
 import { createMockApi } from './index';
 
 describe('mock feed order and paging', () => {
@@ -11,8 +13,7 @@ describe('mock feed order and paging', () => {
   });
 
   it.each(['hot', 'new'] as const)('pages 20 at a time without repeats (%s)', async (sort) => {
-    const api = createMockApi({ signedIn: true });
-    for (let i = 0; i < 25; i++) await api.feed.create({ flair: 'meme', text: `post ${i}`, anonymous: true });
+    const api = createMockApi({ signedIn: true, posts: fillerPosts(25) });
     const first = await api.feed.list({ sort, flair: 'all' });
     expect(first.posts).toHaveLength(20);
     expect(first.nextCursor).not.toBeNull();
@@ -20,6 +21,70 @@ describe('mock feed order and paging', () => {
     expect(second.posts).toHaveLength(10);
     expect(second.nextCursor).toBeNull();
     expect(new Set([...ids(first), ...ids(second)]).size).toBe(30);
+  });
+});
+
+describe('mock feed posts', () => {
+  const ids = (posts: { id: string }[]) => posts.map((p) => p.id);
+
+  it('saves and unsaves idempotently; Saved is most recently saved first', async () => {
+    const api = createMockApi({ signedIn: true });
+    expect(await api.feed.saved()).toEqual([]);
+    expect((await api.feed.setSaved('p2', true)).savedByMe).toBe(true);
+    await api.feed.setSaved('p5', true);
+    await api.feed.setSaved('p2', true);
+    expect(ids(await api.feed.saved())).toEqual(['p5', 'p2']);
+    expect((await api.feed.get('p5')).savedByMe).toBe(true);
+    expect((await api.feed.setSaved('p5', false)).savedByMe).toBe(false);
+    await api.feed.setSaved('p5', false);
+    expect(ids(await api.feed.saved())).toEqual(['p2']);
+  });
+
+  it('lists my posts newest first', async () => {
+    const api = createMockApi({ signedIn: true });
+    expect(ids(await api.feed.mine())).toEqual(['p3']);
+    const fresh = await api.feed.create({ flair: 'rant', text: 'Mine', anonymous: true });
+    expect(fresh.isMine).toBe(true);
+    expect(ids(await api.feed.mine())).toEqual([fresh.id, 'p3']);
+  });
+
+  it('lets only the author delete a post, which is then gone everywhere', async () => {
+    const api = createMockApi({ signedIn: true });
+    await expect(api.feed.remove('p2')).rejects.toMatchObject({ code: 'forbidden' });
+    await api.feed.setSaved('p3', true);
+    await api.feed.remove('p3');
+    expect(ids((await api.feed.list({ sort: 'new', flair: 'all' })).posts)).not.toContain('p3');
+    await expect(api.feed.get('p3')).rejects.toMatchObject({ code: 'not_found' });
+    expect(await api.feed.saved()).toEqual([]);
+    expect(await api.feed.mine()).toEqual([]);
+    await expect(api.feed.setUpvote('p3', true)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('posts staff anonymously even when they ask otherwise', async () => {
+    const api = createMockApi({ signedIn: true, me: () => staffMe });
+    const post = await api.feed.create({ flair: 'event', text: 'Library open late', anonymous: false });
+    expect(post.author).toEqual({ kind: 'anonymous' });
+  });
+
+  it('limits posts to 5 an hour per account', async () => {
+    let t = new Date('2026-12-01T10:00:00Z');
+    const api = createMockApi({ signedIn: true, now: () => t });
+    for (let i = 0; i < FEED_LIMITS.postsPerHour; i++) await api.feed.create({ flair: 'meme', text: `post ${i}`, anonymous: true });
+    await expect(api.feed.create({ flair: 'meme', text: 'one more', anonymous: true })).rejects.toMatchObject({
+      code: 'rate_limited', message: 'Slow down a bit, try again in 60 minutes.',
+    });
+    t = new Date('2026-12-01T11:00:00Z');
+    await expect(api.feed.create({ flair: 'meme', text: 'an hour later', anonymous: true })).resolves.toBeDefined();
+  });
+
+  it('upvotes idempotently, and limits upvote calls to 300 an hour', async () => {
+    const api = createMockApi({ signedIn: true, now: () => new Date('2026-12-01T10:00:00Z') });
+    expect((await api.feed.setUpvote('p5', true)).upvotes).toBe(213);
+    expect((await api.feed.setUpvote('p5', true)).upvotes).toBe(213);
+    expect((await api.feed.setUpvote('p5', false)).upvotes).toBe(212);
+    expect((await api.feed.setUpvote('p5', false)).upvotedByMe).toBe(false);
+    for (let i = 4; i < FEED_LIMITS.upvotesPerHour; i++) await api.feed.setUpvote('p5', i % 2 === 0);
+    await expect(api.feed.setUpvote('p5', true)).rejects.toMatchObject({ code: 'rate_limited' });
   });
 });
 

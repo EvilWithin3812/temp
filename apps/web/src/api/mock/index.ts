@@ -1,5 +1,5 @@
 import {
-  compareMatches, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
   type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type Me, type Post, type PublicAuthor, type Reply, type Ride,
 } from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
@@ -34,7 +34,13 @@ interface MockOptions {
   seatRequests?: (seeded: SeatRequestRow[]) => SeatRequestRow[];
   /** Tests: adjust the seeded DMs (e.g. another rider's DM about my ride). */
   conversations?: (seeded: ConversationRow[]) => ConversationRow[];
+  /** Tests: adjust the seeded feed posts (e.g. add enough to fill two pages without the post limit). */
+  posts?: (seeded: PostRow[]) => PostRow[];
+  /** Tests: adjust the signed-in account (e.g. make it staff). */
+  me?: (signedIn: Me) => Me;
 }
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * In-browser mock of the Circle API. Lives in the web app only, never in backend code.
@@ -47,7 +53,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   const now = options.now ?? (() => new Date());
 
   const db = {
-    posts: seedPosts(),
+    posts: options.posts ? options.posts(seedPosts()) : seedPosts(),
     replies: seedReplies(),
     rides: options.rides ? options.rides(seedRides()) : seedRides(),
     seatRequests: options.seatRequests ? options.seatRequests(seedSeatRequests()) : seedSeatRequests(),
@@ -58,8 +64,11 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     notifications: seedNotifications(),
     conversations: options.conversations ? options.conversations(seedConversations()) : seedConversations(),
     dms: seedDms(),
-    hiddenPostIds: new Set<string>(),
-    savedPostIds: new Set<string>(),
+    /** My saved post ids, most recently saved first. */
+    savedPostIds: [] as string[],
+    /** When I posted or upvoted (ms), for the per-account limits. */
+    postTimes: [] as number[],
+    upvoteTimes: [] as number[],
     pending: null as PendingDetails | null,
     me: null as Me | null,
   };
@@ -85,7 +94,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     visibility: { photo: true, course: true, year: true, interests: false },
     blockedCount: 2,
   });
-  if (options.signedIn || readSession()) db.me = buildMe(self.fullName);
+  if (options.signedIn || readSession()) db.me = options.me ? options.me(buildMe(self.fullName)) : buildMe(self.fullName);
 
   const wait = <T,>(value: T): Promise<T> =>
     new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), latency));
@@ -114,6 +123,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     replyCount: db.replies.filter((r) => r.postId === row.id).length,
     upvotes: row.upvotes,
     upvotedByMe: row.upvotedByMe,
+    savedByMe: db.savedPostIds.includes(row.id),
     isMine: row.authorId === ME_AUTHOR_ID,
   });
 
@@ -176,10 +186,23 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return (k: Keyed) => k.key < key || (k.key === key && k.row.id < id!);
   };
 
+  /** Published posts only: a removed post is gone for everyone. */
   const findPost = (postId: string) => {
-    const row = db.posts.find((p) => p.id === postId);
+    const row = db.posts.find((p) => p.id === postId && p.status === 'published');
     if (!row) throw new ApiError('not_found', 'This post was removed.');
     return row;
+  };
+
+  /** Per-account spam limit over a sliding hour, like the backend: records the call or throws `rate_limited`. */
+  const takeFromLimit = (times: number[], max: number) => {
+    const t = now().getTime();
+    const recent = times.filter((x) => t - x < HOUR_MS);
+    times.splice(0, times.length, ...recent);
+    if (recent.length >= max) {
+      const minutes = Math.ceil((recent[0]! + HOUR_MS - t) / 60_000);
+      throw new ApiError('rate_limited', `Slow down a bit, try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+    }
+    times.push(t);
   };
 
   // ---- DMs (same rules as the backend's chat module): about a listing, a match or a ride ----
@@ -373,7 +396,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       list: ({ sort, flair, q }, cursor) => {
         const needle = q?.trim().toLowerCase();
         const keyed = db.posts
-          .filter((p) => !db.hiddenPostIds.has(p.id))
+          .filter((p) => p.status === 'published')
           .filter((p) => flair === 'all' || p.flair === flair)
           .filter((p) => !needle || p.text.toLowerCase().includes(needle))
           .map((row) => ({ row, key: sortKey(row, sort) }))
@@ -383,15 +406,16 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         const nextCursor = keyed.length > FEED_PAGE_SIZE ? toCursor(page.at(-1)!) : null;
         return wait({ posts: page.map(({ row }) => toPost(row)), nextCursor });
       },
-      get: (postId) => {
-        const row = db.posts.find((p) => p.id === postId);
-        return row ? wait(toPost(row)) : fail('not_found', 'This post was removed.');
-      },
-      create: (input) => {
-        requireMe();
+      get: async (postId) => wait(toPost(findPost(postId))),
+      create: async (input) => {
+        const me = requireMe();
+        takeFromLimit(db.postTimes, FEED_LIMITS.postsPerHour);
         const row: PostRow = {
-          id: id('p'), authorId: ME_AUTHOR_ID, anonymous: input.anonymous, flair: input.flair, text: input.text.trim(),
-          createdAt: new Date().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
+          id: id('p'), status: 'published', authorId: ME_AUTHOR_ID,
+          // Staff and faculty have no enrollment number to show.
+          anonymous: input.anonymous || me.kind !== 'student',
+          flair: input.flair, text: input.text.trim(),
+          createdAt: now().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
           poll: input.pollOptions
             ? { endsAt: new Date(Date.now() + 86_400_000).toISOString(), options: input.pollOptions.map((label, i) => ({ id: `o${i + 1}`, label, votes: 0 })) }
             : undefined,
@@ -399,11 +423,42 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         db.posts.unshift(row);
         return wait(toPost(row));
       },
-      toggleUpvote: (postId) => {
+      setUpvote: async (postId, upvoted) => {
+        requireMe();
+        takeFromLimit(db.upvoteTimes, FEED_LIMITS.upvotesPerHour);
         const row = findPost(postId);
-        row.upvotedByMe = !row.upvotedByMe;
-        row.upvotes += row.upvotedByMe ? 1 : -1;
+        if (row.upvotedByMe !== upvoted) {
+          row.upvotedByMe = upvoted;
+          row.upvotes += upvoted ? 1 : -1;
+        }
         return wait(toPost(row));
+      },
+      setSaved: async (postId, saved) => {
+        requireMe();
+        const row = findPost(postId);
+        const was = db.savedPostIds.includes(postId);
+        if (saved && !was) db.savedPostIds.unshift(postId);
+        if (!saved && was) db.savedPostIds = db.savedPostIds.filter((pid) => pid !== postId);
+        return wait(toPost(row));
+      },
+      remove: async (postId) => {
+        requireMe();
+        const row = findPost(postId);
+        if (row.authorId !== ME_AUTHOR_ID) throw new ApiError('forbidden', 'Only the author can delete this post.');
+        row.status = 'removed'; // replies stay in the data
+        return wait(undefined);
+      },
+      saved: async () => {
+        requireMe();
+        const rows = db.savedPostIds.flatMap((pid) => db.posts.filter((p) => p.id === pid && p.status === 'published'));
+        return wait(rows.slice(0, MY_LISTS_MAX).map(toPost));
+      },
+      mine: async () => {
+        requireMe();
+        const rows = db.posts
+          .filter((p) => p.authorId === ME_AUTHOR_ID && p.status === 'published')
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        return wait(rows.slice(0, MY_LISTS_MAX).map(toPost));
       },
       vote: (postId, optionId) => {
         const row = findPost(postId);
@@ -414,12 +469,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         option.votes += 1;
         row.poll.myVote = optionId;
         return wait(toPost(row));
-      },
-      act: (postId, action) => {
-        findPost(postId);
-        if (action === 'save') db.savedPostIds.add(postId);
-        else db.hiddenPostIds.add(postId); // show less, block and report all remove it from your feed
-        return wait(undefined);
       },
       replies: (postId, sort) => {
         findPost(postId);
@@ -741,7 +790,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         me.visibility = { ...me.visibility, ...patch };
         return wait(me);
       },
-      myPosts: () => wait(db.posts.filter((p) => p.authorId === ME_AUTHOR_ID).map(toPost)),
     },
   };
 }

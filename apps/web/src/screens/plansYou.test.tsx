@@ -92,6 +92,28 @@ describe('You', () => {
     expect(await screen.findByText(/with photo · 4th year/)).toBeInTheDocument();
   });
 
+  it('lists my posts and my saved posts; no Blocked row', async () => {
+    const api = createMockApi({ signedIn: true });
+    const { user } = renderApp({ path: '/you', api });
+    await user.click(await screen.findByRole('button', { name: /1 post · 1 anonymous/ }));
+    expect(screen.getByRole('link', { name: /geyser in B-block/ })).toHaveAttribute('href', '/post/p3');
+
+    await user.click(await screen.findByRole('button', { name: /0 saved posts/ }));
+    expect(screen.getByText('Nothing saved yet. Use ••• → Save on any post.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Blocked/ })).not.toBeInTheDocument();
+  });
+
+  it('shows saved posts, most recently saved first, linking to each thread', async () => {
+    const api = createMockApi({ signedIn: true });
+    await api.feed.setSaved('p5', true);
+    await api.feed.setSaved('p2', true);
+    const { user } = renderApp({ path: '/you', api });
+    await user.click(await screen.findByRole('button', { name: /2 saved posts/ }));
+    const links = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/post/'));
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/post/p2', '/post/p5']);
+    expect(screen.queryByText(/Nothing saved yet/)).not.toBeInTheDocument();
+  });
+
   it('shows staff as Bennett staff, with no enrollment number', async () => {
     renderApp({ path: '/you', api: mockApiWithAuth({ getMe: async () => staffMe }) });
     expect(await screen.findByText('Bennett staff')).toBeInTheDocument();

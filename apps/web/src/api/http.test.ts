@@ -109,7 +109,8 @@ describe('HTTP client · auth', () => {
   });
 
   it('keeps modules the backend lacks unavailable', async () => {
-    await expect(createHttpApi(BASE).feed.list({ sort: 'hot', flair: 'all' })).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(createHttpApi(BASE).feed.replies('p1', 'top')).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(createHttpApi(BASE).notifications.list()).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
 
@@ -331,5 +332,72 @@ describe('HTTP client · lost & found', () => {
     expect(await api.lostFound.contact('l1', 'Engraved A')).toEqual({ conversationId: 'c1' });
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ answer: 'Engraved A' }) });
     await expect(api.lostFound.contact('l1')).rejects.toMatchObject({ code: 'invalid', message: 'Answer the check question first' });
+  });
+});
+
+describe('HTTP client · feed posts', () => {
+  const post = {
+    id: 'p1', flair: 'food', text: 'Kathi or canteen?', createdAt: '2026-12-01T10:00:00.000Z', author: { kind: 'anonymous' },
+    replyCount: 0, upvotes: 3, upvotedByMe: false, savedByMe: false, isMine: true,
+  };
+
+  it('lists a page with sort, flair, q and cursor, leaving out the defaults', async () => {
+    const page = { posts: [post], nextCursor: 'c2' };
+    const fetchMock = stubFetch(json(200, page), json(200, page));
+    const api = createHttpApi('/api');
+    expect(await api.feed.list({ sort: 'hot', flair: 'all' })).toEqual(page);
+    await api.feed.list({ sort: 'new', flair: 'food', q: 'kathi roll' }, 'c1');
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts?sort=hot', 'GET'],
+      ['/api/feed/posts?sort=new&flair=food&q=kathi+roll&cursor=c1', 'GET'],
+    ]);
+  });
+
+  it('gets, creates and deletes a post', async () => {
+    const input = { flair: 'food' as const, text: 'Kathi or canteen?', anonymous: true };
+    const fetchMock = stubFetch(json(200, post), json(201, post), new Response(null, { status: 204 }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.get('p 1')).toEqual(post);
+    expect(await api.feed.create(input)).toEqual(post);
+    await expect(api.feed.remove('p1')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/feed/posts/p%201', 'GET', 'include'],
+      ['/api/feed/posts', 'POST', 'include'],
+      ['/api/feed/posts/p1', 'DELETE', 'include'],
+    ]);
+    expect(fetchMock.mock.calls[1]![1]?.body).toBe(JSON.stringify(input));
+  });
+
+  it('sets upvote and save with PUT (on) and DELETE (off)', async () => {
+    const fetchMock = stubFetch(json(200, post), json(200, post), json(200, post), json(200, post));
+    const api = createHttpApi('/api');
+    await api.feed.setUpvote('p1', true);
+    await api.feed.setUpvote('p1', false);
+    await api.feed.setSaved('p1', true);
+    await api.feed.setSaved('p1', false);
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts/p1/upvote', 'PUT'],
+      ['/api/feed/posts/p1/upvote', 'DELETE'],
+      ['/api/feed/posts/p1/save', 'PUT'],
+      ['/api/feed/posts/p1/save', 'DELETE'],
+    ]);
+  });
+
+  it('loads Saved and my posts', async () => {
+    const fetchMock = stubFetch(json(200, [post]), json(200, []));
+    const api = createHttpApi('/api');
+    expect(await api.feed.saved()).toEqual([post]);
+    expect(await api.feed.mine()).toEqual([]);
+    expect(fetchMock.mock.calls.map(([u]) => u)).toEqual(['/api/feed/saved', '/api/feed/mine']);
+  });
+
+  it("passes on the server's rate-limit message, and rejects a post without savedByMe", async () => {
+    const api = createHttpApi('/api');
+    const { savedByMe: _, ...oldPost } = post;
+    stubFetch(json(429, { error: { code: 'rate_limited', message: 'Slow down a bit, try again in 12 minutes.' } }), json(200, oldPost));
+    await expect(api.feed.create({ flair: 'meme', text: 'x', anonymous: true })).rejects.toMatchObject({
+      code: 'rate_limited', message: 'Slow down a bit, try again in 12 minutes.',
+    });
+    await expect(api.feed.get('p1')).rejects.toMatchObject({ code: 'unavailable' });
   });
 });

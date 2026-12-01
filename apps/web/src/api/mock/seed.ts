@@ -26,9 +26,13 @@ export const IDENTITIES: Identity[] = [
   { authorId: 'a_907', email: 'e25cseu0907@bennett.edu.in', enrollment: 'E25CSEU0907', firstName: 'Ishaan', fullName: 'Ishaan Verma', course: 'CSE', year: 1 },
 ];
 
+/** Post state machine (docs/TECH.md → State machines): published → removed. Removed posts are gone for everyone. */
+export type PostStatus = 'published' | 'removed';
+
 export interface PostRow {
   id: string;
   authorId: string;
+  status: PostStatus;
   anonymous: boolean;
   flair: FlairId;
   text: string;
@@ -54,7 +58,7 @@ export interface ReplyRow {
 export function seedPosts(): PostRow[] {
   return [
     {
-      id: 'p1', authorId: 'a_118', anonymous: true, flair: 'food', createdAt: minutesAgo(34), upvotes: 91, upvotedByMe: false,
+      id: 'p1', status: 'published', authorId: 'a_118', anonymous: true, flair: 'food', createdAt: minutesAgo(34), upvotes: 91, upvotedByMe: false,
       text: 'Best late-night food within walking distance? Settle this.',
       poll: {
         endsAt: at(0, 23, 59),
@@ -67,20 +71,20 @@ export function seedPosts(): PostRow[] {
       },
     },
     {
-      id: 'p2', authorId: 'a_451', anonymous: false, flair: 'academics', createdAt: hoursAgo(1), upvotes: 126, upvotedByMe: false,
+      id: 'p2', status: 'published', authorId: 'a_451', anonymous: false, flair: 'academics', createdAt: hoursAgo(1), upvotes: 126, upvotedByMe: false,
       text: 'Made a one-page summary of DBMS Unit 3, normalization up to BCNF with two solved PYQs. Reply if you want it.',
     },
     {
-      id: 'p3', authorId: ME_AUTHOR_ID, anonymous: true, flair: 'hostel', createdAt: hoursAgo(2), upvotes: 48, upvotedByMe: false,
+      id: 'p3', status: 'published', authorId: ME_AUTHOR_ID, anonymous: true, flair: 'hostel', createdAt: hoursAgo(2), upvotes: 48, upvotedByMe: false,
       text: "Is anyone else's geyser in B-block cold since Monday? Raised a ticket twice already.",
     },
     {
-      id: 'p4', authorId: 'a_907', anonymous: true, flair: 'help', createdAt: hoursAgo(3), upvotes: 19, upvotedByMe: false,
+      id: 'p4', status: 'published', authorId: 'a_907', anonymous: true, flair: 'help', createdAt: hoursAgo(3), upvotes: 19, upvotedByMe: false,
       text: "Found a black earbuds case on the library stairs. Tell me the sticker on the back and it's yours.",
       imageLabel: 'Earbuds case, library stairs',
     },
     {
-      id: 'p5', authorId: 'a_332', anonymous: true, flair: 'discussion', createdAt: hoursAgo(8), upvotes: 212, upvotedByMe: false,
+      id: 'p5', status: 'published', authorId: 'a_332', anonymous: true, flair: 'discussion', createdAt: hoursAgo(8), upvotes: 212, upvotedByMe: false,
       text: 'Shaded benches between the sports complex and the academic blocks, please.',
     },
   ];

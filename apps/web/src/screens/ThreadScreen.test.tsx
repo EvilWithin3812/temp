@@ -93,4 +93,16 @@ describe('Thread', () => {
     await user.click(screen.getByRole('button', { name: 'Report reply' }));
     expect(await screen.findByText("Reported. Moderators won't see who wrote it.")).toBeInTheDocument();
   });
+
+  it('deleting my post goes back to the feed, where it is gone', async () => {
+    const { user, router } = renderApp({ path: '/post/p3' });
+    await user.click(await screen.findByRole('button', { name: 'Post options' }));
+    await user.click(screen.getByRole('button', { name: 'Delete post' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this post?' })).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('Post deleted')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await screen.findByRole('list', { name: 'Posts' });
+    expect(screen.queryByRole('article', { name: /geyser in B-block/ })).not.toBeInTheDocument();
+  });
 });

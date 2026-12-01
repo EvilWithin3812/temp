@@ -3,7 +3,8 @@ import { flairLabel, type Post } from '@circle/shared';
 import { Card, Icon, IconButton, UpvotePill, useToast } from '../../ui';
 import { plural, timeAgo } from '../../lib/format';
 import { AuthorTag } from './AuthorTag';
-import { useToggleUpvote } from './hooks';
+import { feedErrorText } from './feedErrors';
+import { useSetUpvote } from './hooks';
 import { PollBlock } from './PollBlock';
 import s from './PostCard.module.css';
 
@@ -15,7 +16,7 @@ interface PostCardProps {
 }
 
 export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
-  const upvote = useToggleUpvote();
+  const upvote = useSetUpvote();
   const toast = useToast();
   const href = `/post/${post.id}`;
   const detail = variant === 'detail';
@@ -60,7 +61,7 @@ export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
           count={post.upvotes}
           pressed={post.upvotedByMe}
           label={detail ? 'Upvote post' : 'Upvote'}
-          onToggle={() => upvote.mutate(post.id, { onError: () => toast("Couldn't upvote. Try again.") })}
+          onToggle={() => upvote.mutate(post, { onError: (err) => toast(feedErrorText(err, "Couldn't upvote. Try again.")) })}
         />
       </div>
     </Card>

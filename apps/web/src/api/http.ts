@@ -1,6 +1,7 @@
 import {
-  authSession, conversation, dmMessage, listing, lostItem, match, me as meSchema, ride, type AuthSession, type ConfirmDetailsInput,
-  type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreateRideInput,
+  authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, post, ride, type AuthSession,
+  type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
+  type CreateRideInput,
 } from '@circle/shared';
 import { getDevUser } from './devUser';
 import type { ApiErrorCode, CircleApi } from './types';
@@ -30,7 +31,7 @@ const stringFields = <K extends string>(...keys: K[]): Parser<Record<K, string>>
     return { success: true, data: Object.fromEntries(keys.map((k) => [k, rec[k]])) as Record<K, string> };
   },
 });
-/** For replies with no body we read (204: sign out, sports and ride decisions). */
+/** For replies with no body we read (204: sign out, sports and ride decisions, deleting a post). */
 const ignored: Parser<void> = { safeParse: () => ({ success: true, data: undefined }) };
 
 const KNOWN_CODES = new Set<ApiErrorCode>(['not_found', 'forbidden', 'invalid', 'unavailable', 'conflict', 'unauthorized', 'rate_limited']);
@@ -85,7 +86,7 @@ async function send(url: string, init: { method: string; headers?: Record<string
 
 function makeRequest(baseUrl: string) {
   const root = baseUrl.replace(/\/+$/, '');
-  return async function request<T>(method: 'GET' | 'POST', path: string, schema: Parser<T>, body?: unknown): Promise<T> {
+  return async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, schema: Parser<T>, body?: unknown): Promise<T> {
     const res = await send(`${root}${path}`, {
       method,
       headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
@@ -109,8 +110,9 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
 }
 
 /**
- * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides` and `lostFound` are the
- * modules the backend has; every other module reports `unavailable` (createApi keeps those on the mock).
+ * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides`, `lostFound` and feed posts
+ * are what the backend has; everything else (feed replies and polls, notifications, `me`) reports `unavailable`
+ * (createApi keeps those on the mock).
  */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
@@ -138,7 +140,26 @@ export function createHttpApi(baseUrl: string): CircleApi {
       signOut: () => request('POST', '/auth/signout', ignored),
       signOutEverywhere: () => request('POST', '/auth/signout-all', ignored),
     },
-    feed: stub(['list', 'get', 'create', 'toggleUpvote', 'vote', 'act', 'replies', 'reply', 'toggleReplyUpvote', 'reportReply']),
+    feed: {
+      list: ({ sort, flair, q }, cursor) => {
+        const params = new URLSearchParams({ sort });
+        if (flair !== 'all') params.set('flair', flair);
+        if (q) params.set('q', q);
+        if (cursor) params.set('cursor', cursor);
+        return request('GET', `/feed/posts?${params}`, feedPage);
+      },
+      get: (postId) => request('GET', `/feed/posts/${id(postId)}`, post),
+      create: (input: CreatePostInput) => request('POST', '/feed/posts', post, input),
+      setUpvote: (postId, upvoted) => request(upvoted ? 'PUT' : 'DELETE', `/feed/posts/${id(postId)}/upvote`, post),
+      setSaved: (postId, saved) => request(saved ? 'PUT' : 'DELETE', `/feed/posts/${id(postId)}/save`, post),
+      remove: (postId) => request('DELETE', `/feed/posts/${id(postId)}`, ignored),
+      saved: () => request('GET', '/feed/saved', arrayOf(post)),
+      mine: () => request('GET', '/feed/mine', arrayOf(post)),
+      // Replies (feed build step 2) and polls (step 3) aren't on the backend yet.
+      ...stub<Pick<CircleApi['feed'], 'vote' | 'replies' | 'reply' | 'toggleReplyUpvote' | 'reportReply'>>([
+        'vote', 'replies', 'reply', 'toggleReplyUpvote', 'reportReply',
+      ]),
+    },
     notifications: stub(['list', 'markAllRead']),
     rides: {
       list: () => request('GET', '/rides', arrayOf(ride)),
@@ -191,6 +212,6 @@ export function createHttpApi(baseUrl: string): CircleApi {
       contact: (itemId, answer) =>
         request('POST', `/lost/items/${id(itemId)}/conversation`, stringFields('conversationId'), answer ? { answer } : {}),
     },
-    me: stub(['updateVisibility', 'myPosts']),
+    me: stub(['updateVisibility']),
   };
 }

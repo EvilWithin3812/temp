@@ -21,7 +21,6 @@ export type MicrosoftSignIn =
 
 export type FeedQuery = { sort: FeedSort; flair: FlairId | 'all'; q?: string };
 export type ReplySort = 'top' | 'newest';
-export type PostAction = 'save' | 'show_less' | 'block' | 'report';
 
 /**
  * The whole client ↔ server contract. Screens never call this directly: they use the hooks in
@@ -39,14 +38,29 @@ export interface CircleApi {
     /** Ends every session of this account, on every device. */
     signOutEverywhere(): Promise<void>;
   };
+  /**
+   * Feed posts (backend `feed` module). Replies and polls below still run on the mock until their
+   * build steps (threads, polls), even when `VITE_API_URL` is set.
+   */
   feed: {
     /** One page (20) in Hot or New order. Pass the last page's `nextCursor` to get the next one. */
     list(query: FeedQuery, cursor?: string): Promise<FeedPage>;
+    /** `not_found` once removed. */
     get(postId: string): Promise<Post>;
+    /** Staff and faculty always post anonymously (the server enforces it). `rate_limited` past 5 an hour. */
     create(input: CreatePostInput): Promise<Post>;
-    toggleUpvote(postId: string): Promise<Post>;
+    /** Upvote on or off (idempotent: setting the same value twice changes nothing). `rate_limited` past 300 an hour. */
+    setUpvote(postId: string, upvoted: boolean): Promise<Post>;
+    /** Save on or off for my Saved list (idempotent). */
+    setSaved(postId: string, saved: boolean): Promise<Post>;
+    /** Author only (`forbidden` otherwise): published → removed, gone for everyone. */
+    remove(postId: string): Promise<void>;
+    /** Posts I saved, most recently saved first (removed posts left out). */
+    saved(): Promise<Post[]>;
+    /** My own posts, newest first. Only I can see which anonymous posts are mine. */
+    mine(): Promise<Post[]>;
+    // Mock only for now: polls (feed build step 3) and replies (step 2) get their own modules.
     vote(postId: string, optionId: string): Promise<Post>;
-    act(postId: string, action: PostAction): Promise<void>;
     replies(postId: string, sort: ReplySort): Promise<Reply[]>;
     reply(input: CreateReplyInput): Promise<Reply>;
     toggleReplyUpvote(postId: string, replyId: string): Promise<Reply>;
@@ -152,7 +166,6 @@ export interface CircleApi {
   };
   me: {
     updateVisibility(patch: Partial<Visibility>): Promise<Me>;
-    myPosts(): Promise<Post[]>;
   };
 }
 
