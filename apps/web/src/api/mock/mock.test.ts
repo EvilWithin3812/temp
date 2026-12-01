@@ -4,7 +4,7 @@ import { createMockApi } from './index';
 describe('mock API privacy', () => {
   it('never returns an email in feed content', async () => {
     const api = createMockApi({ signedIn: true });
-    const posts = await api.feed.list({ topic: 'all' });
+    const posts = await api.feed.list({ flair: 'all' });
     expect(JSON.stringify(posts)).not.toMatch(/@bennett\.edu\.in/);
     const replies = await api.feed.replies('p5', 'top');
     expect(JSON.stringify(replies)).not.toMatch(/@/);

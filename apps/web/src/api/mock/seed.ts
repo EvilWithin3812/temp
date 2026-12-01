@@ -1,4 +1,4 @@
-import type { JoinRequestStatus, Listing, LostItem, Match, Notification, Ride, TopicId } from '@circle/shared';
+import type { JoinRequestStatus, Listing, LostItem, Match, Notification, Ride, FlairId } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
 
 /**
@@ -30,7 +30,7 @@ export interface PostRow {
   id: string;
   authorId: string;
   anonymous: boolean;
-  topic: TopicId;
+  flair: FlairId;
   text: string;
   createdAt: string;
   imageLabel?: string;
@@ -54,7 +54,7 @@ export interface ReplyRow {
 export function seedPosts(): PostRow[] {
   return [
     {
-      id: 'p1', authorId: 'a_118', anonymous: true, topic: 'food', createdAt: minutesAgo(34), upvotes: 91, upvotedByMe: false,
+      id: 'p1', authorId: 'a_118', anonymous: true, flair: 'food', createdAt: minutesAgo(34), upvotes: 91, upvotedByMe: false,
       text: 'Best late-night food within walking distance? Settle this.',
       poll: {
         endsAt: at(0, 23, 59),
@@ -67,20 +67,20 @@ export function seedPosts(): PostRow[] {
       },
     },
     {
-      id: 'p2', authorId: 'a_451', anonymous: false, topic: 'academics', createdAt: hoursAgo(1), upvotes: 126, upvotedByMe: false,
+      id: 'p2', authorId: 'a_451', anonymous: false, flair: 'academics', createdAt: hoursAgo(1), upvotes: 126, upvotedByMe: false,
       text: 'Made a one-page summary of DBMS Unit 3, normalization up to BCNF with two solved PYQs. Reply if you want it.',
     },
     {
-      id: 'p3', authorId: ME_AUTHOR_ID, anonymous: true, topic: 'hostel', createdAt: hoursAgo(2), upvotes: 48, upvotedByMe: false,
+      id: 'p3', authorId: ME_AUTHOR_ID, anonymous: true, flair: 'hostel', createdAt: hoursAgo(2), upvotes: 48, upvotedByMe: false,
       text: "Is anyone else's geyser in B-block cold since Monday? Raised a ticket twice already.",
     },
     {
-      id: 'p4', authorId: 'a_907', anonymous: true, topic: 'lost', createdAt: hoursAgo(3), upvotes: 19, upvotedByMe: false,
+      id: 'p4', authorId: 'a_907', anonymous: true, flair: 'help', createdAt: hoursAgo(3), upvotes: 19, upvotedByMe: false,
       text: "Found a black earbuds case on the library stairs. Tell me the sticker on the back and it's yours.",
       imageLabel: 'Earbuds case, library stairs',
     },
     {
-      id: 'p5', authorId: 'a_332', anonymous: true, topic: 'feedback', createdAt: hoursAgo(8), upvotes: 212, upvotedByMe: false,
+      id: 'p5', authorId: 'a_332', anonymous: true, flair: 'discussion', createdAt: hoursAgo(8), upvotes: 212, upvotedByMe: false,
       text: 'Shaded benches between the sports complex and the academic blocks, please.',
     },
   ];
@@ -272,6 +272,6 @@ export function seedNotifications(): Notification[] {
   return [
     { id: 'n1', title: 'Metro ride now leaves 4:45 PM', body: 'Campus → KP II · Gate 2 unchanged', href: '/plans', read: false },
     { id: 'n2', title: 'Board games night was cancelled', body: 'The organizer called it off', href: '/plans', read: false },
-    { id: 'n3', title: '4 replies on your post', body: 'You posted anonymously in Hostel life', href: '/post/p3', read: false },
+    { id: 'n3', title: '4 replies on your post', body: 'You posted anonymously in Hostel', href: '/post/p3', read: false },
   ];
 }

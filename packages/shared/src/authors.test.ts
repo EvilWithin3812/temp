@@ -17,12 +17,12 @@ describe('publicAuthor', () => {
 
 describe('createPostInput', () => {
   it(`caps text at ${POST_MAX_LENGTH} characters`, () => {
-    const r = createPostInput.safeParse({ topic: 'general', text: 'x'.repeat(POST_MAX_LENGTH + 1), anonymous: true });
+    const r = createPostInput.safeParse({ flair: 'discussion', text: 'x'.repeat(POST_MAX_LENGTH + 1), anonymous: true });
     expect(r.success).toBe(false);
   });
   it('requires 2–4 poll options', () => {
-    expect(createPostInput.safeParse({ topic: 'food', text: 'q', anonymous: true, pollOptions: ['a'] }).success).toBe(false);
-    expect(createPostInput.safeParse({ topic: 'food', text: 'q', anonymous: true, pollOptions: ['a', 'b'] }).success).toBe(true);
+    expect(createPostInput.safeParse({ flair: 'food', text: 'q', anonymous: true, pollOptions: ['a'] }).success).toBe(false);
+    expect(createPostInput.safeParse({ flair: 'food', text: 'q', anonymous: true, pollOptions: ['a', 'b'] }).success).toBe(true);
   });
 });
 

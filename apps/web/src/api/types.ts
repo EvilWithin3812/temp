@@ -1,7 +1,7 @@
 import type {
   ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
   CreateReplyInput, CreateRideInput, DmMessage, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
-  Reply, Ride, TopicId, Visibility,
+  Reply, Ride, FlairId, Visibility,
 } from '@circle/shared';
 
 export type { ConfirmDetailsInput, PendingDetails } from '@circle/shared';
@@ -19,7 +19,7 @@ export type MicrosoftSignIn =
   | { kind: 'redirect'; url: string }
   | { kind: 'simulated'; pick(account: string): Promise<SignInResult> };
 
-export type FeedQuery = { topic: TopicId | 'all'; q?: string };
+export type FeedQuery = { flair: FlairId | 'all'; q?: string };
 export type ReplySort = 'top' | 'newest';
 export type PostAction = 'save' | 'show_less' | 'block' | 'report';
 

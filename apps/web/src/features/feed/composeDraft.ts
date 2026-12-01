@@ -1,4 +1,4 @@
-import { createPostInput, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, type CreatePostInput, type TopicId } from '@circle/shared';
+import { createPostInput, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, type CreatePostInput, type FlairId } from '@circle/shared';
 
 /**
  * Compose form, as plain data. Photo and poll are mutually exclusive attachments, so they're
@@ -9,7 +9,7 @@ export type Attachment = 'none' | 'photo' | 'poll';
 export interface ComposeDraft {
   anonymous: boolean;
   text: string;
-  topic: TopicId | null;
+  flair: FlairId | null;
   attachment: Attachment;
   pollOptions: string[];
 }
@@ -20,7 +20,7 @@ export const PHOTO_LABEL = 'Photo attached';
 export const emptyDraft: ComposeDraft = {
   anonymous: true,
   text: '',
-  topic: null,
+  flair: null,
   attachment: 'none',
   pollOptions: ['', ''],
 };
@@ -44,7 +44,7 @@ export const setPollOption = (d: ComposeDraft, index: number, value: string): Co
 /** The input the API receives. Blank poll options are dropped. */
 export function toInput(d: ComposeDraft): unknown {
   return {
-    topic: d.topic ?? undefined,
+    flair: d.flair ?? undefined,
     text: d.text,
     anonymous: d.anonymous,
     imageLabel: d.attachment === 'photo' ? PHOTO_LABEL : undefined,
@@ -68,7 +68,7 @@ function missingReason(d: ComposeDraft): string {
   const text = d.text.trim();
   if (!text) return d.attachment === 'poll' ? 'Ask a question' : 'Write something';
   if (text.length > POST_MAX_LENGTH) return `Cut ${text.length - POST_MAX_LENGTH} characters`;
-  if (!d.topic) return 'Pick a topic';
+  if (!d.flair) return 'Pick a flair';
   if (d.attachment === 'poll') {
     const filled = d.pollOptions.filter((o) => o.trim()).length;
     if (filled < POLL_MIN_OPTIONS) return `Add ${POLL_MIN_OPTIONS - filled} more option${POLL_MIN_OPTIONS - filled === 1 ? '' : 's'}`;

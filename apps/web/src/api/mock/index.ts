@@ -101,7 +101,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   // ---- projections (identity → what others may see) ----
   const toPost = (row: PostRow): Post => ({
     id: row.id,
-    topic: row.topic,
+    flair: row.flair,
     text: row.text,
     createdAt: row.createdAt,
     author: row.anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(row.authorId) },
@@ -357,11 +357,11 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     feed: {
-      list: ({ topic, q }) => {
+      list: ({ flair, q }) => {
         const needle = q?.trim().toLowerCase();
         const posts = db.posts
           .filter((p) => !db.hiddenPostIds.has(p.id))
-          .filter((p) => topic === 'all' || p.topic === topic)
+          .filter((p) => flair === 'all' || p.flair === flair)
           .filter((p) => !needle || p.text.toLowerCase().includes(needle))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
           .map(toPost);
@@ -374,7 +374,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       create: (input) => {
         requireMe();
         const row: PostRow = {
-          id: id('p'), authorId: ME_AUTHOR_ID, anonymous: input.anonymous, topic: input.topic, text: input.text.trim(),
+          id: id('p'), authorId: ME_AUTHOR_ID, anonymous: input.anonymous, flair: input.flair, text: input.text.trim(),
           createdAt: new Date().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
           poll: input.pollOptions
             ? { endsAt: new Date(Date.now() + 86_400_000).toISOString(), options: input.pollOptions.map((label, i) => ({ id: `o${i + 1}`, label, votes: 0 })) }

@@ -1,21 +1,24 @@
 import { z } from 'zod';
 import { publicAuthor } from './authors';
 
-export const TOPICS = [
+/** Every post has exactly one flair. Fixed list, managed by us (docs/PRODUCT.md → Community feed). */
+export const FLAIRS = [
+  { id: 'question', label: 'Question' },
+  { id: 'discussion', label: 'Discussion' },
+  { id: 'rant', label: 'Rant' },
+  { id: 'confession', label: 'Confession' },
+  { id: 'meme', label: 'Meme' },
+  { id: 'help', label: 'Help' },
+  { id: 'event', label: 'Event' },
   { id: 'academics', label: 'Academics' },
-  { id: 'hostel', label: 'Hostel life' },
+  { id: 'hostel', label: 'Hostel' },
   { id: 'food', label: 'Food' },
-  { id: 'lost', label: 'Lost & Found' },
-  { id: 'market', label: 'Marketplace' },
-  { id: 'events', label: 'Events' },
-  { id: 'feedback', label: 'Campus feedback' },
-  { id: 'general', label: 'General' },
 ] as const;
 
-export const topicId = z.enum(TOPICS.map((t) => t.id) as [TopicId, ...TopicId[]]);
-export type TopicId = (typeof TOPICS)[number]['id'];
+export const flairId = z.enum(FLAIRS.map((f) => f.id) as [FlairId, ...FlairId[]]);
+export type FlairId = (typeof FLAIRS)[number]['id'];
 
-export const topicLabel = (id: TopicId): string => TOPICS.find((t) => t.id === id)?.label ?? id;
+export const flairLabel = (id: FlairId): string => FLAIRS.find((f) => f.id === id)?.label ?? id;
 
 export const POST_MAX_LENGTH = 500;
 export const POLL_MIN_OPTIONS = 2;
@@ -41,7 +44,7 @@ export type PollView = z.infer<typeof pollView>;
 
 export const post = z.object({
   id: z.string(),
-  topic: topicId,
+  flair: flairId,
   text: z.string().max(POST_MAX_LENGTH),
   createdAt: z.string(),
   author: publicAuthor,
@@ -56,7 +59,7 @@ export type Post = z.infer<typeof post>;
 
 export const createPostInput = z
   .object({
-    topic: topicId,
+    flair: flairId,
     text: z.string().trim().min(1).max(POST_MAX_LENGTH),
     anonymous: z.boolean(),
     imageLabel: z.string().optional(),

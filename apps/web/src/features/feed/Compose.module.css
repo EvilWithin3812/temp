@@ -52,7 +52,7 @@
   position: sticky; bottom: 0; background: var(--card); flex: none;
   border-top: 1px solid var(--hairline-soft); padding: 14px 24px calc(env(safe-area-inset-bottom) + 14px);
 }
-.topicLabel { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.flairLabel { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .tools { display: flex; align-items: center; gap: 4px; margin: 6px -10px 0; }
 .tool { color: var(--muted); }
 .tool[aria-pressed='true'] { color: var(--cobalt); }

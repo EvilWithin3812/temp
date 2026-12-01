@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { topicLabel } from '@circle/shared';
+import { flairLabel } from '@circle/shared';
 import { useMe, useSignOut, useSignOutEverywhere } from '../features/session/hooks';
 import { useMyPosts, useUpdateVisibility } from '../features/me/hooks';
 import { TestingAs } from '../features/me/TestingAs';
@@ -86,7 +86,7 @@ export function YouScreen() {
                 <Link to={`/post/${p.id}`} className={s.postLink}>
                   {p.text}
                   <span className={s.postMeta}>
-                    {topicLabel(p.topic)} · {timeAgo(p.createdAt)} · {p.author.kind === 'anonymous' ? 'Anonymous' : 'As your enrollment number'}
+                    {flairLabel(p.flair)} · {timeAgo(p.createdAt)} · {p.author.kind === 'anonymous' ? 'Anonymous' : 'As your enrollment number'}
                   </span>
                 </Link>
               </li>

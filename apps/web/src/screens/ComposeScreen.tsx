@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, TOPICS, type TopicId } from '@circle/shared';
+import { POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, FLAIRS, type FlairId } from '@circle/shared';
 import { Button, ChipGroup, IconButton, Screen, Segmented, useToast } from '../ui';
 import { cx } from '../lib/cx';
 import {
@@ -10,9 +10,9 @@ import { useCreatePost } from '../features/feed/hooks';
 import { useMe } from '../features/session/hooks';
 import s from '../features/feed/Compose.module.css';
 
-const TOPIC_OPTIONS = TOPICS.map((t) => ({ value: t.id, label: t.label }));
+const FLAIR_OPTIONS = FLAIRS.map((t) => ({ value: t.id, label: t.label }));
 
-/** New post: Anonymous or enrollment number, text, topic, and a photo or a poll. */
+/** New post: Anonymous or enrollment number, text, flair, and a photo or a poll. */
 export function ComposeScreen() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -153,8 +153,8 @@ export function ComposeScreen() {
         </div>
 
         <footer className={s.footer}>
-          <p className={s.topicLabel}>Topic</p>
-          <ChipGroup<TopicId> label="Topic" options={TOPIC_OPTIONS} value={draft.topic} onChange={(topic) => update({ topic })} scroll />
+          <p className={s.flairLabel}>Flair</p>
+          <ChipGroup<FlairId> label="Flair" options={FLAIR_OPTIONS} value={draft.flair} onChange={(flair) => update({ flair })} scroll />
           <div className={s.tools}>
             <IconButton
               icon="image"

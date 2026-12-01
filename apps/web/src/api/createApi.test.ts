@@ -35,7 +35,7 @@ describe('createApi', () => {
     ]);
 
     fetchMock.mockClear();
-    expect((await api.feed.list({ topic: 'all' })).length).toBeGreaterThan(0);
+    expect((await api.feed.list({ flair: 'all' })).length).toBeGreaterThan(0);
     expect((await api.me.myPosts()).length).toBeGreaterThanOrEqual(0); // signed-in mock: no "sign in first"
     expect(fetchMock).not.toHaveBeenCalled();
   });

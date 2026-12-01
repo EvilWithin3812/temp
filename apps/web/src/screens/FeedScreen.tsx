@@ -2,21 +2,21 @@ import { useCallback, useDeferredValue, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Post } from '@circle/shared';
 import { BigTitle, Button, EmptyState, Icon, IconButton, Logo, Screen, TopBar } from '../ui';
-import { feedHeading, parseTopic, type FeedTopic } from '../features/feed/feedParams';
+import { feedHeading, parseFlair, type FeedFlair } from '../features/feed/feedParams';
 import { useFeed, useMarkNotificationsRead, useNotifications } from '../features/feed/hooks';
 import { NotificationsPanel } from '../features/feed/NotificationsPanel';
 import { PostCard, PostCardSkeleton } from '../features/feed/PostCard';
 import { PostMenu } from '../features/feed/PostMenu';
-import { TopicSheet } from '../features/feed/TopicSheet';
+import { FlairSheet } from '../features/feed/FlairSheet';
 import s from '../features/feed/Feed.module.css';
 
 /** At most one overlay is open at a time. */
-type FeedOverlay = { kind: 'none' } | { kind: 'topics' } | { kind: 'notifications' } | { kind: 'post_menu'; post: Post };
+type FeedOverlay = { kind: 'none' } | { kind: 'flairs' } | { kind: 'notifications' } | { kind: 'post_menu'; post: Post };
 const NONE: FeedOverlay = { kind: 'none' };
 
 export function FeedScreen() {
   const [params, setParams] = useSearchParams();
-  const topic = parseTopic(params.get('topic'));
+  const flair = parseFlair(params.get('flair'));
   const q = params.get('q') ?? '';
   const [searchOpen, setSearchOpen] = useState(q !== '');
   const [overlay, setOverlay] = useState<FeedOverlay>(NONE);
@@ -24,13 +24,13 @@ export function FeedScreen() {
   const close = useCallback(() => setOverlay(NONE), [setOverlay]);
 
   const deferredQ = useDeferredValue(q.trim());
-  const feed = useFeed({ topic, q: deferredQ || undefined });
+  const feed = useFeed({ flair, q: deferredQ || undefined });
   const notifications = useNotifications();
   const markRead = useMarkNotificationsRead();
   const unread = notifications.data?.filter((n) => !n.read).length ?? 0;
-  const heading = feedHeading(topic);
+  const heading = feedHeading(flair);
 
-  const setParam = (key: 'topic' | 'q', value: string | null) =>
+  const setParam = (key: 'flair' | 'q', value: string | null) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -76,9 +76,9 @@ export function FeedScreen() {
 
         <div className={s.titleBlock}>
           <BigTitle>{heading.title}</BigTitle>
-          <button type="button" className={s.topicButton} aria-haspopup="dialog" onClick={() => setOverlay({ kind: 'topics' })}>
+          <button type="button" className={s.flairButton} aria-haspopup="dialog" onClick={() => setOverlay({ kind: 'flairs' })}>
             {heading.sub}
-            <span className="visually-hidden">, change topic</span>
+            <span className="visually-hidden">, change flair</span>
             <Icon name="chevronDown" size={14} strokeWidth={2} />
           </button>
           {searchOpen && (
@@ -123,12 +123,12 @@ export function FeedScreen() {
         )}
       </main>
 
-      <TopicSheet
-        open={overlay.kind === 'topics'}
-        value={topic}
+      <FlairSheet
+        open={overlay.kind === 'flairs'}
+        value={flair}
         onClose={close}
-        onPick={(t: FeedTopic) => {
-          setParam('topic', t === 'all' ? null : t);
+        onPick={(t: FeedFlair) => {
+          setParam('flair', t === 'all' ? null : t);
           close();
         }}
       />

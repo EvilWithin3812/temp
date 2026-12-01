@@ -109,7 +109,7 @@ describe('HTTP client · auth', () => {
   });
 
   it('keeps modules the backend lacks unavailable', async () => {
-    await expect(createHttpApi(BASE).feed.list({ topic: 'all' })).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(createHttpApi(BASE).feed.list({ flair: 'all' })).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
 

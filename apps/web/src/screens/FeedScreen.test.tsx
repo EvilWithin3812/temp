@@ -5,7 +5,7 @@ import { renderApp } from '../test/render';
 const posts = () => within(screen.getByRole('list', { name: 'Posts' })).getAllByRole('article');
 
 describe('Feed', () => {
-  it('renders posts with topic, author and counts', async () => {
+  it('renders posts with flair, author and counts', async () => {
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Campus' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Everything · newest first/ })).toBeInTheDocument();
@@ -24,15 +24,15 @@ describe('Feed', () => {
     expect(screen.getByRole('img', { name: 'Photo: Earbuds case, library stairs' })).toBeInTheDocument();
   });
 
-  it('filters by topic from the topic sheet', async () => {
+  it('filters by flair from the flair sheet', async () => {
     const { user, router } = renderApp();
     await screen.findByRole('list', { name: 'Posts' });
     await user.click(screen.getByRole('button', { name: /Everything · newest first/ }));
-    const sheet = screen.getByRole('dialog', { name: 'Topics' });
+    const sheet = screen.getByRole('dialog', { name: 'Flairs' });
     await user.click(within(sheet).getByRole('button', { name: 'Food' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Food' })).toBeInTheDocument();
-    expect(router.state.location.search).toBe('?topic=food');
+    expect(router.state.location.search).toBe('?flair=food');
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]).toHaveTextContent('Best late-night food');
   });

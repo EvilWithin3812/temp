@@ -8,23 +8,23 @@ describe('compose draft', () => {
     expect(checkDraft(emptyDraft)).toEqual({ ok: false, missing: 'Write something' });
     expect(checkDraft(draft({ text: '   ' }))).toEqual({ ok: false, missing: 'Write something' });
     expect(checkDraft(draft({ text: 'x'.repeat(503) }))).toEqual({ ok: false, missing: 'Cut 3 characters' });
-    expect(checkDraft(draft({ text: 'hi' }))).toEqual({ ok: false, missing: 'Pick a topic' });
-    const poll = toggleAttachment(draft({ text: 'Best chai?', topic: 'food' }), 'poll');
+    expect(checkDraft(draft({ text: 'hi' }))).toEqual({ ok: false, missing: 'Pick a flair' });
+    const poll = toggleAttachment(draft({ text: 'Best chai?', flair: 'food' }), 'poll');
     expect(checkDraft(poll)).toEqual({ ok: false, missing: 'Add 2 more options' });
     expect(checkDraft(setPollOption(poll, 0, 'Nescafe'))).toEqual({ ok: false, missing: 'Add 1 more option' });
   });
 
   it('builds a valid input', () => {
-    expect(checkDraft(draft({ text: ' hi ', topic: 'general' }))).toEqual({
+    expect(checkDraft(draft({ text: ' hi ', flair: 'discussion' }))).toEqual({
       ok: true,
-      input: { topic: 'general', text: 'hi', anonymous: true },
+      input: { flair: 'discussion', text: 'hi', anonymous: true },
     });
-    const photo = toggleAttachment(draft({ text: 'look', topic: 'lost', anonymous: false }), 'photo');
+    const photo = toggleAttachment(draft({ text: 'look', flair: 'help', anonymous: false }), 'photo');
     expect(checkDraft(photo)).toMatchObject({ ok: true, input: { imageLabel: 'Photo attached', anonymous: false } });
   });
 
   it('drops blank poll options and keeps 2–4', () => {
-    let d = toggleAttachment(draft({ text: 'Q', topic: 'food' }), 'poll');
+    let d = toggleAttachment(draft({ text: 'Q', flair: 'food' }), 'poll');
     d = addPollOption(addPollOption(addPollOption(d)));
     expect(d.pollOptions).toHaveLength(4);
     d = setPollOption(setPollOption(d, 0, 'A'), 2, 'C');

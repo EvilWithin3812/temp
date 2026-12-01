@@ -9,10 +9,10 @@ describe('Compose', () => {
     expect(await screen.findByRole('button', { name: 'Write something' })).toBeDisabled();
 
     await user.type(screen.getByLabelText('Post text'), 'Which mess has the best paneer?');
-    expect(screen.getByRole('button', { name: 'Pick a topic' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pick a flair' })).toBeDisabled();
     expect(screen.getByText('469')).toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('radiogroup', { name: 'Topic' })).getByRole('radio', { name: 'Food' }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Food' }));
     await user.click(screen.getByRole('button', { name: 'Create a poll' }));
     expect(screen.getByRole('button', { name: 'Add 2 more options' })).toBeDisabled();
     expect(screen.getByText('Ends in 1 day · votes are private')).toBeInTheDocument();
@@ -50,7 +50,7 @@ describe('Compose', () => {
   it('creates a post with a photo and returns to the feed', async () => {
     const { user, router } = renderApp({ path: '/compose' });
     await user.type(await screen.findByLabelText('Post text'), 'Found a blue umbrella outside the library.');
-    await user.click(within(screen.getByRole('radiogroup', { name: 'Topic' })).getByRole('radio', { name: 'Lost & Found' }));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Help' }));
     await user.click(screen.getByRole('button', { name: 'Add photo' }));
     expect(screen.getByRole('button', { name: 'Add photo' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('group', { name: 'Attached photo' })).toHaveTextContent('Photo attached');

@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { topicLabel, type Post } from '@circle/shared';
+import { flairLabel, type Post } from '@circle/shared';
 import { Card, Icon, IconButton, UpvotePill, useToast } from '../../ui';
 import { plural, timeAgo } from '../../lib/format';
 import { AuthorTag } from './AuthorTag';
@@ -24,7 +24,7 @@ export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
   return (
     <Card className={s.card} aria-labelledby={`post-${post.id}`}>
       <div className={s.meta}>
-        <span className={s.topic}>{topicLabel(post.topic)}</span>
+        <span className={s.flair}>{flairLabel(post.flair)}</span>
         <span className={s.sep} aria-hidden="true" />
         <time className={s.time} dateTime={post.createdAt}>{timeAgo(post.createdAt)}</time>
         <IconButton icon="more" label="Post options" iconSize={20} className={s.more} onClick={() => onMore(post)} />
