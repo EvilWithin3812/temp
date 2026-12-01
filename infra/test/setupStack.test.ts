@@ -6,7 +6,7 @@ import { SetupStack } from '../lib/setupStack';
 function build(budgetEmail: string | undefined): SetupStack {
   return new SetupStack(new App(), 'Setup', {
     env: { region: 'ap-south-1' },
-    githubRepo: 'evilwithin3812/temp',
+    githubRepo: 'EvilWithin3812@96299811/temp@1476559458',
     budgetEmail,
     budgetUsd: 6,
   });
@@ -25,7 +25,7 @@ describe('SetupStack', () => {
             Condition: {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-                'token.actions.githubusercontent.com:sub': 'repo:evilwithin3812/temp:ref:refs/heads/main',
+                'token.actions.githubusercontent.com:sub': 'repo:EvilWithin3812@96299811/temp@1476559458:ref:refs/heads/main',
               },
             },
           }),

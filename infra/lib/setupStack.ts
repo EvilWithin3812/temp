@@ -14,7 +14,12 @@ import {
 const GITHUB_OIDC = 'token.actions.githubusercontent.com';
 
 export interface SetupStackProps extends StackProps {
-  /** `owner/repo` whose `main` branch may deploy. */
+  /**
+   * The repo exactly as GitHub writes it in the OIDC `sub` claim; its `main` branch may deploy.
+   * Our repo uses GitHub's immutable subject (`owner@ownerId/repo@repoId`, original case), so this
+   * keeps matching even if the owner or repo is renamed. Check it with
+   * `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` (`sub_claim_prefix`).
+   */
   readonly githubRepo: string;
   /** Who gets cost alerts. No budget is created without it. */
   readonly budgetEmail: string | undefined;

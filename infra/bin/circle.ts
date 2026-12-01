@@ -13,7 +13,8 @@ const budgetUsd: unknown = app.node.tryGetContext('budgetUsd');
 
 new SetupStack(app, 'CircleSetup', {
   env,
-  githubRepo: 'evilwithin3812/temp',
+  // GitHub's immutable OIDC subject for EvilWithin3812/temp (see SetupStackProps.githubRepo).
+  githubRepo: 'EvilWithin3812@96299811/temp@1476559458',
   budgetEmail: typeof budgetEmail === 'string' && budgetEmail ? budgetEmail : undefined,
   // Context from the CLI (-c budgetUsd=10) arrives as a string.
   budgetUsd: budgetUsd === undefined ? 6 : Number(budgetUsd),
