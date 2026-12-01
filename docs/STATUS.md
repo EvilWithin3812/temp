@@ -4,6 +4,23 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-02 (one-time AWS + Supabase setup; Redis removed)**
+- Done in AWS (ap-south-1): CDK bootstrap, `CircleSetup` (role `circle-github-deploy`, no new
+  budget: the account's existing one covers it), SSM `ORIGIN_VERIFY_SECRET`; repo variable
+  `AWS_DEPLOY_ROLE_ARN` set. Nothing deployed yet.
+- Done in Supabase: project `circle` (Mumbai, free, Data API off). `infra/scripts/setup-supabase.sh`
+  created `circle_identity` / `circle_content` with random passwords and saved the three DB URLs
+  in SSM; both roles sign in.
+- Decided (TECH.md decision 25): **no Redis.** Sessions, sign-in flows and rate limits live in
+  `identity.sessions`, `identity.sign_in_flows`, `identity.rate_limits` (migration `010`,
+  `circle_identity` only). Rate-limit keys hold SHA-256 of the IP or account id. Expired rows are
+  swept on each sign-in. `ioredis` and `REDIS_URL` are gone; CI no longer starts Redis.
+- Blocked on Ansh: Microsoft client ID and secret into SSM; then the owners merge to `main`
+  (first deploy); then the Microsoft redirect URI.
+- Notes for Nitesh: run `npm install` and `npm run db:migrate`. Redis isn't needed any more
+  (`brew services stop redis` is fine). Unit tests use `createMemoryExpiringStores(now)`; the
+  Postgres harness has `clock.advance`.
+
 **2026-12-01 (hosting as code, build step 8)**
 - Done: AWS hosting written as code; nothing deployed yet. Ansh chose: deploys only from GitHub
   Actions after a merge to `main`; the one-time AWS setup is done by hand, each piece approved.

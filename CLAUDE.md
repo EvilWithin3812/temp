@@ -118,14 +118,14 @@ npm run dev          # web app on http://localhost:5173 (mock API unless VITE_AP
 npm run dev:api      # API on http://localhost:3000 (needs apps/api/.env)
 npm run db:migrate   # apply SQL migrations
 npm run db:seed      # test students and listings (dev only)
-npm test             # Vitest, all workspaces (needs local Postgres + Redis)
+npm test             # Vitest, all workspaces (needs local Postgres)
 npm run lint         # ESLint
 npm run typecheck    # tsc, all workspaces
 npm run build        # production build → apps/web/dist
 npm run check        # all of the above; run before every push
 ```
 
-CI (`.github/workflows/ci.yml`) starts Postgres and Redis, then runs lint, typecheck, tests and the build on every push. It never deploys.
-API integration tests use the `circle_test` database and Redis db 1; in-memory unit tests need neither.
+CI (`.github/workflows/ci.yml`) starts Postgres, then runs lint, typecheck, tests and the build on every push. It never deploys.
+API integration tests use the `circle_test` database; in-memory unit tests need neither.
 
-The cloud environment installs Postgres 16 and Redis at startup. Node 22 is available.
+The cloud environment installs Postgres 16 at startup. Node 22 is available.

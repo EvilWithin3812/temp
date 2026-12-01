@@ -6,16 +6,16 @@
 |---|---|
 | Frontend | React + TypeScript (Vite), mobile-first |
 | Backend | Node.js + TypeScript (Express 5). Real-time by polling for now (Socket.IO doesn't fit Lambda; decide later) |
-| Database | PostgreSQL (Redis for rate limits, sessions and real-time; NoSQL only if a real need appears) |
+| Database | PostgreSQL only: sessions, sign-in flows and rate limits too (no Redis; NoSQL only if a real need appears) |
 | Shared | Zod schemas and types shared by frontend and backend |
 
 Libraries (backend): `jose` (verify Microsoft id tokens), `pg` (Postgres, plain SQL, no ORM),
-`ioredis`, `helmet`, `cookie-parser`, `pino` (logs with redaction), `tsx` (run TS in dev),
+`helmet`, `cookie-parser`, `pino` (logs with redaction), `tsx` (run TS in dev),
 `supertest` (API tests). Migrations: our own small runner (`apps/api/src/db/migrate.ts`, files in
 `apps/api/migrations/`).
 
 **Infrastructure and hosting: decided 2026-12-01** (see **Hosting**): AWS (Lambda, S3,
-CloudFront) + Supabase free (Postgres) + Upstash free (Redis), no Docker. Nothing is set up yet;
+CloudFront) + Supabase free (Postgres), no Docker. Nothing is set up yet;
 hosting config is added in the hosting step of the build order, not before.
 
 ## Code structure
@@ -40,7 +40,7 @@ hosting config is added in the hosting step of the build order, not before.
   Data fetching lives in hooks.
 - **Backend layout** (`apps/api/src`):
   - `config.ts`: reads and checks env.
-  - `app.ts`: `createApp` with injected deps (db, Redis, Microsoft client), so tests use fakes.
+  - `app.ts`: `createApp` with injected deps (db pools, auth stores, Microsoft client), so tests use fakes.
     `container.ts` builds the real ones. Everything is mounted under `/api`.
   - `http/`: middleware and helpers: `validate`, `errors`, `errorHandler`, `originCheck`,
     `rateLimit`, `requestLog`, `params`.
@@ -63,7 +63,7 @@ hosting config is added in the hosting step of the build order, not before.
 - **No other sign-in method.** No email codes, no passwords.
 - **Flow:** server-side authorization-code flow with PKCE (confidential client) against Bennett's
   tenant endpoints.
-  - `state` is kept in Redis (10 minutes, one-time use) and bound to the browser by a
+  - `state` is kept in `identity.sign_in_flows` (10 minutes, one-time use: read and deleted in one query) and bound to the browser by a
     `circle_oauth` cookie. Nothing in the callback (including `?error=`) is acted on unless its
     `state` matches that cookie; on a mismatch the flow and its cookie are left alone.
   - **Id token checks:** signature (Microsoft JWKS, RS256), issuer, audience, `tid`, `nonce`,
@@ -83,9 +83,10 @@ hosting config is added in the hosting step of the build order, not before.
 
 - **Rejections** go back to the web app as `/sign-in?error=not_bennett|suspended|cancelled|failed`.
 - **Sessions:** a random token in an httpOnly, SameSite=Lax cookie `circle_session`. Only its
-  SHA-256 hash is stored in Redis. Fixed 30 days, then sign in with Microsoft again.
+  SHA-256 hash is stored, in `identity.sessions`. Fixed 30 days, then sign in with Microsoft again.
+  Expired sessions, flows and rate-limit rows are swept on each new sign-in.
   - Suspending or deactivating an account ends all its sessions at once (accounts calls its
-    `onRevoked` hook; auth wires it to `sessions.destroyAll`, an atomic Lua script).
+    `onRevoked` hook; auth wires it to `sessions.destroyAll`, one `DELETE` by account).
   - Signed-in routes use `auth.requireActiveAccount`: 401 unless the account is `active`;
     suspended, deactivated or missing accounts also lose every session. Only `confirm` (needs
     `unverified`) and `signout-all` use a plain session.
@@ -113,8 +114,8 @@ hosting config is added in the hosting step of the build order, not before.
   `http://localhost:5173/api/auth/microsoft/callback`). Bennett students can consent themselves
   (tested). The consent screen shows "unverified": before launch, verify the publisher or register
   the app in Bennett's directory. The client secret lives only in `apps/api/.env`.
-- **Local dev:** Postgres 16 and Redis: `brew install postgresql@16 redis`, `brew services start
-  postgresql@16 redis`, then `createdb circle && createdb circle_test`. Setup and env vars are in
+- **Local dev:** Postgres 16 only: `brew install postgresql@16`, `brew services start
+  postgresql@16`, then `createdb circle && createdb circle_test`. Setup and env vars are in
   `apps/api/README.md`.
 - **Dev login:** `AUTH_MODE=dev` (refused in production) accepts `X-Dev-User: <enrollment>`, used only
   when there is no live session. `/api/auth/session` then returns that student as active.
@@ -228,7 +229,7 @@ feed. Endpoints are added to this doc as each step is built.
   - `polls`: options, one final vote, results after voting.
   - `media`: upload links, media records, the video fallback. Shared with Lost & Found later.
   - `notifications`: the bell. Other modules (rides, sports) can send through it later.
-  - `http/rateLimit`: becomes **per account** (Redis), reusable by every module.
+  - `http/rateLimit`: becomes **per account** (Postgres), reusable by every module.
 - **Tables** (schema `content`, author ids only, migrations `006` and up):
   `posts`, `post_media`, `post_upvotes`, `post_saves`, `replies`, `reply_upvotes`,
   `thread_labels`, `polls`, `poll_options`, `poll_votes`, `notifications`, `media_uploads`.
@@ -284,8 +285,8 @@ feed. Endpoints are added to this doc as each step is built.
   from polls through a port.
 - **OP rule:** the post author's replies are marked OP; on an anonymous post, a reply with their
   name is never marked OP (it would show who wrote the post).
-- **Per-account limits:** `accountRateLimit` in `http/rateLimit.ts` (Redis `INCR` + `EXPIRE NX`,
-  keyed by account, used after `requireUser`). Over the limit: 429 "Slow down a bit, try again in
+- **Per-account limits:** `accountRateLimit` in `http/rateLimit.ts` (one atomic upsert on
+  `identity.rate_limits`, keyed by a hash of the account id, used after `requireUser`). Over the limit: 429 "Slow down a bit, try again in
   N minutes." Any module can use it; sign-in keeps its per-IP limit.
 - **Privacy in the feed:** responses carry no email, account id or author id; anonymous authors
   are never passed to `accounts.getPublicProfiles` (tests check both).
@@ -305,7 +306,7 @@ setup is done and `main` is merged.
 ```
 browser ──► CloudFront (one address, HTTPS)
               ├─ /        → S3 website bucket
-              ├─ /api/*   → Lambda (Express app) ──► Supabase Postgres (pooler) · Upstash Redis
+              ├─ /api/*   → Lambda (Express app) ──► Supabase Postgres (pooler)
               └─ /media/* → S3 media bucket (private) ◄── phone uploads with a one-time link
 background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
             EventBridge (nightly) → jobs Lambda → database backup in S3 (kept 14 days)
@@ -317,19 +318,18 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | Website | S3 | Built `apps/web/dist` |
 | API | Lambda, `ap-south-1` (Mumbai), Node 22 | Same Express app; a small `lambda.ts` entry beside `server.ts`. Localhost unchanged |
 | Database | Supabase free (Postgres) | Only the API connects, through the pooler, small pool per Lambda. Supabase's Data API and keys are never used by the browser |
-| Redis | Upstash free | Sessions, sign-in flow, rate limits. Existing `ioredis` code, TLS URL |
 | Media | S3 + CloudFront | Private bucket; raw uploads deleted after processing |
 | Video fallback | Lambda + ffmpeg layer | Started by an S3 upload event |
 | Jobs | EventBridge Scheduler → Lambda | Nightly backup, clean unfinished uploads |
-| Secrets | SSM Parameter Store | Microsoft secret, DB passwords, Redis URL. Never in the repo |
+| Secrets | SSM Parameter Store | Microsoft secret, DB URLs. Never in the repo |
 | Logs | CloudWatch Logs | 14-day retention; identity already redacted by `pino` |
 | Infrastructure | AWS CDK (TypeScript) | Everything defined in code, nothing clicked by hand |
 | Deploys | GitHub Actions after a merge to `main` | AWS access through OIDC, no stored keys. Never from a Claude session |
 | Cost alarm | AWS Budgets | Email at 6 USD (~₹500)/month; budgets are in USD |
 
 - **No Docker:** nothing here runs a server we manage (Lambda takes a zip; ffmpeg is a layer).
-- **Cost:** about ₹0–100/month while small (mostly S3 storage). Grows only past Upstash's free
-  commands or CloudFront's 1 TB, which the phone-made 720p videos prevent.
+- **Cost:** about ₹0–100/month while small (mostly S3 storage). Grows only past Supabase's free
+  plan or CloudFront's 1 TB, which the phone-made 720p videos prevent.
 - **Free-plan limits to watch:** Supabase 500 MB database and ~5 GB egress/month (keep responses
   small; no files in Postgres); Supabase pauses after ~1 week idle; Lambda cold start ~1 s.
   Check current limits before relying on them.
@@ -349,7 +349,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
   the web build (`VITE_API_URL=/api`), then `cdk deploy CircleApp`. The dev "Testing as" picker
   never appears in a production build.
 - **Still to do at launch:** add `<SiteUrl>/api/auth/microsoft/callback` as a Microsoft
-  redirect URI; the `__Host-` cookie on our own domain; Redis TLS comes with Upstash's `rediss://` URL.
+  redirect URI; the `__Host-` cookie on our own domain.
 
 ## Decisions
 
@@ -357,7 +357,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 |---|---|
 | 1 | Design **B · Premium minimal** only |
 | 2 | Node + TypeScript (Express 5) over Spring and Fastify (the team knows Express) |
-| 3 | Postgres first; Redis for ephemeral data; NoSQL only if needed |
+| 3 | Postgres first; NoSQL only if needed (Redis dropped 2026-12-02, see 25) |
 | 4 | Sign-in: Microsoft only; anyone in Bennett's directory with `@bennett.edu.in` (students and staff); email-code fallback dropped |
 | 5 | Anonymous by default; identity separated from content |
 | 6 | Buy & Sell is never anonymous (shows enrollment number) |
@@ -365,7 +365,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 8 | One repo (`evilwithin3812/temp`), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
 | 9 | Opus orchestrator, max 2 Opus builders + 1 Sonnet helper |
 | 10 | No hosted preview for now: both developers check changes on localhost (`npm run dev`, mock data) |
-| 11 | Server-side PKCE sign-in; fixed 30-day sessions in Redis |
+| 11 | Server-side PKCE sign-in; fixed 30-day sessions (in Postgres since decision 25) |
 | 12 | Staff and faculty can join but always post anonymously (no enrollment, course or year) |
 | 13 | Buy & Sell DMs are one-to-one (per listing and buyer), live under Plans → Messages, and show first name + enrollment number to both sides |
 | 14 | Sold listings show as SOLD for 3 days, then are hidden (kept in the database) |
@@ -375,7 +375,8 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 17 | Rides have no group chat: a seat is requested in a DM with the owner, who accepts (seats left −1) or declines; when full, waiting requests are auto-declined, nobody new can contact the owner, and only accepted riders keep chatting |
 | 19 | Feed: flairs replace topics; Hot (default) and New; up to 5 photos or 1 video or a poll per post; Instagram-style flat replies; upvotes only; ••• menu is Save only; no Report, Block or Show less for now |
 | 20 | Nobody can see who wrote an anonymous post, admins included: no author lookup tool. Harmful posts are removed by Ansh or Nitesh without seeing the author |
-| 21 | Hosting: AWS Lambda + S3 + CloudFront, Supabase free (Postgres), Upstash free (Redis), Mumbai; no Docker; infrastructure in AWS CDK |
+| 21 | Hosting: AWS Lambda + S3 + CloudFront, Supabase free (Postgres), Mumbai; no Docker; infrastructure in AWS CDK |
 | 22 | Photos and videos live in S3, never in Postgres; uploads go straight from the phone with one-time links |
 | 23 | Videos: the phone makes a 720p copy and uploads only that; phones that can't send the original (max 1 GB) and a Lambda makes the copy |
 | 24 | Rate limits are per account (not per IP), shared by every module |
+| 25 | No Redis (2026-12-02): sessions, sign-in flows and rate limits live in Postgres (`identity` schema, `circle_identity` only), one fewer hosted service. Rate-limit keys store hashes, never a raw IP or account id |
