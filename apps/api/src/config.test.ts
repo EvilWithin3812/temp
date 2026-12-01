@@ -16,6 +16,8 @@ describe('config', () => {
       PUBLIC_ORIGIN: 'http://localhost:5173',
       REDIS_URL: 'redis://localhost:6379',
       AUTH_MODE: 'off',
+      DB_POOL_MAX: 10,
+      ORIGIN_VERIFY_SECRET: undefined,
       MICROSOFT_CLIENT_ID: undefined,
       MICROSOFT_CLIENT_SECRET: undefined,
     });
@@ -40,9 +42,22 @@ describe('config', () => {
     expect(c.MICROSOFT_CLIENT_SECRET).toBeUndefined();
   });
 
+  const PROD = { ...REQUIRED, NODE_ENV: 'production', PUBLIC_ORIGIN: 'https://circle.example', ORIGIN_VERIFY_SECRET: 's' };
+
   it('refuses AUTH_MODE=dev in production', () => {
-    expect(() => loadConfig({ ...REQUIRED, AUTH_MODE: 'dev', NODE_ENV: 'production' })).toThrow(/AUTH_MODE=dev/);
-    expect(loadConfig({ ...REQUIRED, AUTH_MODE: 'off', NODE_ENV: 'production' }).AUTH_MODE).toBe('off');
+    expect(() => loadConfig({ ...PROD, AUTH_MODE: 'dev' })).toThrow(/AUTH_MODE=dev/);
+    expect(loadConfig({ ...PROD, AUTH_MODE: 'off' }).AUTH_MODE).toBe('off');
+  });
+
+  it('in production, needs the CloudFront secret and an https origin, but not the owner database URL', () => {
+    const { DATABASE_URL: _owner, ...appOnly } = PROD;
+    expect(loadConfig(appOnly).DATABASE_URL).toBeUndefined();
+    expect(() => loadConfig({ ...PROD, ORIGIN_VERIFY_SECRET: '' })).toThrow(/ORIGIN_VERIFY_SECRET/);
+    expect(() => loadConfig({ ...PROD, PUBLIC_ORIGIN: 'http://circle.example' })).toThrow(/PUBLIC_ORIGIN/);
+  });
+
+  it('reads the pool size', () => {
+    expect(loadConfig({ ...REQUIRED, DB_POOL_MAX: '2' }).DB_POOL_MAX).toBe(2);
   });
 
   it('rejects unknown auth modes', () => {
@@ -56,7 +71,6 @@ describe('config', () => {
     } catch (err) {
       message = (err as Error).message;
     }
-    expect(message).toMatch(/DATABASE_URL/);
     expect(message).toMatch(/CONTENT_DATABASE_URL/);
     expect(message).toMatch(/PUBLIC_ORIGIN/);
     expect(message).not.toContain('secret-password');

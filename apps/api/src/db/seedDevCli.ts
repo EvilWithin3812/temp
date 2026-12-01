@@ -12,6 +12,11 @@ if (config.NODE_ENV === 'production') {
   process.exit(1);
 }
 
+if (!config.DATABASE_URL) {
+  console.error('DATABASE_URL is not set. Check apps/api/.env.');
+  process.exit(1);
+}
+
 // The owner connection, for both identity and content tables.
 const pool = createPool(config.DATABASE_URL);
 try {

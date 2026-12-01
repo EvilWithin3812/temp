@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import type { Redis } from 'ioredis';
 import type { Config } from './config';
 import type { Services } from './container';
+import { cloudFrontOnly } from './http/cloudFront';
 import { errorHandler, notFound } from './http/errorHandler';
 import { originCheck } from './http/originCheck';
 import { requestLog } from './http/requestLog';
@@ -19,7 +20,7 @@ import { sportsRouter } from './modules/sports';
 import { threadsRouter } from './modules/threads';
 
 export interface AppDeps {
-  config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
+  config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'> & Partial<Pick<Config, 'ORIGIN_VERIFY_SECRET'>>;
   services: Services;
   /** Rate limits (per IP on sign-in, per account in the feed). */
   redis: Redis;
@@ -34,6 +35,8 @@ export interface AppDeps {
 export function createApp({ config, services, redis, log }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
+  // On AWS, only CloudFront may reach the API (localhost has no secret, so this is skipped).
+  if (config.ORIGIN_VERIFY_SECRET) app.use(cloudFrontOnly(config.ORIGIN_VERIFY_SECRET));
   app.use(helmet());
   app.use(cookieParser());
   app.use(express.json({ limit: '10kb' }));

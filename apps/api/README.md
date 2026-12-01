@@ -145,10 +145,12 @@ npm run db:migrate && npm run db:seed
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
 | `PORT` | `3000` | |
 | `PUBLIC_ORIGIN` | `http://localhost:5173` | The origin the browser sees. Microsoft redirect URI, post-sign-in redirects, Origin check |
-| `DATABASE_URL` | (required) | Owner connection: migrations and the dev seed only |
+| `DATABASE_URL` | (unset) | Owner connection: migrations and the dev seed only (both refuse to run without it). Never given to the API in production |
 | `IDENTITY_DATABASE_URL` | (required) | As `circle_identity` |
 | `CONTENT_DATABASE_URL` | (required) | As `circle_content` |
 | `REDIS_URL` | `redis://localhost:6379` | Sessions, sign-in flows, rate limits |
+| `DB_POOL_MAX` | `10` | Connections per pool (Lambda uses 2) |
+| `ORIGIN_VERIFY_SECRET` | (unset) | Production only: CloudFront's secret header; requests without it get 403. Required with `NODE_ENV=production`, which also needs an https `PUBLIC_ORIGIN` |
 | `AUTH_MODE` | `off` | `dev` also accepts `X-Dev-User` (no live session only) and enables `/api/dev/*`. Refused with `NODE_ENV=production` |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | (unset) | Both needed for real sign-in; otherwise it answers 503 |
 
@@ -156,12 +158,13 @@ Config errors name the bad variables, never their values.
 
 ## Code map
 
-- `src/server.ts`: reads config, opens the identity and content pools and Redis, starts the app.
+- `src/runtime.ts`: builds the app with its real connections (identity and content pools, Redis).
+- `src/server.ts`: localhost entry, a long-running server. `src/lambda.ts`: the AWS entry (secrets from SSM, see `infra/README.md`).
 - `src/app.ts`: `createApp({ config, services, redis, log })`. Middleware (helmet, cookies, 10kb
   JSON, request log, Origin check on non-GET), `/api/auth`, then `/api/*`.
 - `src/container.ts`: wires repositories → services (Postgres in the server, memory or Postgres in tests).
 - `src/http/`: `validate({ body, params, query })`, `AppError`, the one error handler
-  (`{ error: { code, message } }`), `originCheck`, `rateLimit`, `requestLog`.
+  (`{ error: { code, message } }`), `originCheck`, `cloudFrontOnly`, `rateLimit`, `requestLog`.
 - `src/modules/<module>/`: `routes` → `service` → `repository` (interface, Postgres, in-memory).
   Each module owns its tables; others import only its `index.ts`.
   - `auth`: Microsoft sign-in (PKCE), Redis sessions, `requireUser` (session, else dev header), `/api/dev`.

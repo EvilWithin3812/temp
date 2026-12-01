@@ -22,7 +22,7 @@ export const START = new Date('2026-11-01T10:00:00.000Z');
  * sign in with `X-Dev-User` (dev mode). Every response body is recorded in `bodies` for the
  * privacy scan. For real sessions, Postgres and Redis, use `test/harness.ts`.
  */
-export async function createHarness(opts: { authMode?: AuthMode } = {}) {
+export async function createHarness(opts: { authMode?: AuthMode; originVerifySecret?: string } = {}) {
   let nowMs = START.getTime();
   const clock = {
     now: () => new Date(nowMs),
@@ -31,7 +31,7 @@ export async function createHarness(opts: { authMode?: AuthMode } = {}) {
       nowMs += ms;
     },
   };
-  const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'dev' } as const;
+  const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'dev', ORIGIN_VERIFY_SECRET: opts.originVerifySecret } as const;
   const log = createLogger('silent');
   // Sessions and rate limits live in Redis. Most tests never send a session cookie or hit a
   // rate-limited route, so the client never connects. The feed's per-account limits do connect
