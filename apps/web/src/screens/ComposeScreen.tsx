@@ -5,10 +5,12 @@ import { Button, ChipGroup, Icon, IconButton, Screen, Segmented, Sheet, useToast
 import { cx } from '../lib/cx';
 import { plural } from '../lib/format';
 import {
-  addPollOption, checkDraft, emptyDraft, removePollOption, setPollOption, toggleAttachment, withPhotos, type ComposeDraft,
+  addPollOption, checkDraft, emptyDraft, removePollOption, setPollOption, toggleAttachment, withPhotos, withVideo, type ComposeDraft,
 } from '../features/feed/composeDraft';
 import { PhotoFileInput, PhotoStrip } from '../features/media/PhotoPicker';
 import { usePhotoUploads } from '../features/media/usePhotoUploads';
+import { VideoFileInput, VideoTile } from '../features/media/VideoPicker';
+import { useVideoUpload } from '../features/media/useVideoUpload';
 import { feedErrorText } from '../features/feed/feedErrors';
 import { useCreatePost } from '../features/feed/hooks';
 import { useMe } from '../features/session/hooks';
@@ -20,8 +22,9 @@ const POLL_LENGTH_OPTIONS = POLL_DAYS.map((d) => ({ value: String(d), label: plu
 
 /**
  * New post, Threads style: an avatar and a small "Anonymous ⌄" chip beside the text (the chip opens
- * Post as: Anonymous or enrollment number, and what stays private), flair, and up to 5 photos or a
- * poll. Photos upload as soon as they're picked; Post waits until every one is ready.
+ * Post as: Anonymous or enrollment number, and what stays private), flair, and up to 5 photos, one
+ * video or a poll. Photos upload as soon as they're picked; a video is first made into a 720p copy
+ * on the phone, then uploads with its cover. Post waits until all of it is ready.
  */
 export function ComposeScreen() {
   const navigate = useNavigate();
@@ -34,19 +37,32 @@ export function ComposeScreen() {
   const textId = useId();
   const photos = usePhotoUploads('post', POST_PHOTOS_MAX);
   const photoInput = useRef<HTMLInputElement>(null);
+  const video = useVideoUpload();
+  const videoInput = useRef<HTMLInputElement>(null);
 
   // Staff and faculty have no enrollment number, so they always post anonymously.
   const enrollment = me.data?.enrollment ?? null;
-  const check = checkDraft(draft, photos.gate);
+  const check = checkDraft(draft, photos.gate, video.gate);
   const length = draft.text.length;
   const leave = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
   const update = (patch: Partial<ComposeDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const pickPhotos = (files: File[]) => {
+    if (draft.attachment === 'video') video.remove();
     setDraft(withPhotos);
     photos.add(files);
   };
+  const pickVideo = (file: File) => {
+    if (draft.attachment === 'photo') photos.clear();
+    setDraft(withVideo);
+    video.pick(file);
+  };
+  const removeVideo = () => {
+    video.remove();
+    setDraft((d) => toggleAttachment(d, 'video'));
+  };
   const togglePoll = () => {
     if (draft.attachment === 'photo') photos.clear();
+    if (draft.attachment === 'video') video.remove();
     setDraft((d) => toggleAttachment(d, 'poll'));
   };
 
@@ -166,6 +182,8 @@ export function ComposeScreen() {
               onRemoved={(left) => left === 0 && setDraft((d) => toggleAttachment(d, 'photo'))}
             />
           )}
+
+          {draft.attachment === 'video' && <VideoTile upload={video} onRemove={removeVideo} />}
         </div>
 
         <footer className={s.footer}>
@@ -179,6 +197,14 @@ export function ComposeScreen() {
               aria-pressed={draft.attachment === 'photo'}
               disabled={!photos.canAdd}
               onClick={() => photoInput.current?.click()}
+            />
+            <VideoFileInput ref={videoInput} onPick={pickVideo} />
+            <IconButton
+              icon="video"
+              label="Add video"
+              className={s.tool}
+              aria-pressed={draft.attachment === 'video'}
+              onClick={() => videoInput.current?.click()}
             />
             <IconButton
               icon="poll"

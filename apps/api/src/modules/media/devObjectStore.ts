@@ -3,8 +3,9 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
-import { finalKey, rawKey, UUID_PATTERN } from './keys';
+import { EXTENSION_PATTERN, finalKey, UUID_PATTERN } from './keys';
 import type { ObjectStore } from './objectStore';
+import type { MediaKind } from './types';
 
 /** Path of the dev-only upload route (`routes.ts` → `localUploadRouter`), under `/api`. */
 export const LOCAL_UPLOAD_PATH = '/api/media/local-upload';
@@ -19,19 +20,19 @@ export const LOCAL_UPLOAD_PATH = '/api/media/local-upload';
 export interface DevObjectStore extends ObjectStore {
   /** Stores a raw upload sent to a `presignUpload` link. 403 bad/used/expired link, 400 wrong type or size. */
   acceptUpload(mediaId: string, token: string, contentType: string | undefined, body: Buffer): Promise<void>;
-  /** The clean copy of a photo (what `/media/<id>.jpg` serves), or null. */
-  readPublic(mediaId: string): Promise<Buffer | null>;
+  /** The checked copy (what `/media/<id>.jpg` or `/media/<id>.mp4` serves), or null. */
+  readPublic(mediaId: string, kind: MediaKind): Promise<Buffer | null>;
 }
 
-/** Raw bytes by key. Keys are only ever `uploads/<uuid>.jpg` or `media/<uuid>.jpg`. */
+/** Raw bytes by key. Keys are only ever `uploads/<uuid>.<jpg|mp4>` or `media/<uuid>.<jpg|mp4>`. */
 interface Backend {
   read(key: string): Promise<Buffer | null>;
   write(key: string, body: Buffer): Promise<void>;
   remove(key: string): Promise<void>;
 }
 
-const KEY = new RegExp(`^(uploads|media)/${UUID_PATTERN}\\.jpg$`);
-const RAW_KEY = new RegExp(`^uploads/(${UUID_PATTERN})\\.jpg$`);
+const KEY = new RegExp(`^(uploads|media)/${UUID_PATTERN}\\.(${EXTENSION_PATTERN})$`);
+const RAW_KEY = new RegExp(`^uploads/(${UUID_PATTERN})\\.(${EXTENSION_PATTERN})$`);
 
 function checkedKey(key: string): string {
   if (!KEY.test(key)) throw new Error('Not a media key');
@@ -53,26 +54,31 @@ function createDevObjectStore(backend: Backend, now: Clock): DevObjectStore {
   return {
     async presignUpload(key, { contentType, bytes, expiresInSec }) {
       const mediaId = RAW_KEY.exec(checkedKey(key))?.[1];
-      if (!mediaId) throw new Error('Uploads go to uploads/<id>.jpg');
+      if (!mediaId) throw new Error('Uploads go to uploads/<id>.<ext>');
       const token = randomBytes(32).toString('base64url');
       pending.set(token, { key, contentType, bytes, expiresAt: now().getTime() + expiresInSec * 1000 });
       return { url: `${LOCAL_UPLOAD_PATH}/${mediaId}?token=${token}`, headers: { 'Content-Type': contentType } };
     },
     get: async (key) => backend.read(checkedKey(key)),
     put: async (key, body) => backend.write(checkedKey(key), body),
+    async copy(from, to) {
+      const body = await backend.read(checkedKey(from));
+      if (!body) throw new Error('Nothing to copy');
+      await backend.write(checkedKey(to), body);
+    },
     delete: async (key) => backend.remove(checkedKey(key)),
 
     async acceptUpload(mediaId, token, contentType, body) {
       const upload = pending.get(token);
-      if (!upload || upload.key !== rawKey(mediaId)) throw badLink();
+      if (!upload || RAW_KEY.exec(upload.key)?.[1] !== mediaId) throw badLink();
       pending.delete(token);
       if (upload.expiresAt <= now().getTime()) throw badLink();
-      if (contentType !== upload.contentType) throw new AppError('invalid', `Send the photo as ${upload.contentType}.`);
-      if (body.length !== upload.bytes) throw new AppError('invalid', 'The photo is not the size this link was made for.');
+      if (contentType !== upload.contentType) throw new AppError('invalid', `Send the file as ${upload.contentType}.`);
+      if (body.length !== upload.bytes) throw new AppError('invalid', 'The file is not the size this link was made for.');
       await backend.write(upload.key, body);
     },
 
-    readPublic: async (mediaId) => backend.read(checkedKey(finalKey(mediaId))),
+    readPublic: async (mediaId, kind) => backend.read(checkedKey(finalKey(mediaId, kind))),
   };
 }
 

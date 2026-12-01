@@ -1,6 +1,6 @@
 import {
   authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, post, reply,
-  ride, uploadTicket, type AuthSession, type CreateUploadInput,
+  ride, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
   type CreateReplyInput, type CreateRideInput,
 } from '@circle/shared';
@@ -111,7 +111,7 @@ function errorBody(text: string): { code?: unknown; message?: unknown } | undefi
  * only permission; locally it's the API's same-origin `/api/media/local-upload/…`. XHR rather
  * than fetch, because only XHR reports upload progress.
  */
-function putFile(url: string, headers: Record<string, string>, body: Blob, onProgress?: (fraction: number) => void): Promise<void> {
+function putFile(url: string, headers: Record<string, string>, body: Blob, noun: string, onProgress?: (fraction: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
@@ -124,11 +124,18 @@ function putFile(url: string, headers: Record<string, string>, body: Blob, onPro
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) return resolve();
       const error = errorBody(xhr.responseText);
-      reject(new ApiError(toApiErrorCode(error?.code, xhr.status), typeof error?.message === 'string' ? error.message : "Couldn't upload the photo. Try again."));
+      reject(new ApiError(toApiErrorCode(error?.code, xhr.status), typeof error?.message === 'string' ? error.message : `Couldn't upload the ${noun}. Try again.`));
     };
-    xhr.onerror = () => reject(new ApiError('unavailable', "Couldn't upload the photo. Check your connection."));
+    xhr.onerror = () => reject(new ApiError('unavailable', `Couldn't upload the ${noun}. Check your connection.`));
     xhr.send(body);
   });
+}
+
+/** What an upload is, from the file's type: an MP4 (the phone-made video copy) is a video, anything else a JPEG photo. */
+function uploadInput(file: Blob, purpose: MediaPurpose): CreateUploadInput {
+  if (file.type !== 'video/mp4') return { kind: 'photo', contentType: 'image/jpeg', bytes: file.size, purpose };
+  if (purpose !== 'post') throw new ApiError('invalid', 'Videos go with feed posts only.');
+  return { kind: 'video', contentType: 'video/mp4', bytes: file.size, purpose };
 }
 
 /** Dev accounts the local backend accepts in `X-Dev-User` (only when it runs with AUTH_MODE=dev). */
@@ -255,11 +262,11 @@ export function createHttpApi(baseUrl: string): CircleApi {
     },
     media: {
       upload: async (file, purpose, onProgress) => {
-        const input: CreateUploadInput = { kind: 'photo', contentType: 'image/jpeg', bytes: file.size, purpose };
+        const input = uploadInput(file, purpose);
         const ticket = await request('POST', '/media/uploads', uploadTicket, input);
         // A relative link (local API) is on the API's origin, which may not be the page's.
         const uploadUrl = new URL(ticket.uploadUrl, new URL(root, window.location.href)).href;
-        await putFile(uploadUrl, ticket.headers, file, onProgress);
+        await putFile(uploadUrl, ticket.headers, file, input.kind, onProgress);
         return request('POST', `/media/${id(ticket.mediaId)}/complete`, mediaReady);
       },
     },

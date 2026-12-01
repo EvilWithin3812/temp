@@ -110,6 +110,12 @@ describe('AppStack', () => {
     }
   });
 
+  it('gives the API 512 MB and 30 s: enough to read and check a 40 MB video upload', () => {
+    const fn = apiFunction(template);
+    expect(fn.Properties.MemorySize).toBe(512);
+    expect(fn.Properties.Timeout).toBe(30);
+  });
+
   it('keeps API logs for 14 days', () => {
     template.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 14 });
   });
@@ -151,6 +157,22 @@ describe('AppStack', () => {
     const origin = (config.Origins as Record<string, unknown>[]).find((o) => o.Id === media.TargetOriginId)!;
     expect(JSON.stringify(origin.DomainName)).toContain('MediaBucket');
     expect(origin.OriginAccessControlId).toBeDefined();
+  });
+
+  it('serves videos from /media/* too: no extension filter, function or header policy that would block Range', () => {
+    const dist = only(template, 'AWS::CloudFront::Distribution');
+    const config = dist.Properties.DistributionConfig as Record<string, unknown>;
+    const behaviors = (config.CacheBehaviors as Record<string, unknown>[]).filter((b) =>
+      String(b.PathPattern).startsWith('/media'),
+    );
+    // One behavior for every file under /media (jpg and mp4), not one per image type.
+    expect(behaviors.map((b) => b.PathPattern)).toEqual(['/media/*']);
+    const media = behaviors[0]!;
+    // CloudFront answers Range requests from S3 origins itself; nothing here may strip or rewrite them.
+    expect(media.FunctionAssociations).toBeUndefined();
+    expect(media.LambdaFunctionAssociations).toBeUndefined();
+    expect(media.OriginRequestPolicyId).toBeUndefined();
+    expect(media.CachePolicyId).toBe(CACHING_OPTIMIZED_ID);
   });
 
   it('exposes the API through an unauthenticated function URL', () => {

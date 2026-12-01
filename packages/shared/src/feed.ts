@@ -105,7 +105,7 @@ export const POST_PHOTOS_MAX = 5;
 
 /**
  * Photos or one video on a post (output). Photos are uploaded through `./media` and attached with
- * `CreatePostInput.photoIds`; video uploads come next.
+ * `CreatePostInput.photoIds`; a video and its cover with `CreatePostInput.video`.
  * `durationSec` drives the duration pill; `posterUrl` shows before the video plays.
  */
 export const postMedia = z.discriminatedUnion('kind', [
@@ -165,6 +165,8 @@ export const createPostInput = z
     imageLabel: z.string().optional(),
     /** Ready photo uploads (`./media`), in order. Not with a poll. */
     photoIds: z.array(z.uuid()).min(1).max(POST_PHOTOS_MAX).optional(),
+    /** One ready video upload and its cover (a ready photo upload). Not with photos or a poll. */
+    video: z.object({ mediaId: z.uuid(), posterId: z.uuid() }).optional(),
     pollOptions: z.array(z.string().trim().min(1).max(60)).min(POLL_MIN_OPTIONS).max(POLL_MAX_OPTIONS).optional(),
     /** Only with `pollOptions`; default 1. */
     pollDays: pollDays.optional(),

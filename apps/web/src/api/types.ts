@@ -173,14 +173,15 @@ export interface CircleApi {
     contact(itemId: string, answer?: string): Promise<{ conversationId: string }>;
   };
   /**
-   * Photo uploads for posts and listings (backend `media` module, `@circle/shared` → media).
-   * Attach the ready `mediaId`s as `photoIds` when creating the post or listing.
+   * Photo and video uploads (backend `media` module, `@circle/shared` → media). Attach ready
+   * photos as `photoIds` (posts, listings), or a video and its cover photo as `video` (posts).
    */
   media: {
     /**
-     * Uploads one photo already shrunk on the phone (a JPEG from `lib/shrinkPhoto`): asks for an
-     * upload link, sends the file there, then has the API clean it. `onProgress` gets 0–1 while the
-     * file is sent. `invalid` if too big, `rate_limited` past the daily photo limit.
+     * Uploads one file made on the phone: a JPEG from `lib/shrinkPhoto` (a photo), or an MP4 from
+     * `lib/prepareVideo` (a video, `purpose` 'post' only; the kind follows the blob's type). Asks
+     * for an upload link, sends the file there, then has the API check and clean it. `onProgress`
+     * gets 0–1 while the file is sent. `invalid` if too big, `rate_limited` past the daily limit.
      */
     upload(file: Blob, purpose: MediaPurpose, onProgress?: (fraction: number) => void): Promise<MediaReady>;
   };

@@ -1,5 +1,5 @@
 import {
-  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, VIDEO_MAX_BYTES, VIDEO_MAX_SEC, VIDEOS_PER_DAY, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
   type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type MediaPurpose, type Me, type Notification, type NotificationKind, type PollView, type Post, type PublicAuthor, type Reply,
   type ReplySort, type Ride,
 } from '@circle/shared';
@@ -41,16 +41,21 @@ interface MockOptions {
   replies?: (seeded: ReplyRow[]) => ReplyRow[];
   /** Tests: adjust the signed-in account (e.g. make it staff). */
   me?: (signedIn: Me) => Me;
+  /** Length reported for uploaded videos when the browser can't read it from the file (jsdom). Default 15 s. */
+  videoDurationSec?: number;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** An uploaded photo (the backend's `media_uploads`): usable once, by its uploader, for its purpose. */
+/** An uploaded photo or video (the backend's `media_uploads`): usable once, by its uploader, for its purpose. */
 interface MediaRow {
+  kind: 'photo' | 'video';
   purpose: MediaPurpose;
   url: string;
   used: boolean;
+  /** Videos only. */
+  durationSec?: number;
 }
 
 /** Bell titles: they name the kind, never who replied. */
@@ -91,8 +96,9 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     postTimes: [] as number[],
     replyTimes: [] as number[],
     upvoteTimes: [] as number[],
-    /** When I uploaded photos (ms), for the daily photo limit. */
+    /** When I uploaded photos and videos (ms), for the daily limits. */
     photoTimes: [] as number[],
+    videoTimes: [] as number[],
     /** Uploaded photos by media id (the mock has one signed-in person, so they're all mine). */
     media: new Map<string, MediaRow>(),
     pending: null as PendingDetails | null,
@@ -292,8 +298,17 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   /** The ready photos behind `photoIds`, checked but not used up yet (see `attachMedia`). */
   const readyMedia = (photoIds: string[] | undefined, purpose: MediaPurpose): MediaRow[] => {
     const rows = (photoIds ?? []).map((mediaId) => db.media.get(mediaId));
-    if (rows.some((r) => !r || r.used || r.purpose !== purpose)) throw new ApiError('invalid', "A photo didn't upload. Remove it and try again.");
+    if (rows.some((r) => !r || r.used || r.kind !== 'photo' || r.purpose !== purpose)) throw new ApiError('invalid', "A photo didn't upload. Remove it and try again.");
     return rows as MediaRow[];
+  };
+  /** The ready video and cover behind `CreatePostInput.video`, checked but not used up yet. */
+  const readyVideo = (ids: { mediaId: string; posterId: string } | undefined): { video: MediaRow; poster: MediaRow } | null => {
+    if (!ids) return null;
+    const video = db.media.get(ids.mediaId);
+    const poster = db.media.get(ids.posterId);
+    const usable = (r: MediaRow | undefined, kind: MediaRow['kind']) => r && !r.used && r.kind === kind && r.purpose === 'post';
+    if (!usable(video, 'video') || !usable(poster, 'photo')) throw new ApiError('invalid', "The video didn't upload. Remove it and try again.");
+    return { video: video!, poster: poster! };
   };
   const attachMedia = (rows: MediaRow[]): string[] => rows.map((r) => ((r.used = true), r.url));
 
@@ -502,9 +517,13 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       create: async (input) => {
         const me = requireMe();
         const photos = readyMedia(input.photoIds, 'post');
-        if (photos.length && input.pollOptions) throw new ApiError('invalid', 'A post has photos or a poll, not both.');
+        const video = readyVideo(input.video);
+        if ([photos.length > 0, video !== null, input.pollOptions !== undefined].filter(Boolean).length > 1) {
+          throw new ApiError('invalid', 'A post has photos, a video or a poll, only one of them.');
+        }
         takeFromLimit(db.postTimes, FEED_LIMITS.postsPerHour);
         const photoUrls = attachMedia(photos);
+        const [videoUrl, posterUrl] = video ? attachMedia([video.video, video.poster]) : [];
         const row: PostRow = {
           id: id('p'), status: 'published', authorId: ME_AUTHOR_ID,
           // Staff and faculty have no enrollment number to show.
@@ -513,7 +532,9 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
           createdAt: now().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
           media: photoUrls.length
             ? { kind: 'photos', photos: photoUrls.map((url, i) => ({ url, alt: `Photo ${i + 1} of ${photoUrls.length}` })) }
-            : undefined,
+            : video && videoUrl && posterUrl
+              ? { kind: 'video', url: videoUrl, posterUrl, durationSec: video.video.durationSec ?? 0, alt: 'Video' }
+              : undefined,
           poll: input.pollOptions
             ? {
                 endsAt: new Date(now().getTime() + (input.pollDays ?? 1) * 24 * HOUR_MS).toISOString(),
@@ -922,18 +943,29 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       },
     },
 
-    // Upload → ready in one step. The photo is shown from an object URL; where there's none, it gets a
-    // `/media/…` path like the backend's.
+    // Upload → ready in one step. The file is shown from an object URL; where there's none, it gets a
+    // `/media/…` path like the backend's. An MP4 is a video (posts only), anything else a photo.
     media: {
       upload: async (file, purpose, onProgress) => {
         requireMe();
-        if (file.size > PHOTO_MAX_BYTES) throw new ApiError('invalid', 'That photo is too large. Try another one.');
-        takeFromLimit(db.photoTimes, PHOTOS_PER_DAY, DAY_MS);
+        const kind = file.type === 'video/mp4' ? 'video' : 'photo';
         const mediaId = crypto.randomUUID();
-        const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : `/media/${mediaId}.jpg`;
-        db.media.set(mediaId, { purpose, url, used: false });
+        const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : `/media/${mediaId}.${kind === 'video' ? 'mp4' : 'jpg'}`;
+        if (kind === 'photo') {
+          if (file.size > PHOTO_MAX_BYTES) throw new ApiError('invalid', 'That photo is too large. Try another one.');
+          takeFromLimit(db.photoTimes, PHOTOS_PER_DAY, DAY_MS);
+          db.media.set(mediaId, { kind, purpose, url, used: false });
+          onProgress?.(1);
+          return wait({ mediaId, kind, url, width: 1, height: 1 });
+        }
+        if (purpose !== 'post') throw new ApiError('invalid', 'Videos go with feed posts only.');
+        if (file.size > VIDEO_MAX_BYTES) throw new ApiError('invalid', 'This video is too big. Try a shorter one.');
+        takeFromLimit(db.videoTimes, VIDEOS_PER_DAY, DAY_MS);
+        const durationSec = (await readVideoDuration(file)) ?? options.videoDurationSec ?? 15;
+        if (durationSec > VIDEO_MAX_SEC) throw new ApiError('invalid', 'Videos can be up to 2 minutes.');
+        db.media.set(mediaId, { kind, purpose, url, used: false, durationSec });
         onProgress?.(1);
-        return wait({ mediaId, url, width: 1, height: 1 });
+        return wait({ mediaId, kind, url, width: 1, height: 1, durationSec });
       },
     },
 
@@ -949,4 +981,24 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
 
 function sum(options: Array<{ votes: number }>): number {
   return options.reduce((acc, o) => acc + o.votes, 0);
+}
+
+/** A video's length from the browser's own `<video>` (the API reads it from the file). Undefined where it can't (jsdom). */
+function readVideoDuration(file: Blob): Promise<number | undefined> {
+  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return Promise.resolve(undefined);
+  const el = document.createElement('video');
+  if (!el.canPlayType(file.type)) return Promise.resolve(undefined);
+  const url = URL.createObjectURL(file);
+  return new Promise((resolve) => {
+    const done = (value: number | undefined) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(undefined), 3000);
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : undefined);
+    el.onerror = () => done(undefined);
+    el.src = url;
+  });
 }

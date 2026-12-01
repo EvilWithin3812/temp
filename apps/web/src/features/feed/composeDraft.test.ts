@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPollOption, checkDraft, emptyDraft, removePollOption, setPollOption, toggleAttachment, withPhotos, type ComposeDraft } from './composeDraft';
+import { addPollOption, checkDraft, emptyDraft, removePollOption, setPollOption, toggleAttachment, withPhotos, withVideo, type ComposeDraft } from './composeDraft';
 
 const ID1 = '0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60';
 const ID2 = '7c1e2d3f-5b6a-4d7e-8f90-a1b2c3d4e5f6';
@@ -45,6 +45,18 @@ describe('compose draft', () => {
     expect(checkDraft({ ...d, pollDays: 7 })).toMatchObject({ ok: true, input: { pollDays: 7 } });
     d = removePollOption(removePollOption(removePollOption(d, 3), 1), 0);
     expect(d.pollOptions).toEqual(['A', 'C']);
+  });
+
+  it('waits for the video and its cover, then sends both ids and no photos', () => {
+    const video = withVideo(draft({ text: 'clip', flair: 'meme' }));
+    expect(checkDraft(video, undefined, { ok: false, missing: 'Preparing video…' })).toEqual({ ok: false, missing: 'Preparing video…' });
+    expect(checkDraft(video, { ok: true, ids: [ID1] }, { ok: true, video: { mediaId: ID1, posterId: ID2 } })).toEqual({
+      ok: true,
+      input: { flair: 'meme', text: 'clip', anonymous: true, video: { mediaId: ID1, posterId: ID2 } },
+    });
+    // A video still preparing doesn't matter once photos replaced it.
+    expect(checkDraft(withPhotos(video), { ok: true, ids: [ID1] }, { ok: false, missing: 'Preparing video…' })).toMatchObject({ ok: true, input: { photoIds: [ID1] } });
+    expect(withVideo(toggleAttachment(emptyDraft, 'poll')).attachment).toBe('video');
   });
 
   it('photo and poll replace each other', () => {

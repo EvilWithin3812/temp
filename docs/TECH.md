@@ -155,8 +155,9 @@ Each one changes only through its owning module. Store the state as a single `st
 | Reply | `published → removed` (author deletes, or an admin; shows "deleted", children stay; can still be answered, not upvoted). Anonymous repliers carry no label. Owner: `apps/api/src/modules/threads/replyState.ts` |
 | Post video (web) | Playback `paused ⇄ playing` (never autoplays: starts paused on its poster, tap or the play button plays, tap again pauses; pauses itself when scrolled off screen) and sound `off ⇄ on` (the pill). Owner: `apps/web/src/features/feed/PostMedia.tsx` |
 | Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `apps/api/src/modules/polls/pollState.ts` |
-| Media upload | `requested` (upload link issued) `→ ready` (cleaned copy stored) `→ attached` (to one post or listing). `requested` older than 24 h is swept on the next upload request; deleting a post deletes its photos (files and rows). Videos: next step. Owner: `apps/api/src/modules/media/mediaState.ts` |
+| Media upload | `requested` (upload link issued) `→ ready` (cleaned copy stored) `→ attached` (to one post or listing). anything never attached (`requested` or `ready`) older than 24 h is swept on the next upload request; deleting a post deletes its media (files and rows). Videos share this lifecycle (`kind`); a video is attached with its cover photo to one post (`post_media` positions 0 and 1). Owner: `apps/api/src/modules/media/mediaState.ts` |
 | Photo upload (web) | Per picked photo: `shrinking → uploading → ready`; `shrinking → failed` (can't decode: remove only); `uploading → failed → uploading` (Retry keeps the shrunk copy); removed from any state. A post or listing submits only when every photo is `ready`. Owner: `apps/web/src/features/media/photoUploads.ts` |
+| Video upload (web) | One per post: `preparing → uploading → ready`; `preparing → failed` (too long, too big, unreadable, or the phone can't encode: remove only); `uploading → failed → uploading` (Retry keeps the prepared copy and cover, re-sends only what didn't upload); removed or replaced from any state. `uploading` sends the cover (a photo upload) and the video. Post submits only when `ready`. Owner: `apps/web/src/features/media/videoUpload.ts` |
 | Notification | `unread → read` (bell opened; stored as `read_at`). Created for a reply to my post or my reply (one per reply, never for my own) and, once, when my poll ends (lazily, when I open the bell). Owner: `apps/api/src/modules/notifications/notificationState.ts` |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (owner), → `completed` (time passed). `full` when the owner + accepted riders fill `seatsTotal` (which counts the owner). Taking the last seat auto-declines every waiting request (`declinedBecauseFull`). Rides more than 2 h past departure drop out of the list. Owner: `apps/api/src/modules/rides` |
 | Seat request | One per (ride, rider): `requested → accepted / declined / withdrawn`; `accepted → left` (the rider leaves before departure; frees the seat, a `full` ride goes back to `open`); `declined / withdrawn / left → requested` while the ride is `open`. Owner accepts or declines; rider withdraws or leaves. Accept and leave run under a row lock on the ride. Owner: `apps/api/src/modules/rides` |
@@ -260,7 +261,7 @@ feed. Endpoints are added to this doc as each step is built.
     supported, or encoding fails, it uploads the original (max 1 GB, multipart, resumable) and the
     video Lambda (ffmpeg) makes the copy and deletes the original.
   - **New posts ↑:** the web app polls about every 30 s for a count of newer posts; no sockets.
-- **Limits (per account):** posts 5/h, replies 60/h, photos 15/day, videos 5/day, upvotes 300/h.
+- **Limits (per account):** posts 5/h, replies 60/h, photos 15/day, videos 3/day, upvotes 300/h.
 - **Feed API** (build steps 1–3: posts, replies, polls). Router at `/api/feed`, every route signed in. Shapes from
   `packages/shared/src/feed.ts` (`feedQuery`, `createPostInput`, `post`, `feedPage`).
 
@@ -269,8 +270,8 @@ feed. Endpoints are added to this doc as each step is built.
 | `GET /api/feed/posts?sort&flair&q&cursor` | → `FeedPage` (20 posts, `nextCursor`, `asOf` = server time) | Published only. `hot`: `hot_score` desc; `new`: `created_at` desc (then id). `cursor` = the last post's (key, id), opaque; bad cursor 400. `q`: case-insensitive "contains" (ILIKE, no index yet) |
 | `GET /api/feed/posts/:id` | → `Post` | 404 unknown or removed |
 | `POST /api/feed/posts` | `CreatePostInput` → 201 `Post` | Staff and faculty always anonymous (server). Up to 5 `photoIds` (ready, yours, unused) or a poll, not both. 5 per hour per account |
-| `POST /api/media/uploads` | `CreateUploadInput` → 201 `UploadTicket` | Signed in; 15 per day per account. PUT the JPEG to `uploadUrl` with `headers` within 10 minutes |
-| `POST /api/media/:id/complete` | → `MediaReady` | Uploader only (404); 409 before upload; 400 not a JPEG, > 2 MB or > 1600 px. Strips metadata; idempotent |
+| `POST /api/media/uploads` | `CreateUploadInput` → 201 `UploadTicket` | Signed in; photos 15/day, videos 3/day per account. PUT the file to `uploadUrl` with `headers` within 10 minutes |
+| `POST /api/media/:id/complete` | → `MediaReady` | Uploader only (404); 409 before upload. Photos: 400 not a JPEG, > 2 MB or > 1600 px; metadata stripped. Videos: 400 not an MP4, location atoms or XMP, > 2 min, > 720p or > 40 MB; length read from `mvhd`. Idempotent |
 | `DELETE /api/feed/posts/:id` | → 204 | Author only (403); `published → removed`, gone for everyone |
 | `PUT` · `DELETE /api/feed/posts/:id/upvote` | → `Post` | Idempotent on/off; upvotes and `hot_score` change in one transaction. 300 per hour per account |
 | `PUT` · `DELETE /api/feed/posts/:id/save` | → `Post` | Idempotent on/off; 404 on a removed post (unsaving still deletes the save) |

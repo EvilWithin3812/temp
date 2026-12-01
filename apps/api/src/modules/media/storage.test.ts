@@ -20,11 +20,17 @@ describe('media storage', () => {
       const { objects, local } = createMediaStorage({ MEDIA_BUCKET: undefined, MEDIA_DIR: dir }, systemClock);
       expect(local).toBe(objects);
       await objects.put(`media/${ID}.jpg`, Buffer.from([0xff, 0xd8]), { contentType: 'image/jpeg', cacheControl: 'x' });
-      expect(await local!.readPublic(ID)).toEqual(Buffer.from([0xff, 0xd8]));
+      expect(await local!.readPublic(ID, 'photo')).toEqual(Buffer.from([0xff, 0xd8]));
       await objects.delete(`media/${ID}.jpg`);
       await objects.delete(`media/${ID}.jpg`); // idempotent
       expect(await objects.get(`media/${ID}.jpg`)).toBeNull();
       await expect(objects.get('../secrets.jpg')).rejects.toThrow('Not a media key');
+      // Videos: .mp4 keys, copied inside the store.
+      await objects.put(`uploads/${ID}.mp4`, Buffer.from('ftyp'), { contentType: 'video/mp4', cacheControl: 'x' });
+      await objects.copy(`uploads/${ID}.mp4`, `media/${ID}.mp4`, { contentType: 'video/mp4', cacheControl: 'x' });
+      expect(await local!.readPublic(ID, 'video')).toEqual(Buffer.from('ftyp'));
+      expect(await objects.get(`uploads/${ID}.mp4`)).toEqual(Buffer.from('ftyp')); // copy keeps the source
+      await expect(objects.get(`media/${ID}.mov`)).rejects.toThrow('Not a media key');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

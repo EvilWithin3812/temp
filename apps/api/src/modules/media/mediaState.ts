@@ -7,9 +7,13 @@ import { AppError } from '../../http/errors';
  *   requested → ready → attached
  *
  * - requested: an upload link was issued; the file may not be there yet.
- * - ready: the API checked the JPEG, stripped its metadata and stored the clean copy.
- * - attached: used by exactly one post or listing; final.
- * A `requested` upload older than `UNFINISHED_UPLOAD_TTL_MS` is swept (row and raw object).
+ * - ready: the API checked the file and stored the copy it serves (photos: JPEG, metadata
+ *   stripped; videos: MP4 with no location atoms, duration read from the file).
+ * - attached: used by exactly one post or listing; final. A video is attached together with its
+ *   cover photo, to one post.
+ * Photos and videos share this lifecycle (`kind` on the row).
+ * An upload never attached (`requested` or `ready`) older than `UNFINISHED_UPLOAD_TTL_MS` is swept
+ * (row and its raw or served object).
  * Deleting a post deletes its media (rows and objects), whatever their status.
  */
 export type MediaStatus = 'requested' | 'ready' | 'attached';
@@ -20,7 +24,7 @@ export const MEDIA_TRANSITIONS: Readonly<Record<MediaStatus, readonly MediaStatu
   attached: [],
 };
 
-/** Unfinished uploads (still `requested`) are swept after a day. */
+/** Uploads never attached (still `requested` or `ready`) are swept after a day. */
 export const UNFINISHED_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function canTransitionMedia(from: MediaStatus, to: MediaStatus): boolean {

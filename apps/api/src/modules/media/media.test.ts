@@ -79,15 +79,18 @@ describe('upload tickets', () => {
     expect((await h.post('/api/media/uploads', KABIR, uploadInput())).status).toBe(201);
   });
 
-  it('sweeps unfinished uploads older than a day (rows and raw files) on the next request', async () => {
+  it('sweeps uploads never posted (unfinished or ready) older than a day, rows and files, on the next request', async () => {
     const old = await ticketFor(KABIR);
     await putFile(old, gpsJpeg());
-    const done = await uploadPhoto(KABIR);
-    h.clock.advance(24 * HOUR);
+    const unused = await uploadPhoto(KABIR); // ready, but the post was never made
+    h.clock.advance(24 * HOUR + 1000);
+    const fresh = await uploadPhoto(KABIR); // ready, still within a day
     await ticketFor(AARAV);
     expect(await h.repos.media.findById(old.mediaId)).toBeNull();
     expect(h.objects.keys()).not.toContain(`uploads/${old.mediaId}.jpg`);
-    expect(await h.repos.media.findById(done.mediaId)).toMatchObject({ status: 'ready' });
+    expect(await h.repos.media.findById(unused.mediaId)).toBeNull();
+    expect(h.objects.keys()).not.toContain(`media/${unused.mediaId}.jpg`);
+    expect(await h.repos.media.findById(fresh.mediaId)).toMatchObject({ status: 'ready' });
   });
 });
 
@@ -112,7 +115,7 @@ describe('complete', () => {
   it('strips EXIF (GPS, camera) and serves the clean copy at /media/<id>.jpg', async () => {
     expect(gpsJpeg().toString('latin1')).toMatch(/Exif[\s\S]*Kabir Phone 12/);
     const ready = await uploadPhoto(KABIR);
-    expect(ready).toEqual({ mediaId: ready.mediaId, url: `/media/${ready.mediaId}.jpg`, width: 8, height: 6 });
+    expect(ready).toEqual({ mediaId: ready.mediaId, kind: 'photo', url: `/media/${ready.mediaId}.jpg`, width: 8, height: 6 });
     // The raw upload is gone; only the clean copy is kept.
     expect(h.objects.keys()).toEqual([`media/${ready.mediaId}.jpg`]);
 

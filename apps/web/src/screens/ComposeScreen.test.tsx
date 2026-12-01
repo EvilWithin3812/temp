@@ -6,6 +6,7 @@ import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 import type * as Shrink from '../lib/shrinkPhoto';
+import type * as Prepare from '../lib/prepareVideo';
 
 // jsdom can't decode or draw images: shrinking hands the file back as a JPEG (lib/shrinkPhoto has its own tests).
 vi.mock('../lib/shrinkPhoto', async (importOriginal) => ({
@@ -13,7 +14,19 @@ vi.mock('../lib/shrinkPhoto', async (importOriginal) => ({
   shrinkPhoto: async (file: Blob) => new Blob([file], { type: 'image/jpeg' }),
 }));
 
+// jsdom has no WebCodecs or canvas: each test decides how preparing a video goes (lib/prepareVideo has its own tests).
+const videoPrep = vi.hoisted(() => ({
+  run: async (_file: Blob, _onProgress?: (p: number) => void): Promise<unknown> => undefined,
+}));
+vi.mock('../lib/prepareVideo', async (importOriginal) => ({
+  ...(await importOriginal<typeof Prepare>()),
+  prepareVideo: (file: Blob, onProgress?: (p: number) => void) => videoPrep.run(file, onProgress),
+  videoCover: async () => new Blob(['cover'], { type: 'image/jpeg' }),
+}));
+const prepared = { blob: new Blob(['mp4'], { type: 'video/mp4' }), durationSec: 42, width: 1280, height: 720 };
+
 const png = (name: string) => new File([name], `${name}.png`, { type: 'image/png' });
+const mov = () => new File(['raw'], 'clip.mov', { type: 'video/quicktime' });
 
 describe('Compose', () => {
   it('names what is missing on the Post button until the post is valid', async () => {
@@ -171,6 +184,109 @@ describe('Compose', () => {
     expect(screen.queryByRole('group', { name: /^Photos,/ })).not.toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Poll options' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add photos' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('prepares a video on the phone, uploads it with its cover, and posts it', async () => {
+    let finish = () => {};
+    videoPrep.run = (_file, onProgress) => new Promise((resolve) => {
+      onProgress?.(0.4);
+      finish = () => resolve(prepared);
+    });
+    const { user } = renderApp({ path: '/compose', api: createMockApi({ signedIn: true, videoDurationSec: 42 }) });
+    await user.type(await screen.findByLabelText('Post text'), 'Fest rehearsal tonight');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Meme' }));
+    await user.upload(screen.getByTestId('video-input'), mov());
+
+    expect(screen.getByRole('button', { name: 'Add video' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('group', { name: 'Video, preparing' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Preparing video…' })).toBeDisabled();
+    await act(async () => finish());
+    const tile = await screen.findByRole('group', { name: 'Video, ready' });
+    expect(within(tile).getByText('0:42')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+
+    expect(await screen.findByText('Posted')).toBeInTheDocument();
+    const card = await screen.findByRole('article', { name: /Fest rehearsal/ });
+    const video = card.querySelector('video');
+    // The uploaded video, shown on its uploaded cover.
+    expect(video?.getAttribute('src')).toBeTruthy();
+    expect(video?.getAttribute('poster')).toBeTruthy();
+    expect(video?.getAttribute('poster')).not.toBe(video?.getAttribute('src'));
+    expect(video).toHaveAttribute('preload', 'metadata');
+    expect(video).not.toHaveAttribute('autoplay');
+    expect(within(card).getByText('0:42')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Play video' })).toBeInTheDocument();
+  });
+
+  it('a video that is too long, or a phone that cannot encode, shows why and offers no Retry', async () => {
+    const { VideoError } = await vi.importActual<typeof Prepare>('../lib/prepareVideo');
+    videoPrep.run = async () => { throw new VideoError('too_long'); };
+    const { user } = renderApp({ path: '/compose' });
+    await user.type(await screen.findByLabelText('Post text'), 'Whole match');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Meme' }));
+    await user.upload(screen.getByTestId('video-input'), mov());
+
+    expect(await screen.findByRole('group', { name: 'Video, failed' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Videos can be up to 2 minutes.');
+    expect(screen.queryByRole('button', { name: 'Retry video' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove video' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Can't use this video" })).toBeDisabled();
+
+    videoPrep.run = async () => { throw new VideoError('unsupported'); };
+    await user.upload(screen.getByTestId('video-input'), mov());
+    expect(await screen.findByRole('alert')).toHaveTextContent("This phone can't prepare videos yet. Try a photo.");
+    expect(screen.queryByRole('button', { name: 'Retry video' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove video' }));
+    expect(screen.queryByRole('group', { name: /^Video,/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add video' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+
+  it('retries a failed video upload', async () => {
+    videoPrep.run = async () => prepared;
+    const api = createMockApi({ signedIn: true });
+    const realUpload = api.media.upload;
+    api.media.upload = vi.fn(async (...args: Parameters<typeof realUpload>) => {
+      if (args[0].type === 'video/mp4' && vi.mocked(api.media.upload).mock.calls.length <= 2) throw new ApiError('unavailable', "Couldn't reach Circle.");
+      return realUpload(...args);
+    });
+    const { user } = renderApp({ path: '/compose', api });
+    await user.type(await screen.findByLabelText('Post text'), 'Clip');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Flair' })).getByRole('radio', { name: 'Meme' }));
+    await user.upload(screen.getByTestId('video-input'), mov());
+
+    expect(await screen.findByRole('group', { name: 'Video, failed' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't reach Circle.");
+    expect(screen.getByRole('button', { name: 'Retry or remove video' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Retry video' }));
+    expect(await screen.findByRole('group', { name: 'Video, ready' })).toBeInTheDocument();
+    // The cover went up once; only the video was sent again.
+    expect(vi.mocked(api.media.upload).mock.calls.map(([file]) => file.type)).toEqual(['image/jpeg', 'video/mp4', 'video/mp4']);
+    expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+
+  it('a video, photos and a poll replace each other', async () => {
+    videoPrep.run = async () => prepared;
+    const { user } = renderApp({ path: '/compose' });
+    await user.upload(await screen.findByTestId('photo-input'), png('one'));
+    await screen.findByRole('group', { name: 'Photo 1, ready' });
+
+    await user.upload(screen.getByTestId('video-input'), mov());
+    expect(await screen.findByRole('group', { name: 'Video, ready' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Photos,/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add photos' })).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Create a poll' }));
+    expect(screen.queryByRole('group', { name: /^Video,/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add video' })).toHaveAttribute('aria-pressed', 'false');
+
+    await user.upload(screen.getByTestId('video-input'), mov());
+    expect(await screen.findByRole('group', { name: 'Video, ready' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Poll options' })).not.toBeInTheDocument();
+    await user.upload(screen.getByTestId('photo-input'), png('two'));
+    expect(await screen.findByRole('group', { name: 'Photo 1, ready' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Video,/ })).not.toBeInTheDocument();
   });
 
   it('stays on Compose and shows the limit message after 5 posts in an hour', async () => {

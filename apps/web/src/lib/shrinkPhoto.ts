@@ -57,19 +57,31 @@ export async function encodeJpeg(file: Blob, attempts: readonly JpegAttempt[], m
     throw new PhotoError("Couldn't open that photo. Try another one.");
   }
   try {
-    for (const { maxEdge, quality } of attempts) {
-      const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(image.width * scale));
-      canvas.height = Math.max(1, Math.round(image.height * scale));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) break;
-      ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-      if (blob && blob.size <= maxBytes) return blob;
-    }
+    return await drawJpeg(image, attempts, maxBytes);
   } finally {
     image.close();
+  }
+}
+
+/**
+ * A video frame (e.g. a canvas holding a video's first frame) as a post photo: the same sizes and
+ * byte limit as `shrinkPhoto`. Used for a video's cover.
+ */
+export const encodeFrame = (source: CanvasImageSource, width: number, height: number): Promise<Blob> =>
+  drawJpeg({ source, width, height }, PHOTO_ATTEMPTS, PHOTO_MAX_BYTES);
+
+/** Draws the image on a canvas per attempt (longest edge ≤ `maxEdge`, never larger) until a JPEG fits `maxBytes`. */
+async function drawJpeg(image: Omit<Decoded, 'close'>, attempts: readonly JpegAttempt[], maxBytes: number): Promise<Blob> {
+  for (const { maxEdge, quality } of attempts) {
+    const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) break;
+    ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (blob && blob.size <= maxBytes) return blob;
   }
   throw new PhotoError('That photo is too large. Try another one.');
 }

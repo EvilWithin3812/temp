@@ -1,4 +1,10 @@
-import { NoSuchKey, S3Client, type GetObjectCommand, type PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  NoSuchKey,
+  S3Client,
+  type CopyObjectCommand,
+  type GetObjectCommand,
+  type PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { describe, expect, it, vi } from 'vitest';
 import { createS3ObjectStore } from './s3ObjectStore';
 
@@ -50,5 +56,31 @@ describe('S3 object store', () => {
     send.mockResolvedValueOnce({} as never);
     await store.delete(`media/${ID}.jpg`);
     expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it('presigns video uploads for video/mp4 at uploads/<id>.mp4', async () => {
+    const store = createS3ObjectStore('circle-media', client());
+    const { url, headers } = await store.presignUpload(`uploads/${ID}.mp4`, {
+      contentType: 'video/mp4',
+      bytes: 25_000_000,
+      expiresInSec: 600,
+    });
+    expect(new URL(url).pathname).toBe(`/uploads/${ID}.mp4`);
+    expect(headers).toEqual({ 'Content-Type': 'video/mp4' });
+  });
+
+  it('copies inside the bucket (no re-upload), replacing type and cache headers', async () => {
+    const s3 = client();
+    const send = vi.spyOn(s3, 'send').mockResolvedValue({} as never);
+    const store = createS3ObjectStore('circle-media', s3);
+    await store.copy(`uploads/${ID}.mp4`, `media/${ID}.mp4`, { contentType: 'video/mp4', cacheControl: 'public, max-age=3600' });
+    expect((send.mock.calls[0]![0] as CopyObjectCommand).input).toEqual({
+      Bucket: 'circle-media',
+      CopySource: `circle-media/uploads/${ID}.mp4`,
+      Key: `media/${ID}.mp4`,
+      MetadataDirective: 'REPLACE',
+      ContentType: 'video/mp4',
+      CacheControl: 'public, max-age=3600',
+    });
   });
 });

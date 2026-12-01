@@ -1,6 +1,6 @@
 import type { MediaPurpose } from '@circle/shared';
 import type { MediaRepository } from './repository';
-import type { MediaRecord } from './types';
+import type { LinkedMedia, MediaRecord } from './types';
 
 export function createMemoryMediaRepository(): MediaRepository {
   const rows = new Map<string, MediaRecord>();
@@ -12,7 +12,16 @@ export function createMemoryMediaRepository(): MediaRepository {
   return {
     async insert(media) {
       if (rows.has(media.id)) throw new Error('Duplicate media id');
-      const row: MediaRecord = { ...media, status: 'requested', width: null, height: null, readyAt: null, attachedAt: null };
+      if (media.kind === 'video' && media.purpose !== 'post') throw new Error('Videos are for posts only');
+      const row: MediaRecord = {
+        ...media,
+        status: 'requested',
+        width: null,
+        height: null,
+        durationSec: null,
+        readyAt: null,
+        attachedAt: null,
+      };
       rows.set(row.id, row);
       return copy(row);
     },
@@ -26,32 +35,44 @@ export function createMemoryMediaRepository(): MediaRepository {
         return r ? [copy(r)] : [];
       });
     },
-    async deleteRequestedBefore(before) {
-      const stale = [...rows.values()].filter((r) => r.status === 'requested' && r.createdAt < before).map((r) => r.id);
-      for (const id of stale) rows.delete(id);
-      return stale;
+    async deleteUnattachedBefore(before) {
+      const stale = [...rows.values()].filter((r) => r.status !== 'attached' && r.createdAt < before);
+      for (const r of stale) rows.delete(r.id);
+      return stale.map((r) => ({ id: r.id, kind: r.kind, status: r.status as 'requested' | 'ready' }));
     },
-    async markReady(id, { width, height }, at) {
+    async markReady(id, { width, height, durationSec }, at) {
       const r = rows.get(id);
       if (!r || r.status !== 'requested') return null;
-      Object.assign(r, { status: 'ready', width, height, readyAt: at });
+      if ((r.kind === 'video') !== (durationSec !== null)) throw new Error('Videos, and only videos, have a duration');
+      Object.assign(r, { status: 'ready', width, height, durationSec, readyAt: at });
       return copy(r);
     },
-    async attach(authorId, owner, mediaIds, at) {
-      const all = mediaIds.map((id) => rows.get(id));
+    async attach(authorId, owner, items, at) {
+      const ids = items.map((i) => i.id);
+      const all = items.map((i) => ({ want: i, row: rows.get(i.id) }));
       const ok =
-        new Set(mediaIds).size === mediaIds.length &&
-        all.every((r) => r && r.status === 'ready' && r.authorId === authorId && r.purpose === owner.purpose);
+        new Set(ids).size === ids.length &&
+        all.every(
+          ({ want, row }) =>
+            row &&
+            row.status === 'ready' &&
+            row.kind === want.kind &&
+            row.authorId === authorId &&
+            row.purpose === owner.purpose,
+        );
       if (!ok) return false;
-      for (const r of all) Object.assign(r!, { status: 'attached', attachedAt: at });
-      links.set(linkKey(owner.purpose, owner.id), [...(links.get(linkKey(owner.purpose, owner.id)) ?? []), ...mediaIds]);
+      for (const { row } of all) Object.assign(row!, { status: 'attached', attachedAt: at });
+      links.set(linkKey(owner.purpose, owner.id), [...(links.get(linkKey(owner.purpose, owner.id)) ?? []), ...ids]);
       return true;
     },
-    async idsFor(purpose, ownerIds) {
-      const out = new Map<string, string[]>();
+    async linksFor(purpose, ownerIds) {
+      const out = new Map<string, LinkedMedia[]>();
       for (const ownerId of ownerIds) {
-        const ids = links.get(linkKey(purpose, ownerId))?.filter((id) => rows.has(id));
-        if (ids?.length) out.set(ownerId, ids);
+        const linked = (links.get(linkKey(purpose, ownerId)) ?? []).flatMap((id): LinkedMedia[] => {
+          const r = rows.get(id);
+          return r ? [{ id: r.id, kind: r.kind, durationSec: r.durationSec }] : [];
+        });
+        if (linked.length) out.set(ownerId, linked);
       }
       return out;
     },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEED_LIMITS, PHOTO_MAX_BYTES, PHOTOS_PER_DAY } from '@circle/shared';
+import { FEED_LIMITS, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, VIDEOS_PER_DAY } from '@circle/shared';
 import { fillerPosts, staffMe } from '../../test/fixtures';
 import { createMockApi } from './index';
 
@@ -149,6 +149,39 @@ describe('mock API privacy', () => {
     await expect(api.media.upload(new Blob([new Uint8Array(PHOTO_MAX_BYTES + 1)]), 'post')).rejects.toMatchObject({ code: 'invalid' });
     for (let i = 0; i < PHOTOS_PER_DAY; i++) await api.media.upload(new Blob(['x']), 'post');
     await expect(api.media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'rate_limited' });
+  });
+
+  it('posts a video with its cover, never together with photos or a poll', async () => {
+    const api = createMockApi({ signedIn: true, videoDurationSec: 42 });
+    const mp4 = () => new Blob(['mp4'], { type: 'video/mp4' });
+    const jpeg = () => new Blob(['jpeg'], { type: 'image/jpeg' });
+    const video = await api.media.upload(mp4(), 'post');
+    const cover = await api.media.upload(jpeg(), 'post');
+    expect(video).toMatchObject({ kind: 'video', durationSec: 42 });
+    expect(cover.kind).toBe('photo');
+
+    const base = { flair: 'meme', text: 'clip', anonymous: true } as const;
+    const photo = await api.media.upload(jpeg(), 'post');
+    await expect(api.feed.create({ ...base, video: { mediaId: video.mediaId, posterId: cover.mediaId }, photoIds: [photo.mediaId] }))
+      .rejects.toMatchObject({ code: 'invalid' });
+    await expect(api.feed.create({ ...base, video: { mediaId: video.mediaId, posterId: cover.mediaId }, pollOptions: ['a', 'b'] }))
+      .rejects.toMatchObject({ code: 'invalid' });
+    // The video can't be its own cover, nor a photo the video.
+    await expect(api.feed.create({ ...base, video: { mediaId: cover.mediaId, posterId: video.mediaId } })).rejects.toMatchObject({ code: 'invalid' });
+
+    const post = await api.feed.create({ ...base, video: { mediaId: video.mediaId, posterId: cover.mediaId } });
+    expect(post.media).toEqual({ kind: 'video', url: video.url, posterUrl: cover.url, durationSec: 42, alt: 'Video' });
+    // Used already.
+    await expect(api.feed.create({ ...base, video: { mediaId: video.mediaId, posterId: cover.mediaId } })).rejects.toMatchObject({ code: 'invalid' });
+    // Videos go with posts only.
+    await expect(api.media.upload(mp4(), 'listing')).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it(`limits videos to ${VIDEOS_PER_DAY} a day, apart from photos`, async () => {
+    const api = createMockApi({ signedIn: true });
+    for (let i = 0; i < VIDEOS_PER_DAY; i++) await api.media.upload(new Blob(['v'], { type: 'video/mp4' }), 'post');
+    await expect(api.media.upload(new Blob(['v'], { type: 'video/mp4' }), 'post')).rejects.toMatchObject({ code: 'rate_limited' });
+    expect((await api.media.upload(new Blob(['x'], { type: 'image/jpeg' }), 'post')).kind).toBe('photo');
   });
 
   it('rejects personal Microsoft accounts', async () => {

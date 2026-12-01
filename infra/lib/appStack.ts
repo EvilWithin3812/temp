@@ -51,9 +51,9 @@ export class AppStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
-    // Photos (docs/TECH.md decision 22): private; phones PUT raw uploads to `uploads/` with a
-    // presigned link from the API (the signature, not CORS, is the guard), the API stores clean
-    // copies at `media/`, which CloudFront serves. Raw uploads left behind expire after 2 days.
+    // Photos and videos (docs/TECH.md decisions 22, 23): private; phones PUT raw uploads to
+    // `uploads/` with a presigned link from the API (the signature, not CORS, is the guard), the API
+    // stores checked copies at `media/`, which CloudFront serves. Raw uploads left behind expire after 2 days.
     const mediaBucket = new s3.Bucket(this, 'MediaBucket', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
@@ -79,8 +79,11 @@ export class AppStack extends Stack {
       handler: 'handler',
       runtime: lambda.Runtime.NODEJS_22_X,
       architecture: lambda.Architecture.ARM_64,
+      // Completing a video reads the whole upload (up to 40 MB, one Buffer) to check its boxes,
+      // then copies it inside S3: well within 512 MB. 30 s (CloudFront's origin timeout) leaves
+      // room for a slow S3 read; every other request ends in well under a second.
       memorySize: 512,
-      timeout: Duration.seconds(15),
+      timeout: Duration.seconds(30),
       logGroup: apiLogs,
       // Secrets and URLs come from SSM at cold start, never from the environment. The bucket
       // name isn't secret.
@@ -124,7 +127,8 @@ export class AppStack extends Stack {
       }),
     );
 
-    // Photos: read, write and delete objects in the media bucket only. ListBucket makes a missing
+    // Media: read, write and delete objects in the media bucket only (a CopyObject needs get on the
+    // source and put on the target, both here). ListBucket makes a missing
     // object a 404 (not a 403), so "nothing uploaded yet" is told apart from a real error.
     api.addToRolePolicy(
       new iam.PolicyStatement({
@@ -187,7 +191,9 @@ export class AppStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: apiOriginRequest,
         },
-        // Clean photos only (`media/<id>.jpg`, immutable); raw `uploads/` are never served.
+        // Checked copies only (`media/<id>.jpg`, `media/<id>.mp4`); raw `uploads/` are never served.
+        // CloudFront answers byte-range requests from S3 itself (and caches the parts), so a
+        // `<video>` can seek: no extension filter, function or header policy may get in the way.
         '/media/*': {
           origin: origins.S3BucketOrigin.withOriginAccessControl(mediaBucket),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,

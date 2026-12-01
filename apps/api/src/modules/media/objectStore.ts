@@ -14,6 +14,11 @@ export interface ObjectStore {
   /** The object, or null if there is none. */
   get(key: string): Promise<Buffer | null>;
   put(key: string, body: Buffer, opts: { contentType: string; cacheControl: string }): Promise<void>;
+  /**
+   * Copies `from` to `to` inside the store (S3: CopyObject, so a video isn't uploaded again),
+   * with `to` getting the given content type and cache headers. `from` stays; delete it after.
+   */
+  copy(from: string, to: string, opts: { contentType: string; cacheControl: string }): Promise<void>;
   /** Idempotent: deleting a missing object is fine. */
   delete(key: string): Promise<void>;
 }

@@ -494,7 +494,7 @@ describe('HTTP client · media', () => {
   const ticket = (uploadUrl: string) => ({
     mediaId: MEDIA_ID, uploadUrl, headers: { 'Content-Type': 'image/jpeg', 'x-amz-meta-purpose': 'post' }, expiresAt: '2026-12-02T10:15:00.000Z',
   });
-  const ready = { mediaId: MEDIA_ID, url: `/media/${MEDIA_ID}.jpg`, width: 1600, height: 1200 };
+  const ready = { mediaId: MEDIA_ID, kind: 'photo', url: `/media/${MEDIA_ID}.jpg`, width: 1600, height: 1200 };
 
   /** A stand-in XHR: records the PUT and answers with `status`, reporting progress first. */
   function stubXhr(log: string[], status = 200, responseText = '') {
@@ -559,6 +559,28 @@ describe('HTTP client · media', () => {
     stubFetch(json(201, ticket('https://bucket.s3.example/u/abc')));
     stubXhr([], 403, '<Error>Expired</Error>');
     await expect(createHttpApi(BASE).media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'forbidden', message: "Couldn't upload the photo. Try again." });
+  });
+
+  it('uploads the phone-made MP4 as a video, for posts only', async () => {
+    const videoReady = { mediaId: MEDIA_ID, kind: 'video', url: `/media/${MEDIA_ID}.mp4`, width: 1280, height: 720, durationSec: 42.5 };
+    const fetchMock = stubFetch(json(201, ticket('https://bucket.s3.example/u/v?sig=1')), json(200, videoReady));
+    const sent = stubXhr([]);
+    const file = new Blob([new Uint8Array(4321)], { type: 'video/mp4' });
+
+    expect(await createHttpApi(BASE).media.upload(file, 'post')).toEqual(videoReady);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ kind: 'video', contentType: 'video/mp4', bytes: 4321, purpose: 'post' });
+    expect(sent[0]!.body).toBe(file);
+
+    fetchMock.mockClear();
+    await expect(createHttpApi(BASE).media.upload(file, 'listing')).rejects.toMatchObject({ code: 'invalid' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('names the video when its PUT fails', async () => {
+    stubFetch(json(201, ticket('https://bucket.s3.example/u/v')));
+    stubXhr([], 403, '<Error>Expired</Error>');
+    await expect(createHttpApi(BASE).media.upload(new Blob(['x'], { type: 'video/mp4' }), 'post'))
+      .rejects.toMatchObject({ code: 'forbidden', message: "Couldn't upload the video. Try again." });
   });
 
   it('surfaces the daily photo limit from the ticket request', async () => {

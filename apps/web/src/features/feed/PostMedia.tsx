@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { PostMedia as Media } from '@circle/shared';
 import { Icon } from '../../ui';
 import { cx } from '../../lib/cx';
+import { clipLength } from '../../lib/format';
 import s from './PostMedia.module.css';
 
 /** A post's photos or video (display only; tapping a photo does nothing yet). */
@@ -77,12 +78,6 @@ function Photos({ photos }: { photos: Photo[] }) {
   );
 }
 
-/** "0:06", "1:23" */
-function duration(sec: number): string {
-  const total = Math.round(sec);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-}
-
 /** play() rejects when the browser blocks it (and is missing in jsdom); the play button then stays. */
 const play = (video: HTMLVideoElement) => {
   Promise.resolve()
@@ -154,7 +149,7 @@ function Video({ url, posterUrl, durationSec, alt }: Extract<Media, { kind: 'vid
           <Icon name={sound === 'off' ? 'volumeOff' : 'volume'} size={16} />
         </span>
       </button>
-      <span className={cx(s.pill, s.duration)}>{duration(durationSec)}</span>
+      <span className={cx(s.pill, s.duration)}>{clipLength(durationSec)}</span>
     </div>
   );
 }
