@@ -100,9 +100,9 @@ npm run db:seed` (the seed adds five posts, four anonymous). Try:
 
 ### Feed replies and polls
 
-Replies (`/api/feed/posts/:id/replies`, Top/Newest, Anon N per thread, OP, reply upvotes, delete)
+Replies (`/api/feed/posts/:id/replies`, Top/Newest, always "Anonymous" when anonymous, OP, reply upvotes, delete)
 and polls (`POST /api/feed/posts/:id/vote`; create one with `pollOptions` and `pollDays` on a new
-post) need migrations `007_threads.sql` and `008_polls.sql`. Run `npm run db:migrate && npm run
+post) need migrations `007_threads.sql`, `008_polls.sql` and `011_drop_thread_labels.sql`. Run `npm run db:migrate && npm run
 db:seed` (the seed adds a thread under the library question and a mess-day poll). Try:
 `curl -H "X-Dev-User: E24BBAU0332" "http://localhost:3000/api/feed/posts/<id>/replies?sort=top"`.
 

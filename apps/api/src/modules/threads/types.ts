@@ -15,8 +15,6 @@ export interface ReplyRecord {
   upvotes: number;
   createdAt: Date;
   removedAt: Date | null;
-  /** The author's Anon N in this thread, if they have one (shown only on anonymous replies). */
-  label: number | null;
 }
 
 export type NewReply = Pick<ReplyRecord, 'postId' | 'authorId' | 'anonymous' | 'parentId' | 'replyToId' | 'text' | 'createdAt'>;

@@ -96,15 +96,15 @@ describe('dev seed', () => {
     const thread = await services.threads.list(kabir, library!.id, 'top');
     const byText = (start: string) => thread.find((r) => r.text.startsWith(start))!;
     const first = byText('Till 2 am');
-    expect(first).toMatchObject({ author: { kind: 'anon_label', label: 1 }, isOp: false, parentId: null, replyingTo: null });
-    expect(byText('Carry your ID')).toMatchObject({ author: { kind: 'anon_label', label: 1 }, parentId: null });
-    expect(byText('Is the reading room')).toMatchObject({ author: { kind: 'anon_label', label: 2 }, parentId: first.id });
+    expect(first).toMatchObject({ author: { kind: 'anonymous' }, isOp: false, parentId: null, replyingTo: null });
+    expect(byText('Carry your ID')).toMatchObject({ author: { kind: 'anonymous' }, parentId: null });
+    expect(byText('Is the reading room')).toMatchObject({ author: { kind: 'anonymous' }, parentId: first.id });
     expect(byText('Thanks!')).toMatchObject({ author: { kind: 'anonymous' }, isOp: true, parentId: first.id });
     // A reply to a reply stays under the first-level reply.
     expect(byText('Reading room closes')).toMatchObject({
       author: { kind: 'enrollment', enrollment: 'E21ECEU0213' },
       parentId: first.id,
-      replyingTo: { author: { kind: 'anon_label', label: 2 }, isOp: false },
+      replyingTo: { author: { kind: 'anonymous' }, isOp: false },
     });
 
     // The two replies to Kabir's post ring his bell; his own reply in the thread doesn't.

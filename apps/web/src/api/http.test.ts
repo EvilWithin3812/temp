@@ -438,7 +438,7 @@ describe('HTTP client · notifications', () => {
 describe('HTTP client · replies and polls', () => {
   const reply = {
     id: 'r1', parentId: null, replyingTo: null, text: 'Same here', createdAt: '2026-12-01T10:00:00.000Z',
-    author: { kind: 'anon_label', label: 1 }, isOp: false, deleted: false, upvotes: 0, upvotedByMe: false, isMine: true,
+    author: { kind: 'anonymous' }, isOp: false, deleted: false, upvotes: 0, upvotedByMe: false, isMine: true,
   };
   const child = { ...reply, id: 'r2', parentId: 'r1', replyingTo: { author: { kind: 'anonymous' }, isOp: true } };
   const post = {

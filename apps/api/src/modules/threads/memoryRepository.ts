@@ -2,24 +2,16 @@ import { randomUUID } from 'node:crypto';
 import type { ThreadsRepository } from './repository';
 import type { ReplyRecord } from './types';
 
-type StoredReply = Omit<ReplyRecord, 'label'>;
-
 export function createMemoryThreadsRepository(): ThreadsRepository {
-  const replies = new Map<string, StoredReply>();
+  const replies = new Map<string, ReplyRecord>();
   /** `${replyId}:${authorId}` */
   const upvotes = new Set<string>();
-  /** `${postId}:${authorId}` → Anon N */
-  const labels = new Map<string, number>();
-  const view = (r: StoredReply): ReplyRecord => ({ ...r, label: labels.get(`${r.postId}:${r.authorId}`) ?? null });
+  /** A copy, like a fresh row from Postgres. */
+  const view = (r: ReplyRecord): ReplyRecord => ({ ...r });
 
   return {
-    async insert(n, { withLabel }) {
-      const key = `${n.postId}:${n.authorId}`;
-      if (withLabel && !labels.has(key)) {
-        const taken = [...labels.keys()].filter((k) => k.startsWith(`${n.postId}:`)).length;
-        labels.set(key, taken + 1);
-      }
-      const row: StoredReply = { ...n, id: randomUUID(), status: 'published', upvotes: 0, removedAt: null };
+    async insert(n) {
+      const row: ReplyRecord = { ...n, id: randomUUID(), status: 'published', upvotes: 0, removedAt: null };
       replies.set(row.id, row);
       return view(row);
     },

@@ -15,17 +15,11 @@ interface ReplyRow {
   upvotes: number;
   created_at: Date;
   removed_at: Date | null;
-  label: number | null;
 }
 
-/** A reply with its author's label in the thread. */
 const SELECT = `SELECT r.id, r.post_id, r.author_id, r.anonymous, r.parent_id, r.reply_to_id, r.text, r.status,
-    r.upvotes, r.created_at, r.removed_at, l.label
-  FROM content.replies r
-  LEFT JOIN content.thread_labels l ON l.post_id = r.post_id AND l.author_id = r.author_id`;
-
-/** First key of the per-post advisory lock that serializes Anon N numbering (second key: the post). */
-const LABEL_LOCK = 7_331_007;
+    r.upvotes, r.created_at, r.removed_at
+  FROM content.replies r`;
 
 function toRecord(r: ReplyRow): ReplyRecord {
   return {
@@ -40,7 +34,6 @@ function toRecord(r: ReplyRow): ReplyRecord {
     upvotes: r.upvotes,
     createdAt: r.created_at,
     removedAt: r.removed_at,
-    label: r.label,
   };
 }
 
@@ -52,27 +45,15 @@ export function createPgThreadsRepository(db: Db): ThreadsRepository {
   }
 
   return {
-    async insert(n, { withLabel }) {
-      return db.transaction(async (client) => {
-        if (withLabel) {
-          // One numbering at a time per post (until COMMIT), so labels never collide or shift.
-          await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2::text))', [LABEL_LOCK, n.postId]);
-          await client.query(
-            `INSERT INTO content.thread_labels (post_id, author_id, label)
-             SELECT $1, $2, COALESCE(MAX(label), 0) + 1 FROM content.thread_labels WHERE post_id = $1
-             ON CONFLICT (post_id, author_id) DO NOTHING`,
-            [n.postId, n.authorId],
-          );
-        }
-        const inserted = await client.query<{ id: string }>(
-          `INSERT INTO content.replies (post_id, author_id, anonymous, parent_id, reply_to_id, text, status, upvotes, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, 'published', 0, $7) RETURNING id`,
-          [n.postId, n.authorId, n.anonymous, n.parentId, n.replyToId, n.text, n.createdAt],
-        );
-        const { rows } = await client.query<ReplyRow>(`${SELECT} WHERE r.id = $1`, [inserted.rows[0]?.id]);
-        if (!rows[0]) throw new Error('Reply insert returned no row');
-        return toRecord(rows[0]);
-      });
+    async insert(n) {
+      const { rows } = await db.query<ReplyRow>(
+        `INSERT INTO content.replies (post_id, author_id, anonymous, parent_id, reply_to_id, text, status, upvotes, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'published', 0, $7)
+         RETURNING id, post_id, author_id, anonymous, parent_id, reply_to_id, text, status, upvotes, created_at, removed_at`,
+        [n.postId, n.authorId, n.anonymous, n.parentId, n.replyToId, n.text, n.createdAt],
+      );
+      if (!rows[0]) throw new Error('Reply insert returned no row');
+      return toRecord(rows[0]);
     },
     findById,
     async listForPost(postId) {

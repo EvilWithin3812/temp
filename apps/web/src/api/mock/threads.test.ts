@@ -17,34 +17,34 @@ describe('mock threads: order and "replying to"', () => {
   it('says who each reply answers, as the thread sees them', async () => {
     const replies = await createMockApi({ signedIn: true }).feed.replies('p5', 'top');
     expect(byId(replies, 'r1').replyingTo).toBeNull();
-    expect(byId(replies, 'r1a').replyingTo).toEqual({ author: { kind: 'anon_label', label: 1 }, isOp: false });
+    expect(byId(replies, 'r1a').replyingTo).toEqual({ author: { kind: 'anonymous' }, isOp: false });
     expect(byId(replies, 'r1b').replyingTo).toEqual({ author: { kind: 'anonymous' }, isOp: true });
-    expect(byId(replies, 'r3b')).toMatchObject({ parentId: 'r3', replyingTo: { author: { kind: 'anon_label', label: 1 }, isOp: false } });
+    expect(byId(replies, 'r3b')).toMatchObject({ parentId: 'r3', replyingTo: { author: { kind: 'anonymous' }, isOp: false } });
   });
 
   it('keeps a reply to a child flat under the first-level reply', async () => {
     const api = createMockApi({ signedIn: true });
     const mine = await api.feed.reply('p5', { replyToId: 'r3b', text: 'Agreed.', ...anon });
-    expect(mine).toMatchObject({ parentId: 'r3', replyingTo: { author: { kind: 'anon_label', label: 2 }, isOp: false }, isMine: true });
+    expect(mine).toMatchObject({ parentId: 'r3', replyingTo: { author: { kind: 'anonymous' }, isOp: false }, isMine: true });
     const top = await api.feed.reply('p5', { replyToId: null, text: 'New thought.', ...anon });
     expect(top).toMatchObject({ parentId: null, replyingTo: null });
     await expect(api.feed.reply('p5', { replyToId: 'r6', text: 'Wrong thread', ...anon })).rejects.toMatchObject({ code: 'invalid' });
   });
 });
 
-describe('mock threads: labels', () => {
-  it('gives me one stable Anon N per thread, never carried over', async () => {
+describe('mock threads: authors', () => {
+  it('shows my anonymous replies as just Anonymous, in every thread', async () => {
     const api = createMockApi({ signedIn: true });
-    expect((await api.feed.reply('p5', { replyToId: null, text: 'one', ...anon })).author).toEqual({ kind: 'anon_label', label: 4 });
-    expect((await api.feed.reply('p5', { replyToId: 'r1', text: 'two', ...anon })).author).toEqual({ kind: 'anon_label', label: 4 });
-    expect((await api.feed.reply('p2', { replyToId: null, text: 'other thread', ...anon })).author).toEqual({ kind: 'anon_label', label: 2 });
+    expect((await api.feed.reply('p5', { replyToId: null, text: 'one', ...anon })).author).toEqual({ kind: 'anonymous' });
+    expect((await api.feed.reply('p5', { replyToId: 'r1', text: 'two', ...anon })).author).toEqual({ kind: 'anonymous' });
+    expect((await api.feed.reply('p2', { replyToId: null, text: 'other thread', ...anon })).author).toEqual({ kind: 'anonymous' });
   });
 
-  it('assigns the label on my first anonymous reply, after a named one', async () => {
+  it('shows my named reply with my enrollment number, and an anonymous one after it as Anonymous', async () => {
     const api = createMockApi({ signedIn: true });
     const named = await api.feed.reply('p2', { replyToId: null, text: 'named', anonymous: false });
     expect(named.author).toEqual({ kind: 'enrollment', enrollment: 'E23BBAU0107' });
-    expect((await api.feed.reply('p2', { replyToId: null, text: 'anon', ...anon })).author).toEqual({ kind: 'anon_label', label: 2 });
+    expect((await api.feed.reply('p2', { replyToId: null, text: 'anon', ...anon })).author).toEqual({ kind: 'anonymous' });
   });
 
   it('never marks my named reply OP on my anonymous post (that would unmask it)', async () => {
@@ -53,15 +53,15 @@ describe('mock threads: labels', () => {
     expect(named).toMatchObject({ author: { kind: 'enrollment' }, isOp: false });
   });
 
-  it('marks the post author as OP, with no Anon label', async () => {
+  it('marks the post author as OP, shown as Anonymous', async () => {
     const api = createMockApi({ signedIn: true });
     const op = await api.feed.reply('p3', { replyToId: 'r5', text: 'Thanks, Thursday then.', ...anon });
-    expect(op).toMatchObject({ author: { kind: 'anonymous' }, isOp: true, replyingTo: { author: { kind: 'anon_label', label: 1 }, isOp: false } });
+    expect(op).toMatchObject({ author: { kind: 'anonymous' }, isOp: true, replyingTo: { author: { kind: 'anonymous' }, isOp: false } });
   });
 
   it('keeps staff anonymous even when they ask otherwise', async () => {
     const api = createMockApi({ signedIn: true, me: () => staffMe });
-    expect((await api.feed.reply('p5', { replyToId: null, text: 'Noted.', anonymous: false })).author).toEqual({ kind: 'anon_label', label: 4 });
+    expect((await api.feed.reply('p5', { replyToId: null, text: 'Noted.', anonymous: false })).author).toEqual({ kind: 'anonymous' });
   });
 
   it('never returns an email, and marks only my replies as mine', async () => {

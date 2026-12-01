@@ -98,7 +98,7 @@ export function seedPosts(): PostRow[] {
 }
 
 /**
- * p5's OP is Riya (a_332). r1b answers the OP's reply and r3b answers Anon 1, so both show "replying to".
+ * p5's OP is Riya (a_332). r1b answers the OP's reply and r3b answers an anonymous reply, so both show "replying to".
  * p3 is mine (Kabir's): r5 and r5b (an answer to my r5a) are my two seeded notifications.
  */
 export function seedReplies(): ReplyRow[] {

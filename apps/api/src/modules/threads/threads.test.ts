@@ -42,36 +42,29 @@ describe('threads service', () => {
     return reply.parse(r);
   };
 
-  it('labels anonymous repliers Anon 1, 2… in order of their first reply, stable after', async () => {
+  it('every anonymous replier is just Anonymous: nothing tells two of them apart', async () => {
     const a1 = await say(aarav);
     const m1 = await say(meera);
-    const a2 = await say(aarav, { text: 'again' });
-    const r1 = await say(riya);
-    expect([a1, m1, a2, r1].map((r) => r.author)).toEqual([
-      { kind: 'anon_label', label: 1 },
-      { kind: 'anon_label', label: 2 },
-      { kind: 'anon_label', label: 1 },
-      { kind: 'anon_label', label: 3 },
-    ]);
+    const a2 = await say(aarav, { text: 'again', replyToId: m1.id });
+    const r1 = await say(riya, { replyToId: a1.id });
+    expect([a1, m1, a2, r1].map((r) => r.author)).toEqual(Array(4).fill({ kind: 'anonymous' }));
     expect(a1).toMatchObject({ isOp: false, isMine: true, deleted: false, upvotes: 0, upvotedByMe: false, parentId: null, replyingTo: null });
-    // A named reply doesn't take a label; a later anonymous one does, and keeps it.
+    expect([a2, r1].map((r) => r.replyingTo)).toEqual(Array(2).fill({ author: { kind: 'anonymous' }, isOp: false }));
     const d1 = await say(dev, { anonymous: false });
     expect(d1.author).toEqual({ kind: 'enrollment', enrollment: DEV });
-    expect((await say(dev)).author).toEqual({ kind: 'anon_label', label: 4 });
-    expect((await threads.list(riya, postId, 'newest')).map((r) => r.author)).toContainEqual({ kind: 'anon_label', label: 4 });
-  });
+    expect((await say(dev)).author).toEqual({ kind: 'anonymous' });
 
-  it('labels are per post: they never show that two threads share an author', async () => {
-    const other = (await h.services.feed.create(meera, postInput({ text: 'Other thread' }))).id;
-    await say(riya, {}, other);
-    expect((await say(aarav, {}, other)).author).toEqual({ kind: 'anon_label', label: 2 });
-    expect((await say(aarav)).author).toEqual({ kind: 'anon_label', label: 1 });
+    const list = await threads.list(riya, postId, 'newest');
+    for (const r of list.filter((x) => x.author.kind !== 'enrollment')) {
+      expect(r.author).toStrictEqual({ kind: 'anonymous' });
+    }
+    expect(JSON.stringify(list)).not.toMatch(/"label"/);
   });
 
   it('the post author is OP: Anonymous when anonymous, else the enrollment number', async () => {
     const anon = await say(kabir);
     expect(anon).toMatchObject({ author: { kind: 'anonymous' }, isOp: true });
-    expect((await say(aarav)).author).toEqual({ kind: 'anon_label', label: 1 });
+    expect((await say(aarav)).author).toEqual({ kind: 'anonymous' });
     const namedPost = (await h.services.feed.create(kabir, postInput({ text: 'Named post', anonymous: false }))).id;
     expect(await say(kabir, { anonymous: false }, namedPost)).toMatchObject({ author: { kind: 'enrollment', enrollment: KABIR }, isOp: true });
   });
@@ -83,15 +76,15 @@ describe('threads service', () => {
 
   it('staff and faculty always reply anonymously', async () => {
     const staff = await h.staff();
-    expect((await say(staff, { anonymous: false })).author).toEqual({ kind: 'anon_label', label: 1 });
+    expect((await say(staff, { anonymous: false })).author).toEqual({ kind: 'anonymous' });
   });
 
   it('stays flat: a reply to a reply sits under its first-level reply, with replyingTo', async () => {
     const top = await say(aarav);
     const child = await say(meera, { replyToId: top.id });
     const grandchild = await say(kabir, { replyToId: child.id, anonymous: false });
-    expect(child).toMatchObject({ parentId: top.id, replyingTo: { author: { kind: 'anon_label', label: 1 }, isOp: false } });
-    expect(grandchild).toMatchObject({ parentId: top.id, replyingTo: { author: { kind: 'anon_label', label: 2 }, isOp: false } });
+    expect(child).toMatchObject({ parentId: top.id, replyingTo: { author: { kind: 'anonymous' }, isOp: false } });
+    expect(grandchild).toMatchObject({ parentId: top.id, replyingTo: { author: { kind: 'anonymous' }, isOp: false } });
     const toNamed = await say(aarav, { replyToId: grandchild.id });
     expect(toNamed.replyingTo).toEqual({ author: { kind: 'enrollment', enrollment: KABIR }, isOp: false });
   });
@@ -127,7 +120,7 @@ describe('threads service', () => {
     expect((await texts('top')).slice(3)).toEqual(['a', 'a1', 'c']);
   });
 
-  it('only the author deletes; a deleted reply keeps its place, label and children', async () => {
+  it('only the author deletes; a deleted reply keeps its place, author and children', async () => {
     const top = await say(aarav, { text: 'secret' });
     await threads.setUpvote(meera, postId, top.id, true);
     const child = await say(meera, { replyToId: top.id });
@@ -140,10 +133,10 @@ describe('threads service', () => {
 
     const list = await threads.list(riya, postId, 'top');
     expect(list.map((r) => r.id)).toEqual([top.id, child.id]);
-    expect(list[0]).toMatchObject({ deleted: true, text: '', author: { kind: 'anon_label', label: 1 }, upvotes: 1 });
+    expect(list[0]).toMatchObject({ deleted: true, text: '', author: { kind: 'anonymous' }, upvotes: 1 });
     expect(JSON.stringify(list)).not.toContain('secret');
     // Replying to a deleted reply is allowed.
-    expect((await say(riya, { replyToId: top.id })).replyingTo).toEqual({ author: { kind: 'anon_label', label: 1 }, isOp: false });
+    expect((await say(riya, { replyToId: top.id })).replyingTo).toEqual({ author: { kind: 'anonymous' }, isOp: false });
     // Upvoting it either way is not.
     for (const on of [true, false]) {
       await expect(threads.setUpvote(meera, postId, top.id, on)).rejects.toMatchObject({ code: 'not_found', message: 'This reply was deleted.' });
@@ -233,7 +226,7 @@ describe('threads API', () => {
     expect(created.status).toBe(201);
     const id = reply.parse(created.body).id;
     const child = await h.post(base(), MEERA, answer({ replyToId: id }));
-    expect(child.body).toMatchObject({ parentId: id, replyingTo: { author: { kind: 'anon_label', label: 1 } } });
+    expect(child.body).toMatchObject({ parentId: id, replyingTo: { author: { kind: 'anonymous' } } });
 
     const list = await h.get(base(), RIYA); // sort defaults to top
     expect(list.status).toBe(200);

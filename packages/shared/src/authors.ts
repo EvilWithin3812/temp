@@ -9,8 +9,6 @@ export const enrollmentNumber = z.string().regex(/^[A-Z]\d{2}[A-Z]{3,5}\d{4}$/);
 
 export const publicAuthor = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('anonymous') }),
-  /** Thread-scoped label: Anon 1, Anon 2… resets per thread. */
-  z.object({ kind: z.literal('anon_label'), label: z.number().int().positive() }),
   z.object({ kind: z.literal('enrollment'), enrollment: enrollmentNumber }),
 ]);
 export type PublicAuthor = z.infer<typeof publicAuthor>;

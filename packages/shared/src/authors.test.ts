@@ -13,6 +13,10 @@ describe('publicAuthor', () => {
   it('accepts a valid enrollment number', () => {
     expect(publicAuthor.safeParse({ kind: 'enrollment', enrollment: 'E22CSEU0451' }).success).toBe(true);
   });
+  it('has no per-thread labels: anonymous is always just Anonymous', () => {
+    expect(publicAuthor.options.map((o) => o.shape.kind.value)).toEqual(['anonymous', 'enrollment']);
+    expect(publicAuthor.parse({ kind: 'anonymous', label: 1 })).toEqual({ kind: 'anonymous' });
+  });
 });
 
 describe('createPostInput', () => {

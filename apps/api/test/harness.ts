@@ -182,7 +182,7 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
                   content.match_requests, content.matches, content.ride_requests, content.rides,
                   content.lost_item_photos, content.lost_items, content.notifications,
                   content.poll_votes, content.poll_options, content.polls,
-                  content.reply_upvotes, content.thread_labels, content.replies,
+                  content.reply_upvotes, content.replies,
                   content.post_saves, content.post_upvotes, content.posts,
                   identity.sessions, identity.sign_in_flows, identity.rate_limits,
                   identity.author_links, identity.accounts`,

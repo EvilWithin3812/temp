@@ -14,7 +14,7 @@ interface ReplyComposerProps {
   onSent: (reply: Reply) => void;
 }
 
-/** "Replied as Anon 4. Only you know it's you." — taken from what the server says others see. */
+/** "Replied as Anonymous. Only you know it's you." — taken from what the server says others see. */
 function sentMessage(reply: Reply): string {
   if (reply.author.kind === 'enrollment') return `Replied as ${reply.author.enrollment}.`;
   return `Replied as ${whoLabel(reply)}. Only you know it's you.`;
@@ -65,7 +65,7 @@ export function ReplyComposer({ postId, target, onClearTarget, onSent }: ReplyCo
         <Switch
           size="sm"
           label="Anonymous"
-          hint={anonymous ? 'You get a label like Anon 2, in this thread only' : undefined}
+          hint={anonymous ? "Your name isn't shown" : undefined}
           checked={anonymous}
           onChange={setAnonymous}
         />

@@ -92,7 +92,7 @@ describe('privacy', () => {
     await h.get('/api/feed/mine', KABIR);
     await h.delete(`/api/feed/posts/${postId}/save`, AARAV);
 
-    // Replies: anonymous (Anon N), the anonymous OP, a named reply, reply to a reply, delete.
+    // Replies: anonymous, the anonymous OP, a named reply, reply to a reply, delete.
     const replies = `/api/feed/posts/${postId}/replies`;
     const r1 = await h.post(replies, AARAV, { replyToId: null, text: 'Anon reply', anonymous: true });
     const r1Id = r1.body.id as string;

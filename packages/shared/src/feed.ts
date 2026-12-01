@@ -166,7 +166,7 @@ export const reply = z.object({
   /** Empty when deleted. */
   text: z.string().max(POST_MAX_LENGTH),
   createdAt: z.string(),
-  /** Anon N (stable per thread), the enrollment number, or `anonymous` for the anonymous OP. */
+  /** `anonymous` for every anonymous author (OP or not), else the enrollment number. */
   author: publicAuthor,
   isOp: z.boolean(),
   /** Deleted by its author: shows "deleted"; replies under it stay. */

@@ -2,31 +2,31 @@
 .page { min-height: 100dvh; display: flex; flex-direction: column; }
 .content { flex: 1; }
 .header { height: 64px; display: flex; align-items: center; }
-.sort { margin-top: 20px; }
-.explainer { margin: 16px 6px 4px; font-size: 13px; color: var(--muted); }
+.sort { margin: 20px 0 12px; }
 .replies { list-style: none; margin: 0; padding: 0; }
 .state { padding: 48px 24px; text-align: center; color: var(--muted); font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .noReplies { padding: 24px 6px; font-size: 15px; color: var(--muted); }
 
 /* Reply */
-.reply { padding: 16px 6px 6px; border-top: 1px solid var(--hairline); }
+.reply { padding: 12px 6px 4px; border-top: 1px solid var(--hairline); }
 .kids { list-style: none; margin: 0; padding: 0; }
-.kid { margin: 6px 0 0 22px; padding: 10px 12px 4px; border-radius: 16px; background: var(--card); }
+.kid { margin: 4px 0 0 18px; padding: 8px 10px 2px; border-radius: 14px; background: var(--card); }
 .who { display: flex; align-items: center; gap: 7px; font-size: 13px; min-width: 0; }
 .time { color: var(--muted); white-space: nowrap; }
-.body { margin: 6px 0 0; font-size: 16px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.kid .body { margin-top: 4px; font-size: 15px; line-height: 22px; }
+.body { margin: 4px 0 0; font-size: 15px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kid .body { margin-top: 2px; font-size: 14px; line-height: 20px; }
 .replyingTo { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
 .deleted { margin: 6px 0 10px; font-size: 15px; font-style: italic; color: var(--muted); }
-.actions { display: flex; align-items: center; gap: 4px; margin: 6px 0 0 -4px; }
+.actions { display: flex; align-items: center; gap: 2px; margin: 2px 0 0 -4px; }
 .small {
-  position: relative; height: 32px; padding: 0 10px; border-radius: var(--radius-pill);
+  position: relative; height: 28px; padding: 0 8px; border-radius: var(--radius-pill);
   display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--ink-2);
 }
-.small::before { content: ''; position: absolute; inset: -6px 0; } /* 44px touch target */
+.small::before { content: ''; position: absolute; inset: -8px 0; } /* 44px touch target */
 .small[aria-pressed='true'] { color: var(--cobalt-text); background: var(--cobalt-soft); }
 .count { font-size: 12px; }
-.more { margin-left: auto; color: var(--faint); }
+.more { margin-left: auto; color: var(--faint); height: 28px; }
+.more::before { content: ''; position: absolute; inset: -8px 0; } /* 44px touch target */
 
 /* Delete reply confirm (same layout as the post's) */
 .confirmText { margin: 0 2px 20px; font-size: 15px; line-height: 22px; color: var(--ink-2); }

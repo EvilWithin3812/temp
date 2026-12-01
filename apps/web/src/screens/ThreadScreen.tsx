@@ -53,9 +53,8 @@ export function ThreadScreen() {
             <>
               <PostCard post={post.data} variant="detail" onMore={setMenuPost} />
               <div className={s.sort}>
-                <Segmented label="Sort replies" options={SORTS} value={sort} onChange={setSort} />
+                <Segmented label="Sort replies" compact options={SORTS} value={sort} onChange={setSort} />
               </div>
-              <p className={s.explainer}>Anonymous people get a label that stays the same in this thread only.</p>
               {replies.isError ? (
                 <p className={s.noReplies} role="alert">Couldn't load replies.</p>
               ) : replies.data && tree.length === 0 ? (

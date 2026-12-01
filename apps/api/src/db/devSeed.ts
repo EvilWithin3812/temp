@@ -66,7 +66,7 @@ interface SeedPost {
 
 /**
  * Feed posts, mostly anonymous; Aarav's Event post shows his enrollment number. Kabir's library
- * question has a thread (Anon 1 and 2, the anonymous OP, a named reply and a reply to a reply);
+ * question has a thread (two anonymous repliers, the anonymous OP, a named reply and a reply to a reply);
  * Riya's mess poll has a few votes.
  */
 export const DEV_POSTS: readonly SeedPost[] = [

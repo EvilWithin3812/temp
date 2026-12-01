@@ -97,13 +97,15 @@ describe('mock API privacy', () => {
     expect(JSON.stringify(replies)).not.toMatch(/@/);
   });
 
-  it('labels anonymous repliers per thread and marks the OP', async () => {
+  it('shows every anonymous replier as just Anonymous and marks the OP', async () => {
     const api = createMockApi({ signedIn: true });
     const replies = await api.feed.replies('p5', 'newest');
     const op = replies.find((r) => r.isOp);
     expect(op?.author).toEqual({ kind: 'anonymous' });
-    const labels = replies.flatMap((r) => (r.author.kind === 'anon_label' ? [r.author.label] : []));
-    expect(Math.min(...labels)).toBe(1);
+    const anonymous = replies.filter((r) => r.author.kind !== 'enrollment');
+    expect(anonymous.length).toBeGreaterThan(2);
+    for (const r of anonymous) expect(r.author).toStrictEqual({ kind: 'anonymous' });
+    expect(JSON.stringify(replies)).not.toMatch(/"label"/);
   });
 
   it('shows poll totals only after voting, once', async () => {

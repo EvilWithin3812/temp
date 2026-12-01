@@ -15,8 +15,9 @@ import type { ReplyRecord } from './types';
  * the threads module; it reads posts only through the feed's `PostLookup`.
  * - Reply to the post or to any reply; it sits flat under the first-level reply (`parentId`) and
  *   shows who it answers (`replyingTo`).
- * - Anonymous replies show the author's Anon N for this thread (stable, per post only); the post's
- *   author is OP and shows as "Anonymous". Staff and faculty always reply anonymously.
+ * - Anonymous replies always show just "Anonymous", so no one can tell anonymous repliers apart or
+ *   link one person's replies; the post's author is also marked OP. Staff and faculty always reply
+ *   anonymously.
  * - The author deletes (published → removed): it shows "deleted", replies under it stay. An admin
  *   removes any reply the same way, with no viewer and no lookup of who wrote it (step 7).
  * - A new reply notifies the author of what it answers, through the `NotificationSender` port.
@@ -72,8 +73,7 @@ export function createThreadsService({ repo, posts, accounts, notifications, now
     const isOp = r.authorId === op.authorId && (r.anonymous || !op.anonymous);
     const enrollment = r.anonymous ? null : profiles.get(r.authorId)?.enrollment;
     if (enrollment) return { author: { kind: 'enrollment', enrollment } satisfies PublicAuthor, isOp };
-    if (isOp || r.label === null) return { author: ANONYMOUS, isOp };
-    return { author: { kind: 'anon_label', label: r.label } satisfies PublicAuthor, isOp };
+    return { author: ANONYMOUS, isOp };
   }
 
   /** `targets` must hold every reply that a row answers (`replyToId`). */
@@ -144,20 +144,16 @@ export function createThreadsService({ repo, posts, accounts, notifications, now
       }
       // Staff and faculty have no enrollment number to show, so they always reply anonymously.
       const anonymous = input.anonymous || viewer.kind !== 'student';
-      const row = await repo.insert(
-        {
-          postId,
-          authorId: viewer.authorId,
-          anonymous,
-          // Stays flat: a reply to a reply sits under the same first-level reply.
-          parentId: target ? (target.parentId ?? target.id) : null,
-          replyToId: target ? target.id : null,
-          text: input.text,
-          createdAt: now(),
-        },
-        // The post's author is OP, never Anon N.
-        { withLabel: anonymous && viewer.authorId !== op.authorId },
-      );
+      const row = await repo.insert({
+        postId,
+        authorId: viewer.authorId,
+        anonymous,
+        // Stays flat: a reply to a reply sits under the same first-level reply.
+        parentId: target ? (target.parentId ?? target.id) : null,
+        replyToId: target ? target.id : null,
+        text: input.text,
+        createdAt: now(),
+      });
       // Never throws (see NotificationSender): the reply stands even if the bell misses it.
       await notifications.replyCreated({
         postId,

@@ -1,11 +1,8 @@
 import type { NewReply, ReplyRecord } from './types';
 
 export interface ThreadsRepository {
-  /**
-   * Inserts a `published` reply with no upvotes. With `withLabel`, first gives the author the
-   * post's next Anon N unless they already have one, under a per-post lock, in one transaction.
-   */
-  insert(reply: NewReply, opts: { withLabel: boolean }): Promise<ReplyRecord>;
+  /** Inserts a `published` reply with no upvotes. */
+  insert(reply: NewReply): Promise<ReplyRecord>;
   /** Any status. */
   findById(id: string): Promise<ReplyRecord | null>;
   /** Every reply of the post, any status, oldest first. */

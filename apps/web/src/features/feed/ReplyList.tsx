@@ -22,7 +22,7 @@ interface ReplyListProps {
   onReply: (target: ReplyTarget) => void;
 }
 
-/** "OP" for the anonymous original poster, otherwise the label everyone sees. */
+/** "OP" for the anonymous original poster, otherwise what everyone sees ("Anonymous" or the enrollment number). */
 export const whoLabel = ({ author, isOp }: { author: PublicAuthor; isOp: boolean }) =>
   isOp && author.kind === 'anonymous' ? 'OP' : authorLabel(author);
 

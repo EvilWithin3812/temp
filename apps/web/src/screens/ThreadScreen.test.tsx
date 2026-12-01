@@ -15,31 +15,39 @@ describe('Thread', () => {
     expect(screen.queryByRole('switch', { name: /Anonymous/ })).not.toBeInTheDocument();
   });
 
-  it('shows the post, OP / Anon / enrollment labels and nested replies', async () => {
+  it('shows the post, OP / Anonymous / enrollment authors and nested replies', async () => {
     renderApp({ path: '/post/p5' });
     expect(await screen.findByRole('heading', { level: 1, name: /Shaded benches/ })).toBeInTheDocument();
-    expect(screen.getByText('Anonymous people get a label that stays the same in this thread only.')).toBeInTheDocument();
     await screen.findByRole('list', { name: 'Replies' });
 
     // Top sort: r1 (54) first; its children, oldest first, sit flat under it and say who they answer.
     const first = topLevel()[0]!;
-    expect(first).toHaveTextContent('Anon 1');
+    expect(within(first).getAllByText('Anonymous')[0]).toBeInTheDocument();
     const kids = within(first).getAllByRole('listitem');
     expect(kids).toHaveLength(2);
     expect(within(kids[0]!).getByText('OP')).toBeInTheDocument();
     expect(kids[0]).toHaveTextContent('Putting this in the student council form');
-    expect(within(kids[0]!).getByText('replying to Anon 1')).toBeInTheDocument();
+    expect(within(kids[0]!).getByText('replying to Anonymous')).toBeInTheDocument();
     expect(within(kids[1]!).getByText('replying to OP')).toBeInTheDocument();
-    expect(within(replyItem('The library one works, at least.')).getByText('replying to Anon 1')).toBeInTheDocument();
+    expect(within(replyItem('The library one works, at least.')).getByText('replying to Anonymous')).toBeInTheDocument();
 
     expect(screen.getByText('E21ECEU0213')).toBeInTheDocument();
-    expect(screen.getAllByText('Anon 2').length).toBeGreaterThan(0);
     expect(topLevel().map((li) => li.querySelector('p')?.textContent)).toEqual([
       'Yes please. Even a few trees would help, the walk back from labs is the worst.',
       "There's a campus feedback form on the portal. If enough of us submit it, it comes up in the monthly meeting.",
       'Add water coolers to that list.',
       'Benches, shade and charging points. Dream setup.',
     ]);
+  });
+
+  it('shows every anonymous replier as just Anonymous: no per-thread labels anywhere', async () => {
+    renderApp({ path: '/post/p5' });
+    await screen.findByRole('list', { name: 'Replies' });
+    // Seeded p5 has four different anonymous non-OP repliers; none can be told apart.
+    const names = within(screen.getByRole('list', { name: 'Replies' })).getAllByText(/^(Anonymous|OP|E\d{2}[A-Z]+\d{4})$/);
+    expect(names.map((n) => n.textContent).filter((t) => t === 'Anonymous').length).toBeGreaterThanOrEqual(4);
+    expect(document.body.textContent).not.toMatch(/Anon \d/);
+    expect(screen.queryByText(/label/i)).not.toBeInTheDocument();
   });
 
   it('sorts by Newest', async () => {
@@ -49,18 +57,20 @@ describe('Thread', () => {
     await waitFor(() => expect(topLevel()[0]).toHaveTextContent('Dream setup'));
   });
 
-  it('posts an anonymous reply and gets a thread label', async () => {
+  it('posts an anonymous reply, shown as just Anonymous', async () => {
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('list', { name: 'Replies' });
     const anon = screen.getByRole('switch', { name: /Anonymous/ });
     expect(anon).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText("Your name isn't shown")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Write a reply'), 'Count me in for the petition.');
     await user.click(screen.getByRole('button', { name: 'Send reply' }));
 
-    expect(await screen.findByText("Replied as Anon 4. Only you know it's you.")).toBeInTheDocument();
+    expect(await screen.findByText("Replied as Anonymous. Only you know it's you.")).toBeInTheDocument();
     await waitFor(() => expect(topLevel()[0]).toHaveTextContent('Count me in for the petition.'));
-    expect(topLevel()[0]).toHaveTextContent('Anon 4');
+    expect(within(topLevel()[0]!).getByText('Anonymous')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Anon \d/);
     expect(screen.getByRole('radio', { name: 'Newest' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText('Write a reply')).toHaveValue('');
   });
@@ -68,9 +78,9 @@ describe('Thread', () => {
   it('replies to a reply with the enrollment number after a warning', async () => {
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('list', { name: 'Replies' });
-    await user.click(within(replyItem('Add water coolers to that list.')).getAllByRole('button', { name: 'Reply to Anon 2' })[0]!);
-    expect(screen.getByText('Anon 2', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Write a reply')).toHaveAttribute('placeholder', 'Reply to Anon 2…');
+    await user.click(within(replyItem('Add water coolers to that list.')).getAllByRole('button', { name: 'Reply to Anonymous' })[0]!);
+    expect(screen.getByText('Anonymous', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Write a reply')).toHaveAttribute('placeholder', 'Reply to Anonymous…');
 
     await user.click(screen.getByRole('switch', { name: /Anonymous/ }));
     expect(screen.getByText('Your enrollment number E23BBAU0107 will show on this reply.')).toBeInTheDocument();
@@ -81,7 +91,7 @@ describe('Thread', () => {
 
     const parent = topLevel().find((li) => li.textContent?.includes('Add water coolers'))!;
     await waitFor(() => expect(within(parent).getByText('And shade at the bus stop.')).toBeInTheDocument());
-    expect(within(replyItem('And shade at the bus stop.')).getByText('replying to Anon 2')).toBeInTheDocument();
+    expect(within(replyItem('And shade at the bus stop.')).getByText('replying to Anonymous')).toBeInTheDocument();
     expect(screen.queryByText('Replying to')).not.toBeInTheDocument();
   });
 

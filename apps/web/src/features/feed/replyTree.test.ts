@@ -4,7 +4,7 @@ import { buildReplyTree } from './replyTree';
 
 const reply = (id: string, parentId: string | null, minute: number, upvotes = 0): Reply => ({
   id, parentId, replyingTo: null, text: id, createdAt: new Date(Date.UTC(2026, 10, 29, 12, minute)).toISOString(),
-  author: { kind: 'anon_label', label: 1 }, isOp: false, deleted: false, upvotes, upvotedByMe: false, isMine: false,
+  author: { kind: 'anonymous' }, isOp: false, deleted: false, upvotes, upvotedByMe: false, isMine: false,
 });
 
 describe('buildReplyTree', () => {

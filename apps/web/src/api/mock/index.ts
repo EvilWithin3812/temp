@@ -79,8 +79,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     dms: seedDms(),
     /** My saved post ids, most recently saved first. */
     savedPostIds: [] as string[],
-    /** Stable Anon N per (thread, person), like the backend's `thread_labels`. */
-    threadLabels: [] as Array<{ postId: string; authorId: string; label: number }>,
     /** When I posted, replied or upvoted (ms), for the per-account limits. Post and reply upvotes share one budget. */
     postTimes: [] as number[],
     replyTimes: [] as number[],
@@ -150,23 +148,14 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   };
 
   // ---- Replies (same rules as the backend's threads module) ----
-  const labelOf = (postId: string, authorId: string) =>
-    db.threadLabels.find((l) => l.postId === postId && l.authorId === authorId)?.label;
-  /** Anon N on a non-OP person's first anonymous reply in a thread; numbers never shift. */
-  const assignLabel = (postId: string, authorId: string) => {
-    if (labelOf(postId, authorId) !== undefined) return;
-    const label = db.threadLabels.filter((l) => l.postId === postId).length + 1;
-    db.threadLabels.push({ postId, authorId, label });
-  };
   const postOf = (postId: string) => db.posts.find((p) => p.id === postId)!;
   const authorOfPost = (postId: string) => postOf(postId).authorId;
-  /** What everyone in the thread sees: the OP (`anonymous` + isOp when anonymous), Anon N, or the enrollment number. */
+  /** What everyone in the thread sees: `anonymous` for every anonymous reply (+ isOp for the OP), or the enrollment number. */
   const replyAuthor = (r: ReplyRow): { author: PublicAuthor; isOp: boolean } => {
     // On an anonymous post, a reply with the author's name is never marked OP (it would unmask the post).
     const isOp = r.authorId === authorOfPost(r.postId) && (r.anonymous || !postOf(r.postId).anonymous);
     if (!r.anonymous) return { author: { kind: 'enrollment', enrollment: enrollmentOf(r.authorId) }, isOp };
-    if (isOp) return { author: { kind: 'anonymous' }, isOp };
-    return { author: { kind: 'anon_label', label: labelOf(r.postId, r.authorId)! }, isOp };
+    return { author: { kind: 'anonymous' }, isOp };
   };
   const toReply = (r: ReplyRow): Reply => {
     const answered = r.replyToId ? db.replies.find((x) => x.id === r.replyToId) : undefined;
@@ -223,11 +212,8 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return { id: nid, kind, title: NOTIFICATION_TITLES[kind], body, href: `/post/${postId}`, createdAt, read };
   };
 
-  // Seeded threads get their labels and notifications the same way new replies do: in order of reply.
-  [...db.replies].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).forEach((r) => {
-    if (r.anonymous && r.authorId !== authorOfPost(r.postId)) assignLabel(r.postId, r.authorId);
-    notifyReply(r);
-  });
+  // Seeded threads get their notifications the same way new replies do: in order of reply.
+  [...db.replies].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).forEach((r) => notifyReply(r));
 
   // ---- Lost & Found (same rules as the backend's lostfound module) ----
   const lostConversationOf = (itemId: string, starterId: string) =>
@@ -585,7 +571,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
           anonymous: input.anonymous || me.kind !== 'student',
           status: 'published', text: input.text.trim(), createdAt: now().toISOString(), upvotes: 0, upvotedByMe: false,
         };
-        if (row.anonymous && row.authorId !== authorOfPost(postId)) assignLabel(postId, row.authorId);
         db.replies.push(row);
         notifyReply(row);
         return wait(toReply(row));
