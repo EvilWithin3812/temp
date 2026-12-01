@@ -3,7 +3,7 @@
 A mobile-first social app for **verified Bennett University accounts only** (students, staff
 and faculty): campus feed
 (posts and polls, anonymous by default), Explore (Rides, Buy & Sell, Sports, Lost & Found),
-Plans with group chats, and private profiles.
+Plans with private DMs, and private profiles.
 
 Only three docs. Read the one that matches your task before you start:
 
@@ -106,7 +106,7 @@ npm install && npm run dev                               # → http://localhost:
 - **Never push a broken build.** Run `npm run check` before pushing.
 - When you finish a visible change, tell the developer which branch and screen to check.
 - Never open tunnels or expose ports from a Claude session.
-- Hosting is not decided yet (`docs/TECH.md`). Don't add hosting config until it is.
+- Hosting is decided (`docs/TECH.md` → Hosting) but not set up. Add hosting config only in that build step.
 
 ## 7. Commands
 
@@ -118,14 +118,14 @@ npm run dev          # web app on http://localhost:5173 (mock API unless VITE_AP
 npm run dev:api      # API on http://localhost:3000 (needs apps/api/.env)
 npm run db:migrate   # apply SQL migrations
 npm run db:seed      # test students and listings (dev only)
-npm test             # Vitest, all workspaces (needs local Postgres + Redis)
+npm test             # Vitest, all workspaces (needs local Postgres)
 npm run lint         # ESLint
 npm run typecheck    # tsc, all workspaces
 npm run build        # production build → apps/web/dist
 npm run check        # all of the above; run before every push
 ```
 
-CI (`.github/workflows/ci.yml`) starts Postgres and Redis, then runs lint, typecheck, tests and the build on every push. It never deploys.
-API integration tests use the `circle_test` database and Redis db 1; in-memory unit tests need neither.
+CI (`.github/workflows/ci.yml`) starts Postgres, then runs lint, typecheck, tests and the build on every push. It never deploys.
+API integration tests use the `circle_test` database; in-memory unit tests need neither.
 
-The cloud environment installs Postgres 16 and Redis at startup. Node 22 is available.
+The cloud environment installs Postgres 16 at startup. Node 22 is available.

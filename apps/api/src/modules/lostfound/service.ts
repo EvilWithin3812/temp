@@ -12,7 +12,7 @@ import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { DmDirectory, LostItemSubjects } from '../chat';
 import { statusAt, transitionLostItem } from './itemState';
-import { stripJpegMetadata } from './photo';
+import { stripJpegMetadata } from '../media';
 import type { LostFoundRepository } from './repository';
 import type { LostItemRecord } from './types';
 

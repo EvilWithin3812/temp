@@ -8,6 +8,8 @@ export const qk = {
   post: (id: string) => ['post', id] as const,
   replies: (id: string, sort?: ReplySort) => (sort ? (['replies', id, sort] as const) : (['replies', id] as const)),
   notifications: ['notifications'] as const,
+  /** "New posts ↑" count. Not under `feed`: feed-wide cache edits must never touch it. */
+  newPosts: (flair: FeedQuery['flair'], since: string) => ['newPosts', flair, since] as const,
   rides: ['rides'] as const,
   ride: (id: string) => ['ride', id] as const,
   /** Upcoming rides I own or was accepted into (Plans). */
@@ -20,6 +22,8 @@ export const qk = {
   lostItem: (id: string) => ['lostItem', id] as const,
   lostPhoto: (id: string) => ['lostPhoto', id] as const,
   myPosts: ['myPosts'] as const,
+  /** Posts I saved (You → Saved). */
+  savedPosts: ['savedPosts'] as const,
   /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages). There are no group chats. */
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,

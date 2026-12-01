@@ -41,8 +41,6 @@ export function useSignInFlow(onDone: () => void, notice?: SignInError) {
 
   return {
     state,
-    /** True when Microsoft sign-in is the mock's simulated picker (prototype). */
-    simulated: microsoft.kind === 'simulated',
     ...simple,
 
     pickAccount: async (account: string) => {

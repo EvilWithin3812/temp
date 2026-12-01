@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import type { Post } from '@circle/shared';
-import type { ReplySort } from '../api';
-import { Button, IconButton, Screen, Segmented } from '../ui';
+import { Button, IconButton, Screen } from '../ui';
 import { usePost, useReplies } from '../features/feed/hooks';
 import { PostCard } from '../features/feed/PostCard';
 import { PostMenu } from '../features/feed/PostMenu';
@@ -11,25 +10,27 @@ import { ReplyList, type ReplyTarget } from '../features/feed/ReplyList';
 import { buildReplyTree } from '../features/feed/replyTree';
 import s from '../features/feed/Thread.module.css';
 
-const SORTS = [
-  { value: 'top', label: 'Top' },
-  { value: 'newest', label: 'Newest' },
-] as const;
-
-/** A post and its replies: Top/Newest, one level of nesting, per-thread Anon labels. */
+/**
+ * A post and its replies, always Top first (no sort switch), flat under first-level replies
+ * ("replying to …"). A first-level reply I just sent shows first until I leave, so I see it land.
+ */
 export function ThreadScreen() {
   const { postId = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [sort, setSort] = useState<ReplySort>('top');
+  const [justSent, setJustSent] = useState<string | null>(null);
   const [target, setTarget] = useState<ReplyTarget | null>(null);
   const [menuPost, setMenuPost] = useState<Post | null>(null);
   const closeMenu = useCallback(() => setMenuPost(null), [setMenuPost]);
   const clearTarget = useCallback(() => setTarget(null), [setTarget]);
 
   const post = usePost(postId);
-  const replies = useReplies(postId, sort);
-  const tree = useMemo(() => buildReplyTree(replies.data ?? []), [replies.data]);
+  const replies = useReplies(postId, 'top');
+  const tree = useMemo(() => {
+    const all = buildReplyTree(replies.data ?? []);
+    const mine = all.find((n) => n.reply.id === justSent);
+    return mine ? [mine, ...all.filter((n) => n !== mine)] : all;
+  }, [replies.data, justSent]);
 
   // Go back if we came from inside the app, otherwise to the feed.
   const back = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
@@ -52,10 +53,6 @@ export function ThreadScreen() {
           ) : (
             <>
               <PostCard post={post.data} variant="detail" onMore={setMenuPost} />
-              <div className={s.sort}>
-                <Segmented label="Sort replies" options={SORTS} value={sort} onChange={setSort} />
-              </div>
-              <p className={s.explainer}>Anonymous people get a label that stays the same in this thread only.</p>
               {replies.isError ? (
                 <p className={s.noReplies} role="alert">Couldn't load replies.</p>
               ) : replies.data && tree.length === 0 ? (
@@ -73,8 +70,8 @@ export function ThreadScreen() {
             target={target}
             onClearTarget={clearTarget}
             onSent={(reply) => {
-              // A fresh top-level reply has no upvotes yet; show it where the student will see it.
-              if (!reply.parentId) setSort('newest');
+              // A fresh first-level reply has no upvotes yet; show it first so the student sees it.
+              if (!reply.parentId) setJustSent(reply.id);
             }}
           />
         )}

@@ -1,36 +1,49 @@
 import cookieParser from 'cookie-parser';
 import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
-import type { Redis } from 'ioredis';
 import type { Config } from './config';
 import type { Services } from './container';
+import { cloudFrontOnly } from './http/cloudFront';
 import { errorHandler, notFound } from './http/errorHandler';
 import { originCheck } from './http/originCheck';
+import type { RateLimitStore } from './http/rateLimit';
 import { requestLog } from './http/requestLog';
 import type { Logger } from './log';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
+import { feedRouter, SHARE_BASE_PATH, shareRouter } from './modules/feed';
 import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
+import { localMediaFiles, localUploadRouter, mediaRouter, type DevObjectStore } from './modules/media';
+import { notificationsRouter } from './modules/notifications';
 import { ridesRouter } from './modules/rides';
 import { sportsRouter } from './modules/sports';
+import { threadsRouter } from './modules/threads';
 
 export interface AppDeps {
-  config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
+  config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'> & Partial<Pick<Config, 'ORIGIN_VERIFY_SECRET'>>;
   services: Services;
-  /** Rate limits. */
-  redis: Redis;
+  /** Rate limits (per IP on sign-in and shared links, per account in the feed). */
+  rateLimits: RateLimitStore;
+  /**
+   * Dev and tests only (no MEDIA_BUCKET): the local photo store, which also needs the upload
+   * route that stands in for S3 and `/media/*` files. Never given in production.
+   */
+  localMedia?: DevObjectStore;
   log: Logger;
 }
 
 /**
  * Builds the HTTP app from injected services (Postgres in the server, memory or Postgres in
- * tests). Everything lives under `/api`. The browser reaches it on PUBLIC_ORIGIN (in dev through
- * the Vite proxy), so there is one origin and no CORS.
+ * tests). Everything lives under `/api`, except shared post links (`/p/:id`) and, locally,
+ * `/media`. The browser reaches it on PUBLIC_ORIGIN (in dev through the Vite proxy), so there is
+ * one origin and no CORS.
  */
-export function createApp({ config, services, redis, log }: AppDeps): Express {
+export function createApp({ config, services, rateLimits, localMedia, log }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
+  // On AWS, only CloudFront may reach the API (localhost has no secret, so this is skipped).
+  if (config.ORIGIN_VERIFY_SECRET) app.use(cloudFrontOnly(config.ORIGIN_VERIFY_SECRET));
   app.use(helmet());
   app.use(cookieParser());
   app.use(express.json({ limit: '10kb' }));
@@ -39,7 +52,7 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
 
   app.use(
     AUTH_BASE_PATH,
-    authRouter({ auth: services.auth, redis, secureCookies: config.PUBLIC_ORIGIN.startsWith('https://') }),
+    authRouter({ auth: services.auth, rateLimits, secureCookies: config.PUBLIC_ORIGIN.startsWith('https://') }),
   );
 
   const signedIn = requireUser(services.auth);
@@ -53,7 +66,18 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
   api.use('/sports', sportsRouter(services.sports, signedIn));
   api.use('/rides', ridesRouter(services.rides, signedIn));
   api.use('/lost', lostFoundRouter(services.lostFound, signedIn));
+  // Replies first: the threads router only takes `/posts/:id/replies…`, so each request signs in once.
+  api.use('/feed', threadsRouter(services.threads, signedIn, rateLimits));
+  api.use('/feed', feedRouter(services.feed, signedIn, rateLimits));
+  api.use('/notifications', notificationsRouter(services.notifications, signedIn));
+  // The dev upload route first: `mediaRouter` signs in everything under `/media`.
+  if (localMedia) api.use('/media/local-upload', localUploadRouter(localMedia));
+  api.use('/media', mediaRouter(services.media, signedIn, rateLimits));
   app.use('/api', api);
+  // Shared post links: the public link-preview page (CloudFront sends `/p/*` here; Vite proxies it in dev).
+  app.use(SHARE_BASE_PATH, shareRouter(services.feed, rateLimits, config.PUBLIC_ORIGIN));
+  // On AWS, CloudFront serves `/media/*` from S3; locally the API does (the Vite server proxies it).
+  if (localMedia) app.use('/media', localMediaFiles(localMedia));
 
   app.use(notFound);
   app.use(errorHandler(log));

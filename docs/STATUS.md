@@ -4,6 +4,136 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-02 (photos, videos, sharing)**
+- Done: shared `media` module (migrations `012`, `014`): photos for feed posts and Buy & Sell
+  (phone shrinks, server strips metadata, S3 + CloudFront `/media/*`, 15/day), videos for feed
+  posts (phone makes a 720p MP4 with mediabunny, server refuses location atoms/XMP and reads the
+  length, 3/day, never autoplays), never-posted uploads swept after 24 h, deleting a post deletes
+  its files. No profile photos: initials circle (decision 27, migration `013`). Sharing: Share
+  button + `/p/<id>` link previews (decision 28; never the author). You screen: the email line
+  no longer shows a masked email. Tested end to end locally (real API).
+- Notes for Nitesh: run `npm install && npm run db:migrate` (012–014). Buy & Sell listings now
+  take `photoIds` and return `photoUrls`; the Sell sheet uses the shared photo picker. Lost & Found
+  photos still live in Postgres (moving them to `media` is a follow-up). Videos need a recent
+  Chrome/Safari to convert on the phone; others get a friendly message.
+- Not yet: Lost & Found photos to S3; the video fallback Lambda for phones that can't convert;
+  sharing rides, listings and games; `me.updateVisibility` backend.
+
+**2026-12-02 (one-time AWS + Supabase setup; Redis removed)**
+- Done in AWS (ap-south-1): CDK bootstrap, `CircleSetup` (role `circle-github-deploy`, no new
+  budget: the account's existing one covers it), SSM `ORIGIN_VERIFY_SECRET`; repo variable
+  `AWS_DEPLOY_ROLE_ARN` set. Nothing deployed yet.
+- Done in Supabase: project `circle` (Mumbai, free, Data API off). `infra/scripts/setup-supabase.sh`
+  created `circle_identity` / `circle_content` with random passwords and saved the three DB URLs
+  in SSM; both roles sign in.
+- Decided (TECH.md decision 25): **no Redis.** Sessions, sign-in flows and rate limits live in
+  `identity.sessions`, `identity.sign_in_flows`, `identity.rate_limits` (migration `010`,
+  `circle_identity` only). Rate-limit keys hold SHA-256 of the IP or account id. Expired rows are
+  swept on each sign-in. `ioredis` and `REDIS_URL` are gone; CI no longer starts Redis.
+- Done: Microsoft client ID and secret are in SSM, so every value the live site needs is there.
+- Design pass, screen by screen (Ansh's calls): sign-in says "Currently for Bennett accounts
+  only." and has no prototype label; Hot | New and Top | Newest are compact (`Segmented compact`);
+  Save is a bookmark on each post (••• only on your own, for Delete); smaller reply cards.
+- Decided (TECH.md decision 26): anonymous repliers are always just "Anonymous", no Anon N.
+  Migration `011` drops `content.thread_labels`; `anon_label` is gone from `PublicAuthor`.
+- Pre-deploy check (2026-12-02): `npm run check` and the `VITE_API_URL=/api` build pass; all 11
+  migrations dry-run cleanly on Supabase (rolled back); all three DB logins connect. Fixed: the
+  deploy role must trust GitHub's immutable OIDC subject
+  (`repo:EvilWithin3812@96299811/temp@1476559458:ref:refs/heads/main`), not lowercase `owner/repo`;
+  AWS needs `cdk deploy CircleSetup` once to apply it.
+- Blocked on Ansh: apply that role fix; the owners merge to `main` (first deploy); then the
+  Microsoft redirect URI.
+- Notes for Nitesh: `nitesh` has the same content as `main` (PRs were squash-merged), so a
+  `git merge origin/main` shows fake conflicts. Take main's side: `git merge origin/main -X theirs`,
+  then `npm install && npm run db:migrate` (new 010, 011). Anonymous repliers are always
+  "Anonymous" now (no `anon_label`).
+- Notes for Nitesh: run `npm install` and `npm run db:migrate`. Redis isn't needed any more
+  (`brew services stop redis` is fine). Unit tests use `createMemoryExpiringStores(now)`; the
+  Postgres harness has `clock.advance`.
+
+**2026-12-01 (hosting as code, build step 8)**
+- Done: AWS hosting written as code; nothing deployed yet. Ansh chose: deploys only from GitHub
+  Actions after a merge to `main`; the one-time AWS setup is done by hand, each piece approved.
+  - `infra/` (new workspace, AWS CDK): `CircleSetup` (GitHub OIDC deploy role for `main` only,
+    6 USD budget alarm) and `CircleApp` (private S3 site, API Lambda Node 22 arm64, CloudFront with
+    `/api/*` → Lambda, 14-day logs). Template tests in `infra/test`. Setup steps: `infra/README.md`.
+  - API: `runtime.ts` (shared by `server.ts` and the new `lambda.ts`), secrets from SSM at cold
+    start, `cloudFrontOnly` (secret header, client IP from CloudFront), config `DB_POOL_MAX`,
+    `ORIGIN_VERIFY_SECRET` (required in production, with an https origin); `DATABASE_URL` is optional.
+  - `.github/workflows/deploy.yml`: CI checks → migrations → web build → `cdk deploy CircleApp`;
+    skipped until the repo variable `AWS_DEPLOY_ROLE_ARN` is set. `ci.yml` is reusable.
+  - Web: the "Testing as" dev picker never shows in a production build.
+- Blocked on Ansh: Supabase project and Upstash Redis (accounts), the SSM values, the Microsoft
+  redirect URI after the first deploy.
+- Known gap before launch: profile visibility (`me.updateVisibility`) is still mock-only, so on the
+  live site the switches on You don't persist.
+- Notes for Nitesh: run `npm install` (new `infra` workspace). Merging to `main` will deploy once
+  setup is done.
+
+**2026-12-01 (community feed: posts, replies, polls, bell, admin remove)**
+- Done: flairs replace topics. `FLAIRS`/`FlairId`/`flairLabel` in `packages/shared/src/feed.ts`
+  (Question, Discussion, Rant, Confession, Meme, Help, Event, Academics, Hostel, Food); `Post.flair`,
+  `CreatePostInput.flair`, `FeedQuery.flair`. Web: flair filter sheet (`?flair=`), flair picker in
+  Compose, mock seed moved to the new flairs. Mock only.
+- Decided: feed step 1 is cut into small slices: 1a flairs · 1b Hot/New + paging · 1c Save, delete
+  own post, Saved on You · 1d backend `feed` module + migration 006 · 1e per-account limits.
+- Notes for Nitesh: `TOPICS`/`TopicId`/`topicLabel` are gone; use `FLAIRS`/`FlairId`/`flairLabel`.
+- Done (1b): Hot | New on Feed (`?sort=new`; Hot is the default) and 20 posts per page with
+  "Load more posts" (also loads by itself on scroll). Shared `hotScore()` (Reddit-style, 10× upvotes
+  = 12.5 h newer), `FEED_PAGE_SIZE`, `FeedPage { posts, nextCursor }`. `feed.list(query, cursor?)`
+  now returns a page. Mock only.
+- Done (1c–1e): feed step 1 "Posts" is complete, end to end.
+  - Backend `feed` module (`apps/api/src/modules/feed`), migration `006_feed.sql` (`posts`,
+    `post_upvotes`, `post_saves` in `content`, author ids only). Hot score stored on the post and
+    updated with the upvote in one transaction. Endpoints under `/api/feed` (TECH.md → Community feed).
+  - Staff and faculty always anonymous (server). Anonymous authors are never looked up; no email,
+    account id or author id in any response (privacy tests).
+  - Per-account limits: `accountRateLimit` in `http/rateLimit.ts` (posts 5/h, upvotes 300/h), reusable.
+  - Web: ••• is Save / Remove from saved, plus Delete post (with a confirm) on your own posts. Show
+    less, Block and Report are gone (and the Blocked row on You). You has a Saved list.
+    `CircleApi.feed` has `setUpvote`, `setSaved`, `remove`, `saved`, `mine` (`me.myPosts` is gone).
+  - With `VITE_API_URL` set, feed posts use the real API; replies and polls stay on the mock, so a real
+    post's thread shows "Couldn't load replies" until step 2.
+  - Checked on localhost against the real API: feed, upvote on/off, save, Saved, delete (author only).
+- Done (feed steps 2, 3, 6, 7, same day): everything in the feed except photos, videos and hosting.
+  - Replies (`threads` module, `007_threads.sql`): reply to the post or any reply, flat under the
+    first-level reply with "replying to …"; stable Anon N per thread (assigned under a lock); OP;
+    delete own reply (shows "deleted", children stay); reply upvotes; 60 replies/h. "Report reply" is gone.
+  - Polls (`polls` module, `008_polls.sql`): 1, 3 or 7 days; one final vote; counts only after voting
+    or once closed (`closed` view). A post and its poll are created in one transaction (`db/transaction.ts`).
+  - Bell (`notifications` module, `009_notifications.sql`): reply to my post / my reply, my poll ended.
+    Never says who replied. "New posts ↑" pill (asks every 30 s, counts posts after the page's `asOf`).
+  - Admin remove: `npm run admin:remove -- post <id>` / `-- reply <postId> <replyId>`, runs as
+    `circle_content` only so it can't read identity.
+  - Privacy fix found in review: on an anonymous post, the author's reply with their name is never
+    marked OP (it would unmask the post). `Me.blockedCount` removed.
+  - With `VITE_API_URL` set, only `me` (profile switches) still uses the mock.
+- Next (needs Ansh): feed steps 4–5 (photos and videos need S3: an AWS account and a bucket, or a
+  decision to store them locally until hosting), step 8 hosting (AWS, Supabase, Upstash accounts;
+  deploys only from GitHub Actions), the Supabase pooler check, and the contact for harmful posts on You.
+- Notes for Nitesh: run `npm run db:migrate && npm run db:seed` (adds 006–009 and feed posts, a poll,
+  replies). `accountRateLimit` is there for your modules too (mount after `requireUser`). Notifications
+  have a `NotificationSender`-style port if you want to notify (e.g. seat requests) later.
+
+**2026-12-01 (community feed and hosting plan)**
+- Done: merged `main` (#10, Nitesh's Sports, Rides and Lost & Found) into `ansh`. Planned the
+  community feed and hosting with Ansh, topic by topic; written into `docs/PRODUCT.md` →
+  Community feed and `docs/TECH.md` → Community feed, Hosting, State machines, Decisions 19–24.
+- Decided: flairs replace topics; Hot/New; up to 5 photos or 1 video or a poll; flat
+  Instagram-style replies; Save only (no Report/Block/Show less yet); nobody, admins included,
+  can see who posted. Hosting: Lambda + S3 + CloudFront, Supabase free, Upstash free, no Docker.
+- Next: build step 1 (posts). First check that Supabase's pooler accepts our two DB roles.
+- Notes for Nitesh:
+  - Feed migrations take `006` and up.
+  - Lost & Found photos should move from Postgres to S3 through the new `media` module (Supabase
+    free has 500 MB). Ansh builds `media` in feed step 4.
+  - Videos: the phone uploads a 720p copy; the 1 GB limit is only for the fallback upload.
+  - Rate limits become per account in `http/rateLimit`; notifications get a module you can send
+    through (e.g. seat requests).
+  - From the review of #10: a Lost & Found post is created even when its photo upload fails
+    (retry duplicates it), and a seat request can stay `requested` on a ride that just filled.
+  - Decisions in `TECH.md` are numbered 19+ (yours are 16–18).
+
 **2026-11-29 (merge with Buy & Sell)**
 - Done: merged `main` (Nitesh's Buy & Sell API and UI) into `ansh`. There is now one API in
   `apps/api`: Ansh's `auth` and `accounts` plus Nitesh's `market` and `chat`. Everything is under

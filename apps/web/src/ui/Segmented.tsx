@@ -5,11 +5,13 @@ interface SegmentedProps<T extends string> {
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (value: T) => void;
+  /** Small and only as wide as its labels (e.g. Hot | New on the feed). Default: full width. */
+  compact?: boolean;
 }
 
-export function Segmented<T extends string>({ label, options, value, onChange }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange, compact = false }: SegmentedProps<T>) {
   return (
-    <div role="radiogroup" aria-label={label} className={s.segmented}>
+    <div role="radiogroup" aria-label={label} className={compact ? `${s.segmented} ${s.compact}` : s.segmented}>
       {options.map((o) => (
         <button
           key={o.value}

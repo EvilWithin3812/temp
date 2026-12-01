@@ -66,6 +66,8 @@ export const listing = z.object({
   condition: z.enum(LISTING_CONDITIONS),
   details: z.string().max(500).optional(),
   photoLabels: z.array(z.string()).max(LISTING_MAX_PHOTOS),
+  /** Real photos (served under `/media/…`), in order. Empty until the seller adds some. */
+  photoUrls: z.array(z.string().min(1)).max(LISTING_MAX_PHOTOS).default([]),
   seller: enrollmentNumber,
   status: listingStatus,
   createdAt: z.string(),
@@ -77,7 +79,11 @@ export type Listing = z.infer<typeof listing>;
 
 export const createListingInput = listing
   .pick({ title: true, pricePaise: true, category: true, condition: true, details: true, photoLabels: true })
-  .extend({ title: z.string().trim().min(1).max(80) });
+  .extend({
+    title: z.string().trim().min(1).max(80),
+    /** Ready photo uploads (`./media`), in order. */
+    photoIds: z.array(z.uuid()).max(LISTING_MAX_PHOTOS).optional(),
+  });
 export type CreateListingInput = z.infer<typeof createListingInput>;
 
 export const SPORTS = [

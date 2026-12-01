@@ -5,6 +5,8 @@ const PATHS = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></>,
   bell: <><path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 5 2 6.5 2 6.5h-15s2-1.5 2-6.5z" /><path d="M10.2 19.5a2 2 0 0 0 3.6 0" /></>,
   chevronDown: <path d="M6 9l6 6 6-6" />,
+  bookmark: <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
+  share: <><path d="M12 14.5V4M8 7.5L12 3.5l4 4" /><path d="M8.5 10.5H7A1.5 1.5 0 0 0 5.5 12v6.5A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-1.5" /></>,
   heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" />,
   chevronRight: <path d="M9 6l6 6-6 6" />,
   back: <path d="M15 6l-6 6 6 6" />,
@@ -26,7 +28,12 @@ const PATHS = {
   calendar: <><rect x="4" y="5.5" width="16" height="14.5" rx="3" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></>,
   user: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c1.3-3.6 4.2-5.5 7.5-5.5s6.2 1.9 7.5 5.5" /></>,
   image: <><rect x="3.5" y="5" width="17" height="14" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-5-5-8 8" /></>,
+  video: <><rect x="3.5" y="6" width="12.5" height="12" rx="3" /><path d="M16 10.5l4.5-2.7v8.4L16 13.5" /></>,
   poll: <path d="M5 19V11M12 19V5M19 19v-6" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
+  volume: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></>,
+  volumeOff: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></>,
+  mask: <><path d="M3.5 8.5c2.8-1.6 5.6-1.8 8.5-.6 2.9-1.2 5.7-1 8.5.6 0 5-2.6 8-5.4 8-1.5 0-2-1.6-3.1-1.6s-1.6 1.6-3.1 1.6c-2.8 0-5.4-3-5.4-8z" /><circle cx="8.3" cy="11" r="1.2" /><circle cx="15.7" cy="11" r="1.2" /></>,
   lock: <><rect x="5" y="10.5" width="14" height="9.5" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>,
 } as const;
 

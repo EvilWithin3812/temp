@@ -27,6 +27,8 @@
   height: 40px; border-radius: var(--radius-pill); font-size: 14px; font-weight: 600; color: var(--muted);
   transition: background 150ms, color 150ms, box-shadow 150ms;
 }
+.compact { display: inline-grid; padding: 3px; }
+.compact .segment { height: 32px; padding: 0 16px; font-size: 13px; }
 .segment[aria-checked='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(18, 18, 18, 0.1); }
 
 .switchRow { display: flex; align-items: center; gap: 12px; min-height: var(--touch); width: 100%; text-align: left; }

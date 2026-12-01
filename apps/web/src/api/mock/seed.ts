@@ -1,5 +1,13 @@
-import type { JoinRequestStatus, Listing, LostItem, Match, Notification, Ride, TopicId } from '@circle/shared';
+import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Ride, FlairId, PostMedia } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
+// Sample media for the preview (local files, mock only).
+import academicBlock from './media/academic-block.svg';
+import campusWalk from './media/campus-walk.svg';
+import middaySun from './media/midday-sun.svg';
+import notesPage from './media/notes-page.svg';
+import clipPoster from './media/sample-clip-poster.jpg';
+import clip from './media/sample-clip.mp4';
+import sportsComplex from './media/sports-complex.svg';
 
 /**
  * Identity lives apart from content, mirroring the real backend (docs/PRODUCT.md → Privacy).
@@ -26,25 +34,37 @@ export const IDENTITIES: Identity[] = [
   { authorId: 'a_907', email: 'e25cseu0907@bennett.edu.in', enrollment: 'E25CSEU0907', firstName: 'Ishaan', fullName: 'Ishaan Verma', course: 'CSE', year: 1 },
 ];
 
+/** Post state machine (docs/TECH.md → State machines): published → removed. Removed posts are gone for everyone. */
+export type PostStatus = 'published' | 'removed';
+
 export interface PostRow {
   id: string;
   authorId: string;
+  status: PostStatus;
   anonymous: boolean;
-  topic: TopicId;
+  flair: FlairId;
   text: string;
   createdAt: string;
   imageLabel?: string;
+  media?: PostMedia;
   poll?: { endsAt: string; options: Array<{ id: string; label: string; votes: number }>; myVote?: string };
   upvotes: number;
   upvotedByMe: boolean;
 }
 
+/** Reply state machine (docs/TECH.md → State machines): published → removed (shows "deleted"; replies under it stay). */
+export type ReplyStatus = 'published' | 'removed';
+
 export interface ReplyRow {
   id: string;
   postId: string;
+  /** The reply this answers; null when it answers the post. */
+  replyToId: string | null;
+  /** The first-level reply it sits under (flat, Instagram style); null for a first-level reply. */
   parentId: string | null;
   authorId: string;
   anonymous: boolean;
+  status: ReplyStatus;
   text: string;
   createdAt: string;
   upvotes: number;
@@ -54,10 +74,10 @@ export interface ReplyRow {
 export function seedPosts(): PostRow[] {
   return [
     {
-      id: 'p1', authorId: 'a_118', anonymous: true, topic: 'food', createdAt: minutesAgo(34), upvotes: 91, upvotedByMe: false,
+      id: 'p1', status: 'published', authorId: 'a_118', anonymous: true, flair: 'food', createdAt: minutesAgo(34), upvotes: 91, upvotedByMe: false,
       text: 'Best late-night food within walking distance? Settle this.',
       poll: {
-        endsAt: at(0, 23, 59),
+        endsAt: new Date(Date.now() + 6 * 3_600_000).toISOString(), // open for 6 more hours
         options: [
           { id: 'o1', label: 'Kathi', votes: 143 },
           { id: 'o2', label: 'Night canteen', votes: 88 },
@@ -67,38 +87,62 @@ export function seedPosts(): PostRow[] {
       },
     },
     {
-      id: 'p2', authorId: 'a_451', anonymous: false, topic: 'academics', createdAt: hoursAgo(1), upvotes: 126, upvotedByMe: false,
+      id: 'p2', status: 'published', authorId: 'a_451', anonymous: false, flair: 'academics', createdAt: hoursAgo(1), upvotes: 126, upvotedByMe: false,
       text: 'Made a one-page summary of DBMS Unit 3, normalization up to BCNF with two solved PYQs. Reply if you want it.',
+      media: { kind: 'photos', photos: [{ url: notesPage, alt: 'Handwritten DBMS notes on lined paper, with a highlighted line' }] },
     },
     {
-      id: 'p3', authorId: ME_AUTHOR_ID, anonymous: true, topic: 'hostel', createdAt: hoursAgo(2), upvotes: 48, upvotedByMe: false,
+      id: 'p3', status: 'published', authorId: ME_AUTHOR_ID, anonymous: true, flair: 'hostel', createdAt: hoursAgo(2), upvotes: 48, upvotedByMe: false,
       text: "Is anyone else's geyser in B-block cold since Monday? Raised a ticket twice already.",
+      media: { kind: 'video', url: clip, posterUrl: clipPoster, durationSec: 6, alt: 'Short clip of cold blue water running from the tap' },
     },
     {
-      id: 'p4', authorId: 'a_907', anonymous: true, topic: 'lost', createdAt: hoursAgo(3), upvotes: 19, upvotedByMe: false,
+      id: 'p4', status: 'published', authorId: 'a_907', anonymous: true, flair: 'help', createdAt: hoursAgo(3), upvotes: 19, upvotedByMe: false,
       text: "Found a black earbuds case on the library stairs. Tell me the sticker on the back and it's yours.",
       imageLabel: 'Earbuds case, library stairs',
     },
     {
-      id: 'p5', authorId: 'a_332', anonymous: true, topic: 'feedback', createdAt: hoursAgo(8), upvotes: 212, upvotedByMe: false,
+      id: 'p5', status: 'published', authorId: 'a_332', anonymous: true, flair: 'discussion', createdAt: hoursAgo(8), upvotes: 212, upvotedByMe: false,
       text: 'Shaded benches between the sports complex and the academic blocks, please.',
+      media: {
+        kind: 'photos',
+        photos: [
+          { url: campusWalk, alt: 'The walkway from the academic blocks, one bench and almost no shade' },
+          { url: academicBlock, alt: 'Academic block entrance with an open forecourt' },
+          { url: sportsComplex, alt: 'Sports complex track in full sun' },
+          { url: middaySun, alt: 'Midday sun over the path with a single small tree' },
+        ],
+      },
     },
   ];
 }
 
+/**
+ * p5's OP is Riya (a_332). r1b answers the OP's reply and r3b answers an anonymous reply, so both show "replying to".
+ * p3 is mine (Kabir's): r5 and r5b (an answer to my r5a) are my two seeded notifications.
+ */
 export function seedReplies(): ReplyRow[] {
-  const r = (id: string, postId: string, parentId: string | null, authorId: string, anonymous: boolean, mins: number, upvotes: number, text: string): ReplyRow =>
-    ({ id, postId, parentId, authorId, anonymous, createdAt: minutesAgo(mins), upvotes, upvotedByMe: false, text });
-  return [
-    r('r1', 'p5', null, 'a_118', true, 120, 54, 'Yes please. Even a few trees would help, the walk back from labs is the worst.'),
-    r('r1a', 'p5', 'r1', 'a_332', true, 60, 22, 'Exactly. Putting this in the student council form too.'),
-    r('r2', 'p5', null, 'a_213', false, 60, 41, "There's a campus feedback form on the portal. If enough of us submit it, it comes up in the monthly meeting."),
-    r('r3', 'p5', null, 'a_907', true, 40, 18, 'Add water coolers to that list.'),
-    r('r3a', 'p5', 'r3', 'a_118', true, 20, 6, 'The one near the courts is always empty.'),
-    r('r4', 'p5', null, 'a_451', true, 5, 3, 'Benches, shade and charging points. Dream setup.'),
-    r('r5', 'p3', null, 'a_213', true, 90, 12, 'Same in B-204. Warden said the plumber comes Thursday.'),
-    r('r6', 'p2', null, 'a_907', true, 50, 9, 'Yes please, the BCNF part always trips me up.'),
-  ];
+  const rows: ReplyRow[] = [];
+  const r = (id: string, postId: string, replyToId: string | null, authorId: string, anonymous: boolean, mins: number, upvotes: number, text: string) => {
+    const answered = rows.find((x) => x.id === replyToId);
+    rows.push({
+      id, postId, replyToId, parentId: answered ? answered.parentId ?? answered.id : null, authorId, anonymous, status: 'published',
+      createdAt: minutesAgo(mins), upvotes, upvotedByMe: false, text,
+    });
+  };
+  r('r1', 'p5', null, 'a_118', true, 120, 54, 'Yes please. Even a few trees would help, the walk back from labs is the worst.');
+  r('r1a', 'p5', 'r1', 'a_332', true, 60, 22, 'Exactly. Putting this in the student council form too.');
+  r('r1b', 'p5', 'r1a', 'a_118', true, 50, 7, 'Drop the form link here, I will fill it.');
+  r('r2', 'p5', null, 'a_213', false, 60, 41, "There's a campus feedback form on the portal. If enough of us submit it, it comes up in the monthly meeting.");
+  r('r3', 'p5', null, 'a_907', true, 40, 18, 'Add water coolers to that list.');
+  r('r3a', 'p5', 'r3', 'a_118', true, 20, 6, 'The one near the courts is always empty.');
+  r('r3b', 'p5', 'r3a', 'a_907', true, 10, 2, 'The library one works, at least.');
+  r('r4', 'p5', null, 'a_451', true, 5, 3, 'Benches, shade and charging points. Dream setup.');
+  r('r5', 'p3', null, 'a_213', true, 90, 12, 'Same in B-204. Warden said the plumber comes Thursday.');
+  r('r5a', 'p3', 'r5', ME_AUTHOR_ID, true, 70, 3, 'Thursday it is, thanks.');
+  r('r5b', 'p3', 'r5a', 'a_213', true, 30, 1, 'He came to B-210 today, so you should be next.');
+  r('r6', 'p2', null, 'a_907', true, 50, 9, 'Yes please, the BCNF part always trips me up.');
+  return rows;
 }
 
 /** A ride as stored: the owner is an author id; `members`, `isMine`, `myRequest` etc. are projected per viewer. */
@@ -152,12 +196,12 @@ export function seedSeatRequests(): SeatRequestRow[] {
 
 export function seedListings(): Listing[] {
   const l = (id: string, category: Listing['category'], title: string, rupees: number, condition: Listing['condition'], seller: string, hrs: number, soldHrsAgo?: number): Listing => ({
-    id, category, title, pricePaise: rupees * 100, condition, seller, createdAt: hoursAgo(hrs), photoLabels: [title], isMine: seller === 'E23BBAU0107',
+    id, category, title, pricePaise: rupees * 100, condition, seller, createdAt: hoursAgo(hrs), photoLabels: [title], photoUrls: [], isMine: seller === 'E23BBAU0107',
     ...(soldHrsAgo === undefined ? { status: 'active' as const } : { status: 'sold' as const, soldAt: hoursAgo(soldHrsAgo) }),
   });
   return [
     l('s1', 'Electronics', 'Keychron K2 keyboard, brown switches', 3200, 'Like new', 'E22CSEU0451', 2),
-    l('s2', 'Books', 'DBMS + OS textbooks, set of two', 450, 'Good', 'E24BBAU0332', 5),
+    { ...l('s2', 'Books', 'DBMS + OS textbooks, set of two', 450, 'Good', 'E24BBAU0332', 5), photoUrls: [notesPage] },
     l('s3', 'Cycles', 'Hercules cycle with lock', 2800, 'Used', 'E23MECU0118', 24),
     l('s4', 'Electronics', 'Casio fx-991EX calculator', 900, 'Like new', 'E25CSEU0907', 26),
     l('s5', 'Hostel', 'Study lamp + extension board', 350, 'Good', 'E23BBAU0107', 48),
@@ -268,10 +312,16 @@ export function seedLostItems(): LostRow[] {
   ];
 }
 
-export function seedNotifications(): Notification[] {
-  return [
-    { id: 'n1', title: 'Metro ride now leaves 4:45 PM', body: 'Campus → KP II · Gate 2 unchanged', href: '/plans', read: false },
-    { id: 'n2', title: 'Board games night was cancelled', body: 'The organizer called it off', href: '/plans', read: false },
-    { id: 'n3', title: '4 replies on your post', body: 'You posted anonymously in Hostel life', href: '/post/p3', read: false },
-  ];
+/**
+ * A bell item as stored, like the backend's `notifications` table: who it's for and what it's about,
+ * never who caused it. Title, body and link are projected from the post when the list is read.
+ * Lifecycle `unread → read`.
+ */
+export interface NotificationRow {
+  id: string;
+  recipientId: string;
+  kind: NotificationKind;
+  postId: string;
+  createdAt: string;
+  read: boolean;
 }

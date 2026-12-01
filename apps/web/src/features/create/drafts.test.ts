@@ -54,11 +54,17 @@ describe('sell draft', () => {
     expect(checkSell(d)).toEqual({ ok: false, missing: 'Pick a category' });
     d = { ...d, category: 'Electronics' };
     expect(checkSell(d)).toEqual({ ok: false, missing: 'Pick the condition' });
-    d = { ...d, condition: 'Like new', photos: [0, 1] };
-    expect(checkSell(d)).toEqual({
+    d = { ...d, condition: 'Like new' };
+    expect(checkSell(d, { ok: false, missing: 'Uploading…' })).toEqual({ ok: false, missing: 'Uploading…' });
+    const ids = ['0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60', '7c1e2d3f-5b6a-4d7e-8f90-a1b2c3d4e5f6'];
+    expect(checkSell(d, { ok: true, ids })).toEqual({
       ok: true,
-      input: { title: 'Casio calculator', pricePaise: 90_000, category: 'Electronics', condition: 'Like new', details: undefined, photoLabels: ['Casio calculator', 'Casio calculator, photo 2'] },
+      input: {
+        title: 'Casio calculator', pricePaise: 90_000, category: 'Electronics', condition: 'Like new', details: undefined,
+        photoLabels: ['Casio calculator', 'Casio calculator, photo 2'], photoIds: ids,
+      },
     });
+    expect(checkSell(d)).toMatchObject({ ok: true, input: { photoLabels: [], photoIds: undefined } });
   });
 
   it('keeps the price numeric', () => {
@@ -70,7 +76,7 @@ describe('sell draft', () => {
 
   it('summarises live', () => {
     expect(sellSummary(initialSellDraft)).toBe('Add a title and a price to list it');
-    expect(sellSummary({ ...initialSellDraft, title: 'Lamp', price: '3200', category: 'Hostel', condition: 'Good', photos: [3] }))
+    expect(sellSummary({ ...initialSellDraft, title: 'Lamp', price: '3200', category: 'Hostel', condition: 'Good' }, 1))
       .toBe('₹3,200 · Hostel stuff · Good · 1 photo');
   });
 });

@@ -1,9 +1,19 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api';
 import { createMockApi } from '../../api/mock';
 import { mockApiWithAuth, staffMe } from '../../test/fixtures';
 import { renderApp } from '../../test/render';
+
+import type * as Shrink from '../../lib/shrinkPhoto';
+
+// jsdom can't decode or draw images: shrinking hands the file back as a JPEG (lib/shrinkPhoto has its own tests).
+vi.mock('../../lib/shrinkPhoto', async (importOriginal) => ({
+  ...(await importOriginal<typeof Shrink>()),
+  shrinkPhoto: async (file: Blob) => new Blob([file], { type: 'image/jpeg' }),
+}));
+
+const png = (name: string) => new File([name], `${name}.png`, { type: 'image/png' });
 
 async function openSheet(path: string, button: string, dialog: string) {
   const app = renderApp({ path });
@@ -80,11 +90,15 @@ describe('create sheets', () => {
       await user.click(within(sheet).getByRole('radio', { name: 'Hostel stuff' }));
       expect(primary()).toHaveTextContent('Pick the condition');
       await user.click(within(sheet).getByRole('radio', { name: 'Good' }));
-      await user.click(within(sheet).getByRole('button', { name: 'Add photos' }));
+      await user.upload(within(sheet).getByTestId('photo-input'), png('lamp'));
       expect(within(sheet).getByText('₹450 · Hostel stuff · Good · 1 photo')).toBeInTheDocument();
+      expect(await within(sheet).findByRole('group', { name: 'Photo 1, ready' })).toBeInTheDocument();
+      expect(within(sheet).getByText('COVER')).toBeInTheDocument();
 
       await user.click(primary());
       const item = await screen.findByRole('listitem', { name: 'Desk lamp' });
+      // The uploaded photo is the card's cover (the mock serves it from an object URL).
+      expect(within(item).getByRole('img', { name: 'Desk lamp' })).toHaveAttribute('src', expect.stringMatching(/^(blob:|\/media\/)/));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Listed. Buyers can message you.');
       expect(within(item).getByText('E23BBAU0107')).toBeInTheDocument();
@@ -102,11 +116,28 @@ describe('create sheets', () => {
 
     it('allows at most 5 photos', async () => {
       const { user, sheet } = await openSheet('/explore/sell', 'Sell something', 'Sell something');
-      await user.click(within(sheet).getByRole('button', { name: 'Add photos' }));
-      for (let i = 0; i < 4; i++) await user.click(within(sheet).getByRole('button', { name: 'Add more' }));
+      await user.upload(within(sheet).getByTestId('photo-input'), png('1'));
+      await user.upload(within(sheet).getByTestId('photo-input'), ['2', '3', '4', '5', '6'].map(png));
+      expect(await within(sheet).findByRole('group', { name: 'Photo 5, ready' })).toBeInTheDocument();
+      expect(within(sheet).getByRole('group', { name: 'Photos, 5 of 5' })).toBeInTheDocument();
       expect(within(sheet).getByRole('button', { name: 'Add more' })).toBeDisabled();
       await user.click(within(sheet).getByRole('button', { name: 'Remove photo 5' }));
       expect(within(sheet).getByRole('button', { name: 'Add more' })).toBeEnabled();
+    });
+
+    it("doesn't list until every photo has uploaded", async () => {
+      const api = createMockApi({ signedIn: true });
+      api.media.upload = () => new Promise(() => {}); // never finishes
+      const { user } = renderApp({ path: '/explore/sell', api });
+      await user.click(await screen.findByRole('button', { name: 'Sell something' }));
+      const sheet = screen.getByRole('dialog', { name: 'Sell something' });
+      await user.type(within(sheet).getByRole('textbox', { name: 'What are you selling?' }), 'Desk lamp');
+      await user.type(within(sheet).getByRole('textbox', { name: 'Price' }), '450');
+      await user.click(within(sheet).getByRole('radio', { name: 'Hostel stuff' }));
+      await user.click(within(sheet).getByRole('radio', { name: 'Good' }));
+      await user.upload(within(sheet).getByTestId('photo-input'), png('lamp'));
+      expect(await within(sheet).findByRole('group', { name: 'Photo 1, uploading' })).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Uploading…' })).toBeDisabled();
     });
   });
 

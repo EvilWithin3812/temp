@@ -7,6 +7,7 @@ import { FeedScreen } from '../screens/FeedScreen';
 import { LostItemScreen } from '../screens/LostItemScreen';
 import { PlansScreen } from '../screens/PlansScreen';
 import { RideDetailScreen } from '../screens/RideDetailScreen';
+import { SharedPostRedirect } from '../screens/SharedPostRedirect';
 import { SignInScreen } from '../screens/SignInScreen';
 import { ThreadScreen } from '../screens/ThreadScreen';
 import { YouScreen } from '../screens/YouScreen';
@@ -14,6 +15,7 @@ import { YouScreen } from '../screens/YouScreen';
 /** All routes. Screen components live in `screens/`, one per route. */
 export const routes: RouteObject[] = [
   { path: '/sign-in', element: <SignedOutOnly><SignInScreen /></SignedOutOnly> },
+  { path: '/p/:postId', element: <SharedPostRedirect /> },
   {
     element: <AppLayout withNav />,
     children: [

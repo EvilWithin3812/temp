@@ -8,11 +8,11 @@ const BASE = 'https://api.example.test';
 const me: Me = {
   kind: 'staff', firstName: 'Asha', fullName: 'Asha Rao', enrollment: null, course: null, year: null,
   maskedEmail: 'a••••••@bennett.edu.in',
-  visibility: { photo: true, course: false, year: false, interests: false }, blockedCount: 0,
+  visibility: { course: false, year: false, interests: false },
 };
 const details: PendingDetails = { kind: 'student', fullName: null, enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4 };
 const listing = {
-  id: 's1', title: 'Lamp', pricePaise: 35000, category: 'Hostel', condition: 'Good', photoLabels: [],
+  id: 's1', title: 'Lamp', pricePaise: 35000, category: 'Hostel', condition: 'Good', photoLabels: [], photoUrls: [],
   seller: 'E23BBAU0107', status: 'active', createdAt: '2026-11-29T10:00:00.000Z', isMine: true,
 };
 
@@ -109,7 +109,9 @@ describe('HTTP client · auth', () => {
   });
 
   it('keeps modules the backend lacks unavailable', async () => {
-    await expect(createHttpApi(BASE).feed.list({ topic: 'all' })).rejects.toMatchObject({ code: 'unavailable' });
+    const fetchMock = stubFetch();
+    await expect(createHttpApi(BASE).me.updateVisibility({ course: false })).rejects.toMatchObject({ code: 'unavailable' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -331,5 +333,258 @@ describe('HTTP client · lost & found', () => {
     expect(await api.lostFound.contact('l1', 'Engraved A')).toEqual({ conversationId: 'c1' });
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ answer: 'Engraved A' }) });
     await expect(api.lostFound.contact('l1')).rejects.toMatchObject({ code: 'invalid', message: 'Answer the check question first' });
+  });
+});
+
+describe('HTTP client · feed posts', () => {
+  const post = {
+    id: 'p1', flair: 'food', text: 'Kathi or canteen?', createdAt: '2026-12-01T10:00:00.000Z', author: { kind: 'anonymous' },
+    replyCount: 0, upvotes: 3, upvotedByMe: false, savedByMe: false, isMine: true,
+  };
+
+  it('lists a page with sort, flair, q and cursor, leaving out the defaults', async () => {
+    const page = { posts: [post], nextCursor: 'c2', asOf: '2026-12-01T12:00:00.000Z' };
+    const fetchMock = stubFetch(json(200, page), json(200, page));
+    const api = createHttpApi('/api');
+    expect(await api.feed.list({ sort: 'hot', flair: 'all' })).toEqual(page);
+    await api.feed.list({ sort: 'new', flair: 'food', q: 'kathi roll' }, 'c1');
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts?sort=hot', 'GET'],
+      ['/api/feed/posts?sort=new&flair=food&q=kathi+roll&cursor=c1', 'GET'],
+    ]);
+  });
+
+  it('gets, creates and deletes a post', async () => {
+    const input = { flair: 'food' as const, text: 'Kathi or canteen?', anonymous: true };
+    const fetchMock = stubFetch(json(200, post), json(201, post), new Response(null, { status: 204 }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.get('p 1')).toEqual(post);
+    expect(await api.feed.create(input)).toEqual(post);
+    await expect(api.feed.remove('p1')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/feed/posts/p%201', 'GET', 'include'],
+      ['/api/feed/posts', 'POST', 'include'],
+      ['/api/feed/posts/p1', 'DELETE', 'include'],
+    ]);
+    expect(fetchMock.mock.calls[1]![1]?.body).toBe(JSON.stringify(input));
+  });
+
+  it('sets upvote and save with PUT (on) and DELETE (off)', async () => {
+    const fetchMock = stubFetch(json(200, post), json(200, post), json(200, post), json(200, post));
+    const api = createHttpApi('/api');
+    await api.feed.setUpvote('p1', true);
+    await api.feed.setUpvote('p1', false);
+    await api.feed.setSaved('p1', true);
+    await api.feed.setSaved('p1', false);
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts/p1/upvote', 'PUT'],
+      ['/api/feed/posts/p1/upvote', 'DELETE'],
+      ['/api/feed/posts/p1/save', 'PUT'],
+      ['/api/feed/posts/p1/save', 'DELETE'],
+    ]);
+  });
+
+  it('loads Saved and my posts', async () => {
+    const fetchMock = stubFetch(json(200, [post]), json(200, []));
+    const api = createHttpApi('/api');
+    expect(await api.feed.saved()).toEqual([post]);
+    expect(await api.feed.mine()).toEqual([]);
+    expect(fetchMock.mock.calls.map(([u]) => u)).toEqual(['/api/feed/saved', '/api/feed/mine']);
+  });
+
+  it('asks for the new-posts count since a time, with the flair unless it is all', async () => {
+    const fetchMock = stubFetch(json(200, { count: 3 }), json(200, { count: 0 }), json(200, { count: -1 }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.newCount({ flair: 'all' }, '2026-12-01T10:00:00.000Z')).toBe(3);
+    expect(await api.feed.newCount({ flair: 'food' }, '2026-12-01T10:00:00.000Z')).toBe(0);
+    await expect(api.feed.newCount({ flair: 'all' }, '2026-12-01T10:00:00.000Z')).rejects.toMatchObject({ code: 'unavailable' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts/new-count?since=2026-12-01T10%3A00%3A00.000Z', 'GET'],
+      ['/api/feed/posts/new-count?since=2026-12-01T10%3A00%3A00.000Z&flair=food', 'GET'],
+      ['/api/feed/posts/new-count?since=2026-12-01T10%3A00%3A00.000Z', 'GET'],
+    ]);
+  });
+
+  it("passes on the server's rate-limit message, and rejects a post without savedByMe", async () => {
+    const api = createHttpApi('/api');
+    const { savedByMe: _, ...oldPost } = post;
+    stubFetch(json(429, { error: { code: 'rate_limited', message: 'Slow down a bit, try again in 12 minutes.' } }), json(200, oldPost));
+    await expect(api.feed.create({ flair: 'meme', text: 'x', anonymous: true })).rejects.toMatchObject({
+      code: 'rate_limited', message: 'Slow down a bit, try again in 12 minutes.',
+    });
+    await expect(api.feed.get('p1')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP client · notifications', () => {
+  it('lists the bell and marks it all read', async () => {
+    const item = {
+      id: 'n1', kind: 'reply_to_post', title: 'New reply on your post', body: 'Kathi or canteen?', href: '/post/p1',
+      createdAt: '2026-12-01T10:00:00.000Z', read: false,
+    };
+    const fetchMock = stubFetch(json(200, [item]), new Response(null, { status: 204 }), json(200, [{ ...item, kind: 'upvote' }]));
+    const api = createHttpApi('/api');
+    expect(await api.notifications.list()).toEqual([item]);
+    await expect(api.notifications.markAllRead()).resolves.toBeUndefined();
+    await expect(api.notifications.list()).rejects.toMatchObject({ code: 'unavailable' }); // unknown kind
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/notifications', 'GET', 'include'],
+      ['/api/notifications/read', 'POST', 'include'],
+      ['/api/notifications', 'GET', 'include'],
+    ]);
+  });
+});
+
+describe('HTTP client · replies and polls', () => {
+  const reply = {
+    id: 'r1', parentId: null, replyingTo: null, text: 'Same here', createdAt: '2026-12-01T10:00:00.000Z',
+    author: { kind: 'anonymous' }, isOp: false, deleted: false, upvotes: 0, upvotedByMe: false, isMine: true,
+  };
+  const child = { ...reply, id: 'r2', parentId: 'r1', replyingTo: { author: { kind: 'anonymous' }, isOp: true } };
+  const post = {
+    id: 'p1', flair: 'food', text: 'Kathi or canteen?', createdAt: '2026-12-01T10:00:00.000Z', author: { kind: 'anonymous' },
+    poll: { status: 'closed', options: [{ id: 'o1', label: 'Kathi', votes: 3 }], myOptionId: null, totalVotes: 3, endsAt: '2026-12-02T10:00:00.000Z' },
+    replyCount: 0, upvotes: 3, upvotedByMe: false, savedByMe: false, isMine: false,
+  };
+
+  it('lists replies with the sort, replies to a reply, and deletes my reply', async () => {
+    const input = { replyToId: 'r1', text: 'Same here', anonymous: true };
+    const fetchMock = stubFetch(json(200, [reply, child]), json(201, child), new Response(null, { status: 204 }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.replies('p 1', 'newest')).toEqual([reply, child]);
+    expect(await api.feed.reply('p1', input)).toEqual(child);
+    await expect(api.feed.removeReply('p1', 'r2')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.credentials])).toEqual([
+      ['/api/feed/posts/p%201/replies?sort=newest', 'GET', 'include'],
+      ['/api/feed/posts/p1/replies', 'POST', 'include'],
+      ['/api/feed/posts/p1/replies/r2', 'DELETE', 'include'],
+    ]);
+    expect(fetchMock.mock.calls[1]![1]?.body).toBe(JSON.stringify(input));
+  });
+
+  it('sets a reply upvote with PUT (on) and DELETE (off)', async () => {
+    const fetchMock = stubFetch(json(200, { ...reply, upvotes: 1, upvotedByMe: true }), json(200, reply));
+    const api = createHttpApi('/api');
+    expect((await api.feed.setReplyUpvote('p1', 'r1', true)).upvotedByMe).toBe(true);
+    await api.feed.setReplyUpvote('p1', 'r1', false);
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/feed/posts/p1/replies/r1/upvote', 'PUT'],
+      ['/api/feed/posts/p1/replies/r1/upvote', 'DELETE'],
+    ]);
+  });
+
+  it('votes with the option id, and passes on a closed poll as a conflict', async () => {
+    const fetchMock = stubFetch(json(200, post), json(409, { error: { code: 'conflict', message: 'This poll has closed.' } }));
+    const api = createHttpApi('/api');
+    expect(await api.feed.vote('p1', 'o1')).toEqual(post);
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/feed/posts/p1/vote');
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ optionId: 'o1' }) });
+    await expect(api.feed.vote('p1', 'o1')).rejects.toMatchObject({ code: 'conflict', message: 'This poll has closed.' });
+  });
+
+  it('rejects a reply without the new fields', async () => {
+    const { isMine: _, ...oldReply } = reply;
+    stubFetch(json(200, [oldReply]));
+    await expect(createHttpApi('/api').feed.replies('p1', 'top')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('HTTP client · media', () => {
+  const MEDIA_ID = '0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60';
+  const ticket = (uploadUrl: string) => ({
+    mediaId: MEDIA_ID, uploadUrl, headers: { 'Content-Type': 'image/jpeg', 'x-amz-meta-purpose': 'post' }, expiresAt: '2026-12-02T10:15:00.000Z',
+  });
+  const ready = { mediaId: MEDIA_ID, kind: 'photo', url: `/media/${MEDIA_ID}.jpg`, width: 1600, height: 1200 };
+
+  /** A stand-in XHR: records the PUT and answers with `status`, reporting progress first. */
+  function stubXhr(log: string[], status = 200, responseText = '') {
+    const sent: Array<{ url: string; headers: Record<string, string>; body: unknown; withCredentials: boolean }> = [];
+    class FakeXhr {
+      upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      status = 0;
+      responseText = '';
+      withCredentials = false;
+      private url = '';
+      private headers: Record<string, string> = {};
+      open(method: string, url: string) { this.url = url; log.push(`${method} ${url}`); }
+      setRequestHeader(name: string, value: string) { this.headers[name] = value; }
+      send(body: unknown) {
+        sent.push({ url: this.url, headers: this.headers, body, withCredentials: this.withCredentials });
+        queueMicrotask(() => {
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 2, total: 4 });
+          this.status = status;
+          this.responseText = responseText;
+          this.onload?.();
+        });
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    return sent;
+  }
+
+  it('asks for a ticket, PUTs the file with exactly its headers, then completes, in that order', async () => {
+    setDevUser('E23BBAU0107');
+    const log: string[] = [];
+    const fetchMock = stubFetch();
+    const responses = [json(201, ticket('https://bucket.s3.example/u/abc?sig=1')), json(200, ready)];
+    fetchMock.mockImplementation(async (url, init) => {
+      log.push(`${init?.method} ${String(url)}`);
+      return responses.shift()!;
+    });
+    const sent = stubXhr(log);
+    const file = new Blob([new Uint8Array(1234)], { type: 'image/jpeg' });
+    const progress: number[] = [];
+
+    expect(await createHttpApi(BASE).media.upload(file, 'post', (f) => progress.push(f))).toEqual(ready);
+    expect(log).toEqual([
+      `POST ${BASE}/media/uploads`,
+      'PUT https://bucket.s3.example/u/abc?sig=1',
+      `POST ${BASE}/media/${MEDIA_ID}/complete`,
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ kind: 'photo', contentType: 'image/jpeg', bytes: 1234, purpose: 'post' });
+    // Only the ticket's headers: no cookies, no X-Dev-User on the storage link.
+    expect(sent).toEqual([{ url: 'https://bucket.s3.example/u/abc?sig=1', headers: ticket('').headers, body: file, withCredentials: false }]);
+    expect(progress).toEqual([0.5]);
+  });
+
+  it('resolves a local upload link against the API, and reports a failed PUT', async () => {
+    const log: string[] = [];
+    stubFetch(json(201, ticket('/api/media/local-upload/abc')));
+    const sent = stubXhr(log, 413, JSON.stringify({ error: { code: 'invalid', message: 'That photo is too large.' } }));
+    await expect(createHttpApi('/api').media.upload(new Blob(['x']), 'listing')).rejects.toMatchObject({ code: 'invalid', message: 'That photo is too large.' });
+    expect(sent[0]!.url).toBe(`${window.location.origin}/api/media/local-upload/abc`);
+
+    stubFetch(json(201, ticket('https://bucket.s3.example/u/abc')));
+    stubXhr([], 403, '<Error>Expired</Error>');
+    await expect(createHttpApi(BASE).media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'forbidden', message: "Couldn't upload the photo. Try again." });
+  });
+
+  it('uploads the phone-made MP4 as a video, for posts only', async () => {
+    const videoReady = { mediaId: MEDIA_ID, kind: 'video', url: `/media/${MEDIA_ID}.mp4`, width: 1280, height: 720, durationSec: 42.5 };
+    const fetchMock = stubFetch(json(201, ticket('https://bucket.s3.example/u/v?sig=1')), json(200, videoReady));
+    const sent = stubXhr([]);
+    const file = new Blob([new Uint8Array(4321)], { type: 'video/mp4' });
+
+    expect(await createHttpApi(BASE).media.upload(file, 'post')).toEqual(videoReady);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ kind: 'video', contentType: 'video/mp4', bytes: 4321, purpose: 'post' });
+    expect(sent[0]!.body).toBe(file);
+
+    fetchMock.mockClear();
+    await expect(createHttpApi(BASE).media.upload(file, 'listing')).rejects.toMatchObject({ code: 'invalid' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('names the video when its PUT fails', async () => {
+    stubFetch(json(201, ticket('https://bucket.s3.example/u/v')));
+    stubXhr([], 403, '<Error>Expired</Error>');
+    await expect(createHttpApi(BASE).media.upload(new Blob(['x'], { type: 'video/mp4' }), 'post'))
+      .rejects.toMatchObject({ code: 'forbidden', message: "Couldn't upload the video. Try again." });
+  });
+
+  it('surfaces the daily photo limit from the ticket request', async () => {
+    stubFetch(json(429, { error: { code: 'rate_limited', message: 'Slow down a bit, try again in 60 minutes.' } }));
+    await expect(createHttpApi(BASE).media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'rate_limited' });
   });
 });

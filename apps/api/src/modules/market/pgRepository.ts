@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Queryable } from '../../db/transaction';
 import type { ListingStatus } from './listingState';
 import type { MarketRepository } from './repository';
 import type { ListingRecord } from './types';
@@ -36,8 +36,8 @@ function toRecord(r: ListingRow): ListingRecord {
   };
 }
 
-/** Connected as `circle_content`. */
-export function createPgMarketRepository(pool: Pool): MarketRepository {
+/** Connected as `circle_content`. On a `Db`, `insert` joins the caller's unit of work (a listing and its photos). */
+export function createPgMarketRepository(pool: Queryable): MarketRepository {
   return {
     async insert(l) {
       const { rows } = await pool.query<ListingRow>(

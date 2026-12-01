@@ -2,8 +2,8 @@ import type { PollView } from '@circle/shared';
 import { plural } from '../../lib/format';
 
 /**
- * Poll display rules. The per-student lifecycle is `not_voted → voted` (once), and totals are
- * shown only after voting — docs/TECH.md → State machines → Poll / vote.
+ * Poll display rules. The poll is `open → closed` (at `endsAt`); per student `not_voted → voted`
+ * (once). Results show after voting, and to everyone once closed — docs/TECH.md → State machines → Poll / vote.
  */
 
 /** Whole-number percentages for each option. 0 when nobody has voted. */
@@ -24,8 +24,9 @@ export function timeLeft(endsAt: string, now: number): string {
 
 export const isPollClosed = (poll: PollView, now: number) => new Date(poll.endsAt).getTime() <= now;
 
-/** "312 votes · 6h left · Your vote is private" */
+/** "312 votes · 6h left · Your vote is private", or "312 votes · Ended · Poll closed". */
 export function pollMeta(poll: PollView, now: number): string {
+  if (poll.status === 'closed') return `${plural(poll.totalVotes, 'vote')} · Ended · Poll closed`;
   const tail = poll.status === 'voted' ? 'Your vote is private' : isPollClosed(poll, now) ? 'Poll closed' : 'Results after you vote';
   return `${plural(poll.totalVotes, 'vote')} · ${timeLeft(poll.endsAt, now)} · ${tail}`;
 }

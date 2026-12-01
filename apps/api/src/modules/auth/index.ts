@@ -2,11 +2,14 @@
 export type { AuthService } from './service';
 export type { MicrosoftClient } from './microsoft';
 export type { SessionStore } from './sessions';
+export type { FlowStore } from './flowStore';
 export type { Viewer } from './requireUser';
 export { createAuthService } from './service';
 export { createMicrosoftClient } from './microsoft';
-export { createSessionStore } from './sessions';
-export { createFlowStore } from './flowStore';
+export { createMemorySessionStore } from './memorySessions';
+export { createPgSessionStore } from './pgSessions';
+export { createMemoryFlowStore } from './memoryFlowStore';
+export { createPgFlowStore } from './pgFlowStore';
 export { authRouter } from './routes';
 export { devRouter } from './devRoutes';
 export { requireUser, viewerOf } from './requireUser';

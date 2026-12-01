@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cookieFrom, createHarness, PUBLIC_ORIGIN, type Harness } from './harness';
+import { cookieFrom, createHarness, NOW, PUBLIC_ORIGIN, type Harness } from './harness';
 
 let h: Harness;
 beforeAll(async () => {
@@ -38,26 +38,28 @@ describe('rate limits', () => {
   });
 });
 
-describe('rate limit keys always expire', () => {
-  it('a counter left without a TTL (crash between INCR and EXPIRE) gets one on the next request', async () => {
-    await request(h.app).get('/api/auth/microsoft/start').expect(302);
-    const [key] = await h.redis.keys('rl:auth_start:*');
-    await h.redis.persist(key!);
-    expect(await h.redis.ttl(key!)).toBe(-1);
+describe('rate limit windows (identity.rate_limits)', () => {
+  const window = async () =>
+    (await h.ownerPool.query<{ key: string; hits: number; window_ends: Date }>('SELECT key, hits, window_ends FROM identity.rate_limits'))
+      .rows;
 
+  it('the first request starts a 60-second window; later ones count without extending it', async () => {
     await request(h.app).get('/api/auth/microsoft/start').expect(302);
-    expect(await h.redis.get(key!)).toBe('2');
-    const ttl = await h.redis.ttl(key!);
-    expect(ttl).toBeGreaterThan(0);
-    expect(ttl).toBeLessThanOrEqual(60);
+    const [first] = await window();
+    expect(first!.key).toMatch(/^rl:auth_start:ip:[0-9a-f]{64}$/);
+    expect(first!.window_ends).toEqual(new Date(NOW.getTime() + 60_000));
+
+    h.clock.advance(30_000);
+    await request(h.app).get('/api/auth/microsoft/start').expect(302);
+    expect(await window()).toEqual([{ ...first, hits: 2 }]);
   });
 
-  it('later requests in the window do not extend it', async () => {
+  it('a full window lets requests through again once it has ended', async () => {
+    for (let i = 0; i < 20; i++) await request(h.app).get('/api/auth/microsoft/start').expect(302);
+    await request(h.app).get('/api/auth/microsoft/start').expect(429);
+    h.clock.advance(60_000);
     await request(h.app).get('/api/auth/microsoft/start').expect(302);
-    const [key] = await h.redis.keys('rl:auth_start:*');
-    await h.redis.expire(key!, 5);
-    await request(h.app).get('/api/auth/microsoft/start').expect(302);
-    expect(await h.redis.ttl(key!)).toBeLessThanOrEqual(5);
+    expect((await window())[0]!.hits).toBe(1);
   });
 });
 

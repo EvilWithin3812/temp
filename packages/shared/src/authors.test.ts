@@ -13,16 +13,20 @@ describe('publicAuthor', () => {
   it('accepts a valid enrollment number', () => {
     expect(publicAuthor.safeParse({ kind: 'enrollment', enrollment: 'E22CSEU0451' }).success).toBe(true);
   });
+  it('has no per-thread labels: anonymous is always just Anonymous', () => {
+    expect(publicAuthor.options.map((o) => o.shape.kind.value)).toEqual(['anonymous', 'enrollment']);
+    expect(publicAuthor.parse({ kind: 'anonymous', label: 1 })).toEqual({ kind: 'anonymous' });
+  });
 });
 
 describe('createPostInput', () => {
   it(`caps text at ${POST_MAX_LENGTH} characters`, () => {
-    const r = createPostInput.safeParse({ topic: 'general', text: 'x'.repeat(POST_MAX_LENGTH + 1), anonymous: true });
+    const r = createPostInput.safeParse({ flair: 'discussion', text: 'x'.repeat(POST_MAX_LENGTH + 1), anonymous: true });
     expect(r.success).toBe(false);
   });
   it('requires 2–4 poll options', () => {
-    expect(createPostInput.safeParse({ topic: 'food', text: 'q', anonymous: true, pollOptions: ['a'] }).success).toBe(false);
-    expect(createPostInput.safeParse({ topic: 'food', text: 'q', anonymous: true, pollOptions: ['a', 'b'] }).success).toBe(true);
+    expect(createPostInput.safeParse({ flair: 'food', text: 'q', anonymous: true, pollOptions: ['a'] }).success).toBe(false);
+    expect(createPostInput.safeParse({ flair: 'food', text: 'q', anonymous: true, pollOptions: ['a', 'b'] }).success).toBe(true);
   });
 });
 

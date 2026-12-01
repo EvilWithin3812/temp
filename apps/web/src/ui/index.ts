@@ -9,6 +9,7 @@ export { Icon, type IconName } from './Icon';
 export { IconButton } from './IconButton';
 export { BigTitle, EmptyState, Logo, Screen, SectionLabel, Stack, TopBar } from './Screen';
 export { Segmented } from './Segmented';
+export { Avatar } from './Avatar';
 export { Sheet } from './Sheet';
 export { Stepper } from './Stepper';
 export { Switch } from './Switch';

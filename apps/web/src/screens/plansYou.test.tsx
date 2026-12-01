@@ -81,15 +81,41 @@ describe('Plans', () => {
 });
 
 describe('You', () => {
-  it('shows the masked email only under Never shown, and toggles visibility', async () => {
+  it('never shows the email, explains the enrollment number, and toggles visibility', async () => {
     const { user } = renderApp({ path: '/you' });
-    expect(await screen.findByText('e••••••@bennett.edu.in')).toBeInTheDocument();
-    expect(document.body.textContent).not.toContain('e23bbau0107@');
-    expect(screen.getByText(/with photo · BBA \(Hons\) · 4th year/)).toBeInTheDocument();
+    expect(await screen.findByText('Your Bennett email')).toBeInTheDocument();
+    expect(screen.getByText(/Never stored in full, never shown to anyone/)).toBeInTheDocument();
+    expect(screen.getByText(/Anyone who sees it can work out your\s+college email/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
+    const preview = (text: string) => screen.getByText((_, el) => el?.textContent === text);
+    expect(preview('As Kabir · BBA (Hons) · 4th year')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Photo' })).not.toBeInTheDocument();
     expect(screen.getByText('Verified Bennett student')).toBeInTheDocument();
     expect(screen.queryByText(/simulated/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Course' }));
-    expect(await screen.findByText(/with photo · 4th year/)).toBeInTheDocument();
+    expect(preview('As Kabir · 4th year')).toBeInTheDocument();
+  });
+
+  it('lists my posts and my saved posts; no Blocked row', async () => {
+    const api = createMockApi({ signedIn: true });
+    const { user } = renderApp({ path: '/you', api });
+    await user.click(await screen.findByRole('button', { name: /1 post · 1 anonymous/ }));
+    expect(screen.getByRole('link', { name: /geyser in B-block/ })).toHaveAttribute('href', '/post/p3');
+
+    await user.click(await screen.findByRole('button', { name: /0 saved posts/ }));
+    expect(screen.getByText('Nothing saved yet. Use ••• → Save on any post.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Blocked/ })).not.toBeInTheDocument();
+  });
+
+  it('shows saved posts, most recently saved first, linking to each thread', async () => {
+    const api = createMockApi({ signedIn: true });
+    await api.feed.setSaved('p5', true);
+    await api.feed.setSaved('p2', true);
+    const { user } = renderApp({ path: '/you', api });
+    await user.click(await screen.findByRole('button', { name: /2 saved posts/ }));
+    const links = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/post/'));
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/post/p2', '/post/p5']);
+    expect(screen.queryByText(/Nothing saved yet/)).not.toBeInTheDocument();
   });
 
   it('shows staff as Bennett staff, with no enrollment number', async () => {

@@ -19,20 +19,25 @@ export function liveApiUrl(env: ApiEnv = import.meta.env): string | null {
 }
 
 /**
- * Full mock by default. With VITE_API_URL set, the modules the backend has (`auth`, `market`,
- * `messages`, `sports`, `rides`, `lostFound`) use HTTP and everything else uses a signed-in mock.
+ * Full mock by default. With VITE_API_URL set, the modules the backend has (`auth`, `feed`,
+ * `notifications`, `market`, `messages`, `sports`, `rides`, `lostFound`, `media`) use HTTP and only `me`
+ * (profile visibility) uses a signed-in mock.
  */
 export function createApi(env: ApiEnv = import.meta.env): CircleApi {
   const url = liveApiUrl(env);
   if (!url) return createMockApi();
   const http = createHttpApi(url);
+  const mock = createMockApi({ signedIn: true });
   return {
-    ...createMockApi({ signedIn: true }),
+    ...mock,
     auth: http.auth,
+    feed: http.feed,
+    notifications: http.notifications,
     market: http.market,
     messages: http.messages,
     sports: http.sports,
     rides: http.rides,
     lostFound: http.lostFound,
+    media: http.media,
   };
 }

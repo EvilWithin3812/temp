@@ -2,6 +2,7 @@ import {
   createListingInput, LISTING_MAX_PHOTOS, type CreateListingInput, type LISTING_CATEGORIES, type LISTING_CONDITIONS,
 } from '@circle/shared';
 import { rupees } from '../../lib/format';
+import type { PhotoGate } from '../media/photoUploads';
 import { missing, validated, type DraftCheck } from './draft';
 
 type Category = (typeof LISTING_CATEGORIES)[number];
@@ -16,9 +17,8 @@ export const SELL_PRICE_MAX_DIGITS = 6;
 export const CATEGORY_LABELS: Partial<Record<Category, string>> = { Hostel: 'Hostel stuff' };
 export const categoryLabel = (c: Category) => CATEGORY_LABELS[c] ?? c;
 
+/** The form fields. Photos (and their uploads) live in `usePhotoUploads('listing', …)`. */
 export interface SellDraft {
-  /** Simulated photo slots: each number is a stable id for a placeholder tint. */
-  photos: number[];
   title: string;
   /** Digits only, in rupees. */
   price: string;
@@ -27,14 +27,13 @@ export interface SellDraft {
   details: string;
 }
 
-export const initialSellDraft: SellDraft = { photos: [], title: '', price: '', category: null, condition: null, details: '' };
+export const initialSellDraft: SellDraft = { title: '', price: '', category: null, condition: null, details: '' };
 
 /** Keep only digits, capped, so the price field can never hold anything but a number. */
 export const cleanPrice = (raw: string) => raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, SELL_PRICE_MAX_DIGITS);
 
-export const canAddPhoto = (d: SellDraft) => d.photos.length < LISTING_MAX_PHOTOS;
-
-export function checkSell(d: SellDraft): DraftCheck<CreateListingInput> {
+/** Photos are optional; any picked must all be uploaded before listing. */
+export function checkSell(d: SellDraft, photos: PhotoGate = { ok: true, ids: [] }): DraftCheck<CreateListingInput> {
   const title = d.title.trim();
   if (!title) return missing('Add a title');
   if (title.length > SELL_TITLE_MAX) return missing('Shorten the title');
@@ -43,19 +42,23 @@ export function checkSell(d: SellDraft): DraftCheck<CreateListingInput> {
   if (!d.condition) return missing('Pick the condition');
   const details = d.details.trim();
   if (details.length > SELL_DETAILS_MAX) return missing('Shorten the details');
+  if (!photos.ok) return missing(photos.missing);
+  const ids = photos.ids.slice(0, LISTING_MAX_PHOTOS);
   return validated(createListingInput, {
     title,
     pricePaise: Number(d.price) * 100,
     category: d.category,
     condition: d.condition,
     details: details || undefined,
-    photoLabels: d.photos.map((_, i) => (i === 0 ? title : `${title}, photo ${i + 1}`)),
+    // Each photo's description (alt text), from the title.
+    photoLabels: ids.map((_, i) => (i === 0 ? title : `${title}, photo ${i + 1}`)),
+    photoIds: ids.length ? ids : undefined,
   });
 }
 
 /** Live footer line: "₹3,200 · Electronics · Like new · 2 photos". */
-export function sellSummary(d: SellDraft): string {
+export function sellSummary(d: SellDraft, photoCount = 0): string {
   if (!d.title.trim() || !d.price) return 'Add a title and a price to list it';
-  const photos = d.photos.length === 0 ? 'no photos' : `${d.photos.length} photo${d.photos.length === 1 ? '' : 's'}`;
+  const photos = photoCount === 0 ? 'no photos' : `${photoCount} photo${photoCount === 1 ? '' : 's'}`;
   return [rupees(Number(d.price) * 100), d.category && categoryLabel(d.category), d.condition, photos].filter(Boolean).join(' · ');
 }

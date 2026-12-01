@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { authSession, me } from '@circle/shared';
 import { hashToken, SESSION_TTL_SEC } from '../src/modules/auth/sessions';
 import { BENNETT_TENANT_ID } from '../src/modules/auth/microsoft';
-import { CLIENT_ID, createHarness, setCookieLine, STAFF, STUDENT, PUBLIC_ORIGIN, type Harness } from './harness';
+import { CLIENT_ID, createHarness, NOW, setCookieLine, STAFF, STUDENT, PUBLIC_ORIGIN, type Harness } from './harness';
 
 let h: Harness;
 beforeAll(async () => {
@@ -11,6 +11,10 @@ beforeAll(async () => {
 });
 beforeEach(() => h.reset());
 afterAll(() => h.close());
+
+/** Session rows of the account, read straight from identity.sessions. */
+const sessionsOf = async (accountId: string) =>
+  (await h.ownerPool.query('SELECT token_hash FROM identity.sessions WHERE account_id = $1', [accountId])).rows;
 
 describe('GET /api/auth/microsoft/start', () => {
   it('redirects to Bennett’s Microsoft tenant with PKCE and binds the flow to the browser', async () => {
@@ -37,9 +41,10 @@ describe('GET /api/auth/microsoft/start', () => {
     expect(line).toMatch(/SameSite=Lax/);
     expect(line).toMatch(/Max-Age=600/);
 
-    const stored = JSON.parse((await h.redis.get(`oauth:${s.state}`))!);
-    expect(stored).toEqual({ nonce: s.nonce, verifier: expect.any(String) });
-    expect(await h.redis.ttl(`oauth:${s.state}`)).toBeGreaterThan(590);
+    const { rows } = await h.ownerPool.query('SELECT nonce, verifier, expires_at FROM identity.sign_in_flows WHERE state = $1', [
+      s.state,
+    ]);
+    expect(rows).toEqual([{ nonce: s.nonce, verifier: expect.any(String), expires_at: new Date(NOW.getTime() + 600_000) }]);
   });
 });
 
@@ -67,8 +72,7 @@ describe('new student sign-up', () => {
       course: 'B.Tech CSE',
       year: 4,
       maskedEmail: 'E••••••@bennett.edu.in',
-      visibility: { photo: true, course: true, year: true, interests: false },
-      blockedCount: 0,
+      visibility: { course: true, year: true, interests: false },
     });
 
     const active = await h.getSession(token).expect(200);
@@ -141,7 +145,7 @@ describe('returning user', () => {
 });
 
 describe('sessions', () => {
-  it('lasts a fixed 30 days in the cookie and in Redis, and stores only the hash', async () => {
+  it('lasts a fixed 30 days in the cookie and in the database, and stores only the hash', async () => {
     const { res, token } = await h.signIn(STUDENT);
     const line = setCookieLine(res, 'circle_session')!;
     expect(line).toMatch(new RegExp(`Max-Age=${SESSION_TTL_SEC}`));
@@ -150,15 +154,17 @@ describe('sessions', () => {
     expect(line).toMatch(/SameSite=Lax/);
     expect(line).not.toMatch(/Secure/); // http public origin in tests
 
-    const ttl = await h.redis.ttl(`sess:${hashToken(token!)}`);
-    expect(ttl).toBeGreaterThan(SESSION_TTL_SEC - 10);
-    expect(ttl).toBeLessThanOrEqual(SESSION_TTL_SEC);
-    expect(await h.redis.exists(`sess:${token}`)).toBe(0);
+    const stored = async () =>
+      (await h.ownerPool.query('SELECT token_hash, expires_at FROM identity.sessions')).rows as { token_hash: string; expires_at: Date }[];
+    const expiresAt = new Date(NOW.getTime() + SESSION_TTL_SEC * 1000);
+    expect(await stored()).toEqual([{ token_hash: hashToken(token!), expires_at: expiresAt }]);
 
-    // Using the session does not extend it.
-    await h.redis.expire(`sess:${hashToken(token!)}`, 100);
-    await h.getSession(token).expect(200);
-    expect(await h.redis.ttl(`sess:${hashToken(token!)}`)).toBeLessThanOrEqual(100);
+    // Using the session does not extend it, and it ends after 30 days.
+    h.clock.advance(SESSION_TTL_SEC * 1000 - 1000);
+    expect((await h.getSession(token).expect(200)).body.status).toBe('pending');
+    expect((await stored())[0]!.expires_at).toEqual(expiresAt);
+    h.clock.advance(1000);
+    expect((await h.getSession(token)).body).toEqual({ status: 'signed_out' });
   });
 
   it('no cookie or an unknown token is signed out', async () => {
@@ -196,7 +202,7 @@ describe('sessions', () => {
     await h.accounts.changeStatus(id, 'suspended');
 
     expect((await h.getSession(token)).body).toEqual({ status: 'signed_out' });
-    expect(await h.redis.exists(`acct_sess:${id}`)).toBe(0);
+    expect(await sessionsOf(id)).toEqual([]);
 
     const { res, token: fresh } = await h.signIn(STUDENT);
     expect(res.headers.location).toBe(`${PUBLIC_ORIGIN}/sign-in?error=suspended`);
@@ -209,9 +215,12 @@ describe('sessions', () => {
     const id = (await h.ownerPool.query('SELECT id FROM identity.accounts')).rows[0].id;
     await h.accounts.changeStatus(id, to);
 
-    // Checked in Redis directly: nothing has to read the session for it to be gone.
-    expect(await h.redis.exists(`acct_sess:${id}`)).toBe(0);
-    expect(await h.redis.exists(`sess:${hashToken(a)}`, `sess:${hashToken(b!)}`)).toBe(0);
+    // Checked in the database directly: nothing has to read the session for it to be gone.
+    expect(await sessionsOf(id)).toEqual([]);
+    const { rows } = await h.ownerPool.query('SELECT 1 FROM identity.sessions WHERE token_hash = ANY($1)', [
+      [hashToken(a), hashToken(b!)],
+    ]);
+    expect(rows).toEqual([]);
   });
 
   it('reactivating a suspended account does not touch sessions', async () => {
@@ -272,7 +281,7 @@ describe('requireActiveAccount', () => {
     // Straight to the database, as if the session outlived the status change.
     await h.ownerPool.query(`UPDATE identity.accounts SET status = 'suspended' WHERE id = $1`, [id]);
     await expect(h.auth.requireActiveAccount(token)).rejects.toMatchObject({ status: 401 });
-    expect(await h.redis.exists(`acct_sess:${id}`, `sess:${hashToken(token)}`)).toBe(0);
+    expect(await sessionsOf(id)).toEqual([]);
   });
 });
 

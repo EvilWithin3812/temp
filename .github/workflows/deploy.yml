@@ -1,0 +1,52 @@
+name: Deploy
+
+# Production deploys run only here, after Ansh or Nitesh merge into main (never from a laptop or a
+# Claude session). See docs/TECH.md → Hosting and infra/README.md.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer merge waits instead of cancelling a deploy halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: check
+    # Skipped until the one-time AWS setup is done (the repo variable holds the deploy role).
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # a short-lived AWS pass through OIDC; no AWS keys are stored in GitHub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Migrate the database
+        # The owner URL is only ever read here, never given to the running API.
+        run: |
+          DATABASE_URL="$(aws ssm get-parameter --name /circle/prod/deploy/DATABASE_URL --with-decryption --query Parameter.Value --output text)"
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+          npm run db:migrate
+      - name: Build the web app
+        run: npm run build
+        env:
+          VITE_API_URL: /api
+      - name: Deploy the app stack
+        run: npm exec -w @circle/infra -- cdk deploy CircleApp --require-approval never

@@ -1,12 +1,14 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { LISTING_CATEGORIES, LISTING_CONDITIONS, LISTING_MAX_PHOTOS } from '@circle/shared';
 import { useCreateFlow } from '../../app/create/CreateFlowProvider';
 import { ChipGroup, Sheet, TextAreaField, TextField, useToast, VerifiedCheck } from '../../ui';
 import { useCreateListing } from '../explore/hooks';
+import { PhotoFileInput, PhotoStrip } from '../media/PhotoPicker';
+import { usePhotoUploads } from '../media/usePhotoUploads';
 import { useMe } from '../session/hooks';
 import {
-  canAddPhoto, categoryLabel, checkSell, cleanPrice, initialSellDraft, SELL_DETAILS_MAX, SELL_PRICE_MAX_DIGITS,
+  categoryLabel, checkSell, cleanPrice, initialSellDraft, SELL_DETAILS_MAX, SELL_PRICE_MAX_DIGITS,
   SELL_TITLE_MAX, sellSummary, type SellDraft,
 } from './sellDraft';
 import { missing } from './draft';
@@ -16,13 +18,11 @@ import s from './CreateSheet.module.css';
 import x from './SellSheet.module.css';
 
 const CATEGORY_OPTIONS = LISTING_CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) }));
-/** Placeholder tints for simulated photos. */
-const TINTS = ['#E3E1DC', '#D9D6CF', '#E8E5DF', '#DCD9D2', '#E5E2DB'];
-
 /** Sell something (design: PNewSell). Never anonymous: listings show the seller's enrollment number. */
 export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
   const [draft, setDraft] = useState<SellDraft>(initialSellDraft);
-  const [nextPhotoId, setNextPhotoId] = useState(0);
+  const photos = usePhotoUploads('listing', LISTING_MAX_PHOTOS);
+  const photoInput = useRef<HTMLInputElement>(null);
   const priceId = useId();
   const me = useMe().data;
   const enrollment = me?.enrollment;
@@ -34,13 +34,7 @@ export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
   const navigate = useNavigate();
 
   const set = <K extends keyof SellDraft>(key: K, value: SellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const check = isStaff ? missing('Students only for now') : checkSell(draft);
-
-  const addPhoto = () => {
-    if (!canAddPhoto(draft)) return;
-    set('photos', [...draft.photos, nextPhotoId]);
-    setNextPhotoId((n) => n + 1);
-  };
+  const check = isStaff ? missing('Students only for now') : checkSell(draft, photos.gate);
 
   const onSubmit = async () => {
     if (!check.ok) return;
@@ -58,7 +52,7 @@ export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
       onClose={onClose}
       footer={
         <SheetFooter
-          summary={sellSummary(draft)}
+          summary={sellSummary(draft, photos.items.length)}
           check={check}
           cta="List item"
           submitting={submitting}
@@ -68,28 +62,14 @@ export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
         />
       }
     >
-      <div className={x.photos} role="group" aria-label={`Photos, ${draft.photos.length} of ${LISTING_MAX_PHOTOS}`}>
-        <button type="button" className={x.addPhoto} disabled={!canAddPhoto(draft)} onClick={addPhoto}>
+      <PhotoFileInput ref={photoInput} onPick={photos.add} />
+      <PhotoStrip uploads={photos} label={`Photos, ${photos.items.length} of ${LISTING_MAX_PHOTOS}`} cover>
+        <button type="button" className={x.addPhoto} disabled={!photos.canAdd} onClick={() => photoInput.current?.click()}>
           <CameraIcon />
-          <span>{draft.photos.length ? 'Add more' : 'Add photos'}</span>
+          <span>{photos.items.length ? 'Add more' : 'Add photos'}</span>
         </button>
-        {draft.photos.map((id, i) => (
-          <div key={id} className={x.photo} style={{ background: TINTS[id % TINTS.length] }}>
-            {i === 0 && <span className={x.cover} aria-hidden="true">COVER</span>}
-            <button
-              type="button"
-              className={x.remove}
-              aria-label={`Remove photo ${i + 1}`}
-              onClick={() => set('photos', draft.photos.filter((p) => p !== id))}
-            >
-              <span aria-hidden="true" className={x.removeDot}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-              </span>
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className={s.hint}>Real photos sell faster. Up to {LISTING_MAX_PHOTOS}. Simulated in the prototype.</div>
+      </PhotoStrip>
+      <div className={s.hint}>Real photos sell faster. Up to {LISTING_MAX_PHOTOS}; location and camera details are removed.</div>
 
       <div className={s.section}>
         <TextField

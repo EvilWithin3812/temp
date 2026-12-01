@@ -1,22 +1,29 @@
 import { useCallback, useDeferredValue, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import type { Post } from '@circle/shared';
-import { BigTitle, Button, EmptyState, Icon, IconButton, Logo, Screen, TopBar } from '../ui';
-import { feedHeading, parseTopic, type FeedTopic } from '../features/feed/feedParams';
-import { useFeed, useMarkNotificationsRead, useNotifications } from '../features/feed/hooks';
+import type { FeedSort, Post } from '@circle/shared';
+import { BigTitle, Button, EmptyState, Icon, IconButton, Logo, Screen, Segmented, TopBar } from '../ui';
+import { feedHeading, parseFlair, parseSort, type FeedFlair } from '../features/feed/feedParams';
+import { useFeed, useMarkNotificationsRead, useNewPosts, useNotifications } from '../features/feed/hooks';
 import { NotificationsPanel } from '../features/feed/NotificationsPanel';
 import { PostCard, PostCardSkeleton } from '../features/feed/PostCard';
 import { PostMenu } from '../features/feed/PostMenu';
-import { TopicSheet } from '../features/feed/TopicSheet';
+import { FlairSheet } from '../features/feed/FlairSheet';
+import { LoadMore } from '../features/feed/LoadMore';
+import { NewPostsPill } from '../features/feed/NewPostsPill';
 import s from '../features/feed/Feed.module.css';
 
 /** At most one overlay is open at a time. */
-type FeedOverlay = { kind: 'none' } | { kind: 'topics' } | { kind: 'notifications' } | { kind: 'post_menu'; post: Post };
+type FeedOverlay = { kind: 'none' } | { kind: 'flairs' } | { kind: 'notifications' } | { kind: 'post_menu'; post: Post };
 const NONE: FeedOverlay = { kind: 'none' };
+const SORT_OPTIONS = [
+  { value: 'hot', label: 'Hot' },
+  { value: 'new', label: 'New' },
+] as const;
 
 export function FeedScreen() {
   const [params, setParams] = useSearchParams();
-  const topic = parseTopic(params.get('topic'));
+  const sort = parseSort(params.get('sort'));
+  const flair = parseFlair(params.get('flair'));
   const q = params.get('q') ?? '';
   const [searchOpen, setSearchOpen] = useState(q !== '');
   const [overlay, setOverlay] = useState<FeedOverlay>(NONE);
@@ -24,13 +31,17 @@ export function FeedScreen() {
   const close = useCallback(() => setOverlay(NONE), [setOverlay]);
 
   const deferredQ = useDeferredValue(q.trim());
-  const feed = useFeed({ topic, q: deferredQ || undefined });
+  const query = { sort, flair, q: deferredQ || undefined };
+  const feed = useFeed(query);
+  // Hot order can shift between pages (an upvote removed), so the same post may come twice.
+  const posts = feed.data && uniqueById(feed.data.pages.flatMap((page) => page.posts));
+  const newPosts = useNewPosts(query, feed.data?.pages[0]?.asOf);
   const notifications = useNotifications();
   const markRead = useMarkNotificationsRead();
   const unread = notifications.data?.filter((n) => !n.read).length ?? 0;
-  const heading = feedHeading(topic);
+  const heading = feedHeading(flair);
 
-  const setParam = (key: 'topic' | 'q', value: string | null) =>
+  const setParam = (key: 'sort' | 'flair' | 'q', value: string | null) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -44,6 +55,11 @@ export function FeedScreen() {
   const toggleSearch = () => {
     if (searchOpen) setParam('q', null);
     setSearchOpen(!searchOpen);
+  };
+
+  const showNewPosts = () => {
+    newPosts.show();
+    window.scrollTo({ top: 0 });
   };
 
   const closeNotifications = () => {
@@ -76,9 +92,18 @@ export function FeedScreen() {
 
         <div className={s.titleBlock}>
           <BigTitle>{heading.title}</BigTitle>
-          <button type="button" className={s.topicButton} aria-haspopup="dialog" onClick={() => setOverlay({ kind: 'topics' })}>
+          <div className={s.sort}>
+            <Segmented<FeedSort>
+              label="Sort posts"
+              compact
+              options={SORT_OPTIONS}
+              value={sort}
+              onChange={(next) => setParam('sort', next === 'hot' ? null : next)}
+            />
+          </div>
+          <button type="button" className={s.flairButton} aria-haspopup="dialog" onClick={() => setOverlay({ kind: 'flairs' })}>
             {heading.sub}
-            <span className="visually-hidden">, change topic</span>
+            <span className="visually-hidden">, change flair</span>
             <Icon name="chevronDown" size={14} strokeWidth={2} />
           </button>
           {searchOpen && (
@@ -99,40 +124,49 @@ export function FeedScreen() {
       </header>
 
       <main>
+        <NewPostsPill count={newPosts.count} onShow={showNewPosts} />
         {feed.isPending ? (
           <div className={s.list} aria-busy="true">
             <span className="visually-hidden" role="status">Loading posts</span>
             <PostCardSkeleton />
             <PostCardSkeleton />
           </div>
-        ) : feed.isError ? (
+        ) : !posts ? (
           <div className={s.error} role="alert">
             Couldn't load posts.
             <Button variant="secondary" size="sm" onClick={() => void feed.refetch()}>Try again</Button>
           </div>
-        ) : feed.data.length === 0 ? (
+        ) : posts.length === 0 ? (
           <EmptyState>Quiet here. Nothing matches yet.</EmptyState>
         ) : (
-          <ul className={s.list} aria-label="Posts">
-            {feed.data.map((post) => (
-              <li key={post.id}>
-                <PostCard post={post} onMore={(p) => setOverlay({ kind: 'post_menu', post: p })} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className={s.list} aria-label="Posts">
+              {posts.map((post) => (
+                <li key={post.id}>
+                  <PostCard post={post} onMore={(p) => setOverlay({ kind: 'post_menu', post: p })} />
+                </li>
+              ))}
+            </ul>
+            {feed.hasNextPage && <LoadMore loading={feed.isFetchingNextPage} onLoad={() => void feed.fetchNextPage()} />}
+          </>
         )}
       </main>
 
-      <TopicSheet
-        open={overlay.kind === 'topics'}
-        value={topic}
+      <FlairSheet
+        open={overlay.kind === 'flairs'}
+        value={flair}
         onClose={close}
-        onPick={(t: FeedTopic) => {
-          setParam('topic', t === 'all' ? null : t);
+        onPick={(t: FeedFlair) => {
+          setParam('flair', t === 'all' ? null : t);
           close();
         }}
       />
       <PostMenu post={overlay.kind === 'post_menu' ? overlay.post : null} onClose={close} />
     </Screen>
   );
+}
+
+function uniqueById(posts: Post[]): Post[] {
+  const seen = new Set<string>();
+  return posts.filter((p) => !seen.has(p.id) && seen.add(p.id));
 }
