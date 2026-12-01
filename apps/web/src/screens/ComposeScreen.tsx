@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { POLL_DAYS, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, FLAIRS, type FlairId } from '@circle/shared';
-import { Button, ChipGroup, IconButton, Screen, Segmented, useToast } from '../ui';
+import { Button, ChipGroup, Icon, IconButton, Screen, Segmented, Sheet, useToast } from '../ui';
 import { cx } from '../lib/cx';
 import { plural } from '../lib/format';
 import {
@@ -16,7 +16,10 @@ const FLAIR_OPTIONS = FLAIRS.map((t) => ({ value: t.id, label: t.label }));
 /** Chip values are strings: "1", "3", "7". */
 const POLL_LENGTH_OPTIONS = POLL_DAYS.map((d) => ({ value: String(d), label: plural(d, 'day') }));
 
-/** New post: Anonymous or enrollment number, text, flair, and a photo or a poll. */
+/**
+ * New post, Threads style: an avatar and a small "Anonymous ⌄" chip beside the text (the chip opens
+ * Post as: Anonymous or enrollment number, and what stays private), flair, and a photo or a poll.
+ */
 export function ComposeScreen() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -24,9 +27,8 @@ export function ComposeScreen() {
   const me = useMe();
   const create = useCreatePost();
   const [draft, setDraft] = useState<ComposeDraft>(emptyDraft);
-  const [infoOpen, setInfoOpen] = useState(false);
+  const [whoOpen, setWhoOpen] = useState(false);
   const textId = useId();
-  const infoId = useId();
 
   // Staff and faculty have no enrollment number, so they always post anonymously.
   const enrollment = me.data?.enrollment ?? null;
@@ -77,43 +79,32 @@ export function ComposeScreen() {
 
         <div className={s.main}>
           <h1 className="visually-hidden">New post</h1>
-          {enrollment && (
-            <Segmented
-              label="Post as"
-              options={[
-                { value: 'anon', label: 'Anonymous' },
-                { value: 'named', label: enrollment },
-              ]}
-              value={draft.anonymous ? 'anon' : 'named'}
-              onChange={(v) => update({ anonymous: v === 'anon' })}
-            />
-          )}
-          <div className={s.reader}>
-            <span>{draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your enrollment number with a check.'}</span>
-            <button type="button" className={s.infoToggle} aria-expanded={infoOpen} aria-controls={infoId} onClick={() => setInfoOpen(!infoOpen)}>
-              {infoOpen ? 'Hide' : 'What stays private'}
-            </button>
+          <div className={s.compose}>
+            <span className={s.avatar} aria-hidden="true">
+              <Icon name={draft.anonymous ? 'mask' : 'user'} size={18} />
+            </span>
+            <div className={s.body}>
+              <button
+                type="button"
+                className={s.who}
+                aria-haspopup="dialog"
+                aria-label={`Posting as ${draft.anonymous ? 'Anonymous' : enrollment}`}
+                onClick={() => setWhoOpen(true)}
+              >
+                {draft.anonymous ? 'Anonymous' : enrollment}
+                <Icon name="chevronDown" size={14} strokeWidth={2} />
+              </button>
+              <label htmlFor={textId} className="visually-hidden">Post text</label>
+              <textarea
+                id={textId}
+                className={s.text}
+                rows={5}
+                value={draft.text}
+                onChange={(e) => update({ text: e.target.value })}
+                placeholder={draft.attachment === 'poll' ? 'Ask campus a question' : "What's happening on campus?"}
+              />
+            </div>
           </div>
-          {infoOpen && (
-            <ul id={infoId} className={s.facts}>
-              {[...facts, { shown: false, text: 'Your sign-in email is never shown, to anyone' }].map((f) => (
-                <li key={f.text} className={s.fact}>
-                  <span className={cx(s.factDot, f.shown && s.factShown)} aria-hidden="true" />
-                  {f.text}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <label htmlFor={textId} className="visually-hidden">Post text</label>
-          <textarea
-            id={textId}
-            className={s.text}
-            rows={5}
-            value={draft.text}
-            onChange={(e) => update({ text: e.target.value })}
-            placeholder={draft.attachment === 'poll' ? 'Ask campus a question' : 'Say something to campus'}
-          />
 
           {draft.attachment === 'poll' && (
             <>
@@ -164,7 +155,6 @@ export function ComposeScreen() {
         </div>
 
         <footer className={s.footer}>
-          <p className={s.flairLabel}>Flair</p>
           <ChipGroup<FlairId> label="Flair" options={FLAIR_OPTIONS} value={draft.flair} onChange={(flair) => update({ flair })} scroll />
           <div className={s.tools}>
             <IconButton
@@ -188,6 +178,32 @@ export function ComposeScreen() {
           </div>
         </footer>
       </form>
+
+      <Sheet open={whoOpen} title="Post as" showTitle onClose={() => setWhoOpen(false)}>
+        {enrollment && (
+          <Segmented
+            label="Post as"
+            options={[
+              { value: 'anon', label: 'Anonymous' },
+              { value: 'named', label: enrollment },
+            ]}
+            value={draft.anonymous ? 'anon' : 'named'}
+            onChange={(v) => update({ anonymous: v === 'anon' })}
+          />
+        )}
+        <p className={s.reader}>
+          {draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your enrollment number with a check.'}
+        </p>
+        <ul className={s.facts}>
+          {[...facts, { shown: false, text: 'Your sign-in email is never shown, to anyone' }].map((f) => (
+            <li key={f.text} className={s.fact}>
+              <span className={cx(s.factDot, f.shown && s.factShown)} aria-hidden="true" />
+              {f.text}
+            </li>
+          ))}
+        </ul>
+        <Button block className={s.done} onClick={() => setWhoOpen(false)}>Done</Button>
+      </Sheet>
     </Screen>
   );
 }

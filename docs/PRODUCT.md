@@ -26,7 +26,8 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - Each post card shows: flair · time · text · optional photos, video or poll · author · replies · upvote.
   - **Save** is a bookmark icon on every post (filled when saved). The ••• menu is only on your own
     posts and holds Delete. No Show less, Block or Report for now.
-- **Compose:** an Anonymous / enrollment-number switch, text (500 characters), a flair, and up
+- **Compose:** Threads style. An avatar and a small **Anonymous ⌄** chip beside the text; the chip
+  opens Post as (Anonymous or your enrollment number, and what stays private), text (500 characters), a flair, and up
   to 5 photos **or** 1 video **or** a poll (2–4 options).
 - **Thread:**
   - Replies always Top first (most upvoted; no sort switch; a reply you just sent shows first

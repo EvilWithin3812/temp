@@ -51,21 +51,27 @@ describe('Compose', () => {
   }, 20_000);
 
   it('lets staff post only anonymously', async () => {
-    renderApp({ path: '/compose', api: mockApiWithAuth({ getMe: async () => staffMe }) });
-    expect(await screen.findByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
-    expect(screen.queryByRole('radiogroup', { name: 'Post as' })).not.toBeInTheDocument();
+    const { user } = renderApp({ path: '/compose', api: mockApiWithAuth({ getMe: async () => staffMe }) });
+    await user.click(await screen.findByRole('button', { name: 'Posting as Anonymous' }));
+    const sheet = screen.getByRole('dialog', { name: 'Post as' });
+    expect(within(sheet).getByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
+    expect(within(sheet).queryByRole('radiogroup', { name: 'Post as' })).not.toBeInTheDocument();
   });
 
   it('shows the enrollment number only as the named option', async () => {
     const { user } = renderApp({ path: '/compose' });
-    const postAs = await screen.findByRole('radiogroup', { name: 'Post as' });
+    // Anonymous by default, shown on the small chip beside the text.
+    await user.click(await screen.findByRole('button', { name: 'Posting as Anonymous' }));
+    const sheet = screen.getByRole('dialog', { name: 'Post as' });
+    const postAs = within(sheet).getByRole('radiogroup', { name: 'Post as' });
     expect(within(postAs).getByRole('radio', { name: 'Anonymous' })).toHaveAttribute('aria-checked', 'true');
     expect(await within(postAs).findByRole('radio', { name: 'E23BBAU0107' })).toBeInTheDocument();
-    expect(screen.getByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
+    expect(within(sheet).getByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
+    expect(within(sheet).getByText('Your sign-in email is never shown, to anyone')).toBeInTheDocument();
     await user.click(within(postAs).getByRole('radio', { name: 'E23BBAU0107' }));
-    expect(screen.getByText('Readers see your enrollment number with a check.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'What stays private' }));
-    expect(screen.getByText('Your sign-in email is never shown, to anyone')).toBeInTheDocument();
+    expect(within(sheet).getByText('Readers see your enrollment number with a check.')).toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: 'Posting as E23BBAU0107' })).toBeInTheDocument();
   });
 
   it('creates a post with a photo and returns to the feed', async () => {
