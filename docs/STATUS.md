@@ -4,7 +4,7 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
-**2026-12-01 (feed step 1a: flairs)**
+**2026-12-01 (community feed: posts, replies, polls, bell, admin remove)**
 - Done: flairs replace topics. `FLAIRS`/`FlairId`/`flairLabel` in `packages/shared/src/feed.ts`
   (Question, Discussion, Rant, Confession, Meme, Help, Event, Academics, Hostel, Food); `Post.flair`,
   `CreatePostInput.flair`, `FeedQuery.flair`. Web: flair filter sheet (`?flair=`), flair picker in
@@ -29,11 +29,25 @@ Each developer's Claude updates **only its own section** at the end of a session
   - With `VITE_API_URL` set, feed posts use the real API; replies and polls stay on the mock, so a real
     post's thread shows "Couldn't load replies" until step 2.
   - Checked on localhost against the real API: feed, upvote on/off, save, Saved, delete (author only).
-- Next: feed step 2 (replies, `threads` module). Before hosting: check Supabase's pooler with our two roles.
-- Open: `Me.blockedCount` is unused now (shared schema); replies still have "Report reply" (decide in
-  step 2); You doesn't show the contact for harmful posts yet (needs the contact details).
-- Notes for Nitesh: run `npm run db:migrate && npm run db:seed` (adds 006 and five feed posts).
-  `accountRateLimit` is there for your modules too (mount after `requireUser`).
+- Done (feed steps 2, 3, 6, 7, same day): everything in the feed except photos, videos and hosting.
+  - Replies (`threads` module, `007_threads.sql`): reply to the post or any reply, flat under the
+    first-level reply with "replying to …"; stable Anon N per thread (assigned under a lock); OP;
+    delete own reply (shows "deleted", children stay); reply upvotes; 60 replies/h. "Report reply" is gone.
+  - Polls (`polls` module, `008_polls.sql`): 1, 3 or 7 days; one final vote; counts only after voting
+    or once closed (`closed` view). A post and its poll are created in one transaction (`db/transaction.ts`).
+  - Bell (`notifications` module, `009_notifications.sql`): reply to my post / my reply, my poll ended.
+    Never says who replied. "New posts ↑" pill (asks every 30 s, counts posts after the page's `asOf`).
+  - Admin remove: `npm run admin:remove -- post <id>` / `-- reply <postId> <replyId>`, runs as
+    `circle_content` only so it can't read identity.
+  - Privacy fix found in review: on an anonymous post, the author's reply with their name is never
+    marked OP (it would unmask the post). `Me.blockedCount` removed.
+  - With `VITE_API_URL` set, only `me` (profile switches) still uses the mock.
+- Next (needs Ansh): feed steps 4–5 (photos and videos need S3: an AWS account and a bucket, or a
+  decision to store them locally until hosting), step 8 hosting (AWS, Supabase, Upstash accounts;
+  deploys only from GitHub Actions), the Supabase pooler check, and the contact for harmful posts on You.
+- Notes for Nitesh: run `npm run db:migrate && npm run db:seed` (adds 006–009 and feed posts, a poll,
+  replies). `accountRateLimit` is there for your modules too (mount after `requireUser`). Notifications
+  have a `NotificationSender`-style port if you want to notify (e.g. seat requests) later.
 
 **2026-12-01 (community feed and hosting plan)**
 - Done: merged `main` (#10, Nitesh's Sports, Rides and Lost & Found) into `ansh`. Planned the

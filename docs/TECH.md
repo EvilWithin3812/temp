@@ -128,8 +128,8 @@ hosting config is added in the hosting step of the build order, not before.
   `002_market_dm.sql` (listings and DM tables in `content`), `003_sports.sql` (matches, join
   requests; DMs get a subject), `004_rides.sql` (rides, seat requests, ride DMs) and
   `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs) and `006_feed.sql`
-  (feed posts, upvotes, saves), `007_threads.sql` (replies, reply upvotes, thread labels) and
-  `008_polls.sql` (polls, options, votes).
+  (feed posts, upvotes, saves), `007_threads.sql` (replies, reply upvotes, thread labels),
+  `008_polls.sql` (polls, options, votes) and `009_notifications.sql` (the bell).
 - **Photos (Lost & Found):** one JPEG per post, stored in Postgres (`content.lost_item_photos`,
   max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
   on a canvas (max 1280 px), which drops EXIF/GPS; the API strips every APP1–APP15 and comment
@@ -143,11 +143,11 @@ Each one changes only through its owning module. Store the state as a single `st
 | Entity | States → transitions |
 |---|---|
 | Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
-| Post | `published → removed` (author deletes; admin remove comes in build step 7). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column (updated on upvote), not a state. Owner: `apps/api/src/modules/feed/postState.ts` |
-| Reply | `published → removed` (author deletes; shows "deleted", children stay; can still be answered, not upvoted). Anon N labels are per thread, assigned once under a lock. Owner: `apps/api/src/modules/threads/replyState.ts` |
+| Post | `published → removed` (author deletes, or an admin with `npm run admin:remove`). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column (updated on upvote), not a state. Owner: `apps/api/src/modules/feed/postState.ts` |
+| Reply | `published → removed` (author deletes, or an admin; shows "deleted", children stay; can still be answered, not upvoted). Anon N labels are per thread, assigned once under a lock. Owner: `apps/api/src/modules/threads/replyState.ts` |
 | Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `apps/api/src/modules/polls/pollState.ts` |
 | Media upload | `requested` (upload link issued) `→ uploaded → ready`; videos from phones that can't compress: `uploaded → processing → ready / failed`. A post publishes only with `ready` media; `requested` older than 24 h is cleaned up. Owner: `media` (planned) |
-| Notification | `unread → read` (bell opened). Owner: `notifications` (planned) |
+| Notification | `unread → read` (bell opened; stored as `read_at`). Created for a reply to my post or my reply (one per reply, never for my own) and, once, when my poll ends (lazily, when I open the bell). Owner: `apps/api/src/modules/notifications/notificationState.ts` |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (owner), → `completed` (time passed). `full` when the owner + accepted riders fill `seatsTotal` (which counts the owner). Taking the last seat auto-declines every waiting request (`declinedBecauseFull`). Rides more than 2 h past departure drop out of the list. Owner: `apps/api/src/modules/rides` |
 | Seat request | One per (ride, rider): `requested → accepted / declined / withdrawn`; `accepted → left` (the rider leaves before departure; frees the seat, a `full` ride goes back to `open`); `declined / withdrawn / left → requested` while the ride is `open`. Owner accepts or declines; rider withdraws or leaves. Accept and leave run under a row lock on the ride. Owner: `apps/api/src/modules/rides` |
 | Listing | `active → sold / withdrawn / expired`; `expired → active` (relist). Only the seller marks it sold (sets `soldAt`). Shown while `isListingVisible()`: active, or sold for 3 days after `soldAt`; hidden after that, never deleted. Owner: `apps/api/src/modules/market` |
@@ -255,7 +255,7 @@ feed. Endpoints are added to this doc as each step is built.
 
 | Method · path | Body → reply | Rules |
 |---|---|---|
-| `GET /api/feed/posts?sort&flair&q&cursor` | → `FeedPage` (20 posts, `nextCursor`) | Published only. `hot`: `hot_score` desc; `new`: `created_at` desc (then id). `cursor` = the last post's (key, id), opaque; bad cursor 400. `q`: case-insensitive "contains" (ILIKE, no index yet) |
+| `GET /api/feed/posts?sort&flair&q&cursor` | → `FeedPage` (20 posts, `nextCursor`, `asOf` = server time) | Published only. `hot`: `hot_score` desc; `new`: `created_at` desc (then id). `cursor` = the last post's (key, id), opaque; bad cursor 400. `q`: case-insensitive "contains" (ILIKE, no index yet) |
 | `GET /api/feed/posts/:id` | → `Post` | 404 unknown or removed |
 | `POST /api/feed/posts` | `CreatePostInput` → 201 `Post` | Staff and faculty always anonymous (server). Polls and photos 400 until steps 3–4. 5 per hour per account |
 | `DELETE /api/feed/posts/:id` | → 204 | Author only (403); `published → removed`, gone for everyone |
@@ -264,6 +264,9 @@ feed. Endpoints are added to this doc as each step is built.
 | `GET /api/feed/saved` | → `Post[]` | My saves, latest first, published only, max 50 |
 | `GET /api/feed/mine` | → `Post[]` | My posts, newest first, published only, max 50 |
 | `POST /api/feed/posts/:id/vote` | `{ optionId }` → `Post` | One final vote (409 "You already voted."); 409 after `ends_at`; 400 no poll / unknown option |
+| `GET /api/feed/posts/new-count?since&flair` | → `{ count }` | "New posts ↑": published posts newer than `since` (the first page's `asOf`); the web app asks every 30 s |
+| `GET /api/notifications` | → `Notification[]` | Mine, newest first, max 50. Never says who replied: a title by kind, the start of my post, a link. Posts removed since are left out |
+| `POST /api/notifications/read` | → 204 | All mine `unread → read` |
 | `GET /api/feed/posts/:id/replies?sort=top\|newest` | → `Reply[]` | Flat: first-level replies in sort order, each followed by its replies oldest first. Deleted ones included (`deleted`, empty text). 404 post removed |
 | `POST /api/feed/posts/:id/replies` | `CreateReplyInput` → 201 `Reply` | `replyToId` must be a reply of this post (400). Staff always anonymous. 60 per hour per account |
 | `DELETE /api/feed/posts/:id/replies/:replyId` | → 204 | Author only (403); `published → removed`, children stay |
@@ -273,6 +276,12 @@ feed. Endpoints are added to this doc as each step is built.
   views). They talk through ports wired in `container.ts` (`PostLookup`, `ReplyCounts`,
   `PostPolls`), never each other's tables. A post and its poll are created in one transaction
   (`db/transaction.ts`, a unit of work that repositories join).
+- **Admin remove (step 7):** `npm run admin:remove -- post <postId>` or `-- reply <postId> <replyId>`.
+  Runs as `circle_content` only (also for its identity repo), so the database itself stops it from
+  ever reading who wrote something. Prints only the id.
+- **Notifications** are a module of their own (`notifications`): threads tell it about a new reply
+  (`NotificationSender`, never throws, so a failed notification never fails a reply); poll ends come
+  from polls through a port.
 - **OP rule:** the post author's replies are marked OP; on an anonymous post, a reply with their
   name is never marked OP (it would show who wrote the post).
 - **Per-account limits:** `accountRateLimit` in `http/rateLimit.ts` (Redis `INCR` + `EXPIRE NX`,
