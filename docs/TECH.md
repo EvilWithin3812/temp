@@ -269,7 +269,7 @@ feed. Endpoints are added to this doc as each step is built.
 | `GET /api/feed/posts/new-count?since&flair` | → `{ count }` | "New posts ↑": published posts newer than `since` (the first page's `asOf`); the web app asks every 30 s |
 | `GET /api/notifications` | → `Notification[]` | Mine, newest first, max 50. Never says who replied: a title by kind, the start of my post, a link. Posts removed since are left out |
 | `POST /api/notifications/read` | → 204 | All mine `unread → read` |
-| `GET /api/feed/posts/:id/replies?sort=top\|newest` | → `Reply[]` | Flat: first-level replies in sort order, each followed by its replies oldest first. Deleted ones included (`deleted`, empty text). 404 post removed |
+| `GET /api/feed/posts/:id/replies?sort=top\|newest` | → `Reply[]` | Flat: first-level replies in sort order (the web app always asks for `top`), each followed by its replies oldest first. Deleted ones included (`deleted`, empty text). 404 post removed |
 | `POST /api/feed/posts/:id/replies` | `CreateReplyInput` → 201 `Reply` | `replyToId` must be a reply of this post (400). Staff always anonymous. 60 per hour per account |
 | `DELETE /api/feed/posts/:id/replies/:replyId` | → 204 | Author only (403); `published → removed`, children stay |
 | `PUT` · `DELETE /api/feed/posts/:id/replies/:replyId/upvote` | → `Reply` | Idempotent; same 300/h budget as post upvotes; 404 on a deleted reply |

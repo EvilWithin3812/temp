@@ -50,11 +50,11 @@ describe('Thread', () => {
     expect(screen.queryByText(/label/i)).not.toBeInTheDocument();
   });
 
-  it('sorts by Newest', async () => {
-    const { user } = renderApp({ path: '/post/p5' });
+  it('always shows replies Top first, with no sort switch', async () => {
+    renderApp({ path: '/post/p5' });
     await screen.findByRole('list', { name: 'Replies' });
-    await user.click(screen.getByRole('radio', { name: 'Newest' }));
-    await waitFor(() => expect(topLevel()[0]).toHaveTextContent('Dream setup'));
+    expect(screen.queryByRole('radiogroup', { name: 'Sort replies' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Top|Newest/ })).not.toBeInTheDocument();
   });
 
   it('posts an anonymous reply, shown as just Anonymous', async () => {
@@ -71,7 +71,6 @@ describe('Thread', () => {
     await waitFor(() => expect(topLevel()[0]).toHaveTextContent('Count me in for the petition.'));
     expect(within(topLevel()[0]!).getByText('Anonymous')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Anon \d/);
-    expect(screen.getByRole('radio', { name: 'Newest' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText('Write a reply')).toHaveValue('');
   });
 

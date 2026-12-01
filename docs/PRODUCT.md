@@ -29,7 +29,8 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 - **Compose:** an Anonymous / enrollment-number switch, text (500 characters), a flair, and up
   to 5 photos **or** 1 video **or** a poll (2–4 options).
 - **Thread:**
-  - Replies sorted by Top or Newest, Instagram style: reply to anyone, shown flat under the
+  - Replies always Top first (most upvoted; no sort switch; a reply you just sent shows first
+    until you leave), Instagram style: reply to anyone, shown flat under the
     first-level reply with "replying to Anonymous".
   - Anonymous repliers are all just **Anonymous** (no Anon 1, Anon 2: nobody can tell two
     anonymous people apart), and **OP** for the original poster.
