@@ -16,7 +16,24 @@ Each developer's Claude updates **only its own section** at the end of a session
   "Load more posts" (also loads by itself on scroll). Shared `hotScore()` (Reddit-style, 10× upvotes
   = 12.5 h newer), `FEED_PAGE_SIZE`, `FeedPage { posts, nextCursor }`. `feed.list(query, cursor?)`
   now returns a page. Mock only.
-- Next: 1c (Save, delete own post, Saved list on You) on the mock.
+- Done (1c–1e): feed step 1 "Posts" is complete, end to end.
+  - Backend `feed` module (`apps/api/src/modules/feed`), migration `006_feed.sql` (`posts`,
+    `post_upvotes`, `post_saves` in `content`, author ids only). Hot score stored on the post and
+    updated with the upvote in one transaction. Endpoints under `/api/feed` (TECH.md → Community feed).
+  - Staff and faculty always anonymous (server). Anonymous authors are never looked up; no email,
+    account id or author id in any response (privacy tests).
+  - Per-account limits: `accountRateLimit` in `http/rateLimit.ts` (posts 5/h, upvotes 300/h), reusable.
+  - Web: ••• is Save / Remove from saved, plus Delete post (with a confirm) on your own posts. Show
+    less, Block and Report are gone (and the Blocked row on You). You has a Saved list.
+    `CircleApi.feed` has `setUpvote`, `setSaved`, `remove`, `saved`, `mine` (`me.myPosts` is gone).
+  - With `VITE_API_URL` set, feed posts use the real API; replies and polls stay on the mock, so a real
+    post's thread shows "Couldn't load replies" until step 2.
+  - Checked on localhost against the real API: feed, upvote on/off, save, Saved, delete (author only).
+- Next: feed step 2 (replies, `threads` module). Before hosting: check Supabase's pooler with our two roles.
+- Open: `Me.blockedCount` is unused now (shared schema); replies still have "Report reply" (decide in
+  step 2); You doesn't show the contact for harmful posts yet (needs the contact details).
+- Notes for Nitesh: run `npm run db:migrate && npm run db:seed` (adds 006 and five feed posts).
+  `accountRateLimit` is there for your modules too (mount after `requireUser`).
 
 **2026-12-01 (community feed and hosting plan)**
 - Done: merged `main` (#10, Nitesh's Sports, Rides and Lost & Found) into `ansh`. Planned the

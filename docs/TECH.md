@@ -49,8 +49,10 @@ hosting config is added in the hosting step of the build order, not before.
   - `modules/accounts`: `accountMachine`, `enrollment`, `repository`, `service` (Ansh: identity schema).
   - `modules/market` and `modules/chat`: `routes`, `service`, `repository` (Nitesh: Buy & Sell
     listings and DMs). Each repository has a Postgres and an in-memory version.
-- **Frontend and the real API:** `createApi` uses HTTP (`api/http.ts`) for `auth`, `market` and
-  `messages` when `VITE_API_URL` is set, and the mock for everything else.
+  - `modules/feed`: `routes`, `service`, `repository`, `postState` (Ansh: community feed posts).
+- **Frontend and the real API:** `createApi` uses HTTP (`api/http.ts`) for `auth`, `market`,
+  `messages`, `sports`, `rides`, `lostFound` and the post methods of `feed` when `VITE_API_URL` is
+  set, and the mock for everything else (feed replies and polls until their build steps).
 - TypeScript in strict mode. Tests for every service and state machine, plus privacy tests.
 
 ## Auth
@@ -125,7 +127,8 @@ hosting config is added in the hosting step of the build order, not before.
 - **Migrations:** `001_identity.sql` (identity schema, author_links, column grants),
   `002_market_dm.sql` (listings and DM tables in `content`), `003_sports.sql` (matches, join
   requests; DMs get a subject), `004_rides.sql` (rides, seat requests, ride DMs) and
-  `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs).
+  `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs) and `006_feed.sql`
+  (feed posts, upvotes, saves).
 - **Photos (Lost & Found):** one JPEG per post, stored in Postgres (`content.lost_item_photos`,
   max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
   on a canvas (max 1280 px), which drops EXIF/GPS; the API strips every APP1–APP15 and comment
@@ -139,7 +142,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | Entity | States → transitions |
 |---|---|
 | Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
-| Post | `published → removed` (author deletes, or an admin removes). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column, not a state. Owner: `feed` (planned) |
+| Post | `published → removed` (author deletes; admin remove comes in build step 7). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column (updated on upvote), not a state. Owner: `apps/api/src/modules/feed/postState.ts` |
 | Reply | `published → removed` (author deletes; shows "deleted", children stay). Owner: `threads` (planned) |
 | Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `polls` (planned) |
 | Media upload | `requested` (upload link issued) `→ uploaded → ready`; videos from phones that can't compress: `uploaded → processing → ready / failed`. A post publishes only with `ready` media; `requested` older than 24 h is cleaned up. Owner: `media` (planned) |
@@ -215,7 +218,7 @@ Each one changes only through its owning module. Store the state as a single `st
 
 ## Community feed
 
-Planned (decided 2026-12-01, Ansh builds it). What students see: `docs/PRODUCT.md` → Community
+Decided 2026-12-01; Ansh builds it (step 1, posts, is built). What students see: `docs/PRODUCT.md` → Community
 feed. Endpoints are added to this doc as each step is built.
 
 - **Modules** (new files only; other modules use their public interfaces):
@@ -246,6 +249,25 @@ feed. Endpoints are added to this doc as each step is built.
     video Lambda (ffmpeg) makes the copy and deletes the original.
   - **New posts ↑:** the web app polls about every 30 s for a count of newer posts; no sockets.
 - **Limits (per account):** posts 5/h, replies 60/h, photos 15/day, videos 5/day, upvotes 300/h.
+- **Feed API** (build step 1, posts). Router at `/api/feed`, every route signed in. Shapes from
+  `packages/shared/src/feed.ts` (`feedQuery`, `createPostInput`, `post`, `feedPage`).
+
+| Method · path | Body → reply | Rules |
+|---|---|---|
+| `GET /api/feed/posts?sort&flair&q&cursor` | → `FeedPage` (20 posts, `nextCursor`) | Published only. `hot`: `hot_score` desc; `new`: `created_at` desc (then id). `cursor` = the last post's (key, id), opaque; bad cursor 400. `q`: case-insensitive "contains" (ILIKE, no index yet) |
+| `GET /api/feed/posts/:id` | → `Post` | 404 unknown or removed |
+| `POST /api/feed/posts` | `CreatePostInput` → 201 `Post` | Staff and faculty always anonymous (server). Polls and photos 400 until steps 3–4. 5 per hour per account |
+| `DELETE /api/feed/posts/:id` | → 204 | Author only (403); `published → removed`, gone for everyone |
+| `PUT` · `DELETE /api/feed/posts/:id/upvote` | → `Post` | Idempotent on/off; upvotes and `hot_score` change in one transaction. 300 per hour per account |
+| `PUT` · `DELETE /api/feed/posts/:id/save` | → `Post` | Idempotent on/off; 404 on a removed post (unsaving still deletes the save) |
+| `GET /api/feed/saved` | → `Post[]` | My saves, latest first, published only, max 50 |
+| `GET /api/feed/mine` | → `Post[]` | My posts, newest first, published only, max 50 |
+
+- **Per-account limits:** `accountRateLimit` in `http/rateLimit.ts` (Redis `INCR` + `EXPIRE NX`,
+  keyed by account, used after `requireUser`). Over the limit: 429 "Slow down a bit, try again in
+  N minutes." Any module can use it; sign-in keeps its per-IP limit.
+- **Privacy in the feed:** responses carry no email, account id or author id; anonymous authors
+  are never passed to `accounts.getPublicProfiles` (tests check both).
 - **Build order** (each step tested and working on localhost before the next):
   1. Posts (create, flairs, Hot/New, upvotes, Save, delete, limits) · 2. Replies · 3. Polls ·
   4. Photos (media module, S3 links) · 5. Videos (phone 720p, Lambda fallback) ·
