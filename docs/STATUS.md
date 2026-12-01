@@ -4,6 +4,25 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-01 (community feed and hosting plan)**
+- Done: merged `main` (#10, Nitesh's Sports, Rides and Lost & Found) into `ansh`. Planned the
+  community feed and hosting with Ansh, topic by topic; written into `docs/PRODUCT.md` →
+  Community feed and `docs/TECH.md` → Community feed, Hosting, State machines, Decisions 19–24.
+- Decided: flairs replace topics; Hot/New; up to 5 photos or 1 video or a poll; flat
+  Instagram-style replies; Save only (no Report/Block/Show less yet); nobody, admins included,
+  can see who posted. Hosting: Lambda + S3 + CloudFront, Supabase free, Upstash free, no Docker.
+- Next: build step 1 (posts). First check that Supabase's pooler accepts our two DB roles.
+- Notes for Nitesh:
+  - Feed migrations take `006` and up.
+  - Lost & Found photos should move from Postgres to S3 through the new `media` module (Supabase
+    free has 500 MB). Ansh builds `media` in feed step 4.
+  - Videos: the phone uploads a 720p copy; the 1 GB limit is only for the fallback upload.
+  - Rate limits become per account in `http/rateLimit`; notifications get a module you can send
+    through (e.g. seat requests).
+  - From the review of #10: a Lost & Found post is created even when its photo upload fails
+    (retry duplicates it), and a seat request can stay `requested` on a ride that just filled.
+  - Decisions in `TECH.md` are numbered 19+ (yours are 16–18).
+
 **2026-11-29 (merge with Buy & Sell)**
 - Done: merged `main` (Nitesh's Buy & Sell API and UI) into `ansh`. There is now one API in
   `apps/api`: Ansh's `auth` and `accounts` plus Nitesh's `market` and `chat`. Everything is under

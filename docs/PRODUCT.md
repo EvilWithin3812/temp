@@ -21,13 +21,15 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - Then **confirm details**: the name (from Microsoft), course and year
     from the enrollment number. Staff see no course or batch.
   - Rides, matches, plans and chats show **first name only** (no surname or initial).
-- **Feed:** a large "Campus" title, a topic picker, search and the bell.
-  - Each post card shows: topic · time · text · optional photo or poll · author · replies · upvote.
-  - The ••• menu: Save, Show less, Block, Report.
-- **Compose:** an Anonymous / enrollment-number switch, text (500 characters), topic, photo,
-  and poll (2–4 options).
+- **Feed (community):** a large "Campus" title, **Hot | New** tabs, a flair filter, search and
+  the bell. Full rules in **Community feed** below.
+  - Each post card shows: flair · time · text · optional photos, video or poll · author · replies · upvote.
+  - The ••• menu: **Save** only (no Show less, Block or Report for now).
+- **Compose:** an Anonymous / enrollment-number switch, text (500 characters), a flair, and up
+  to 5 photos **or** 1 video **or** a poll (2–4 options).
 - **Thread:**
-  - Replies sorted by Top or Newest, with one level of nesting.
+  - Replies sorted by Top or Newest, Instagram style: reply to anyone, shown flat under the
+    first-level reply with "replying to Anon 5".
   - Per-thread labels (Anon 1, Anon 2…), and **OP** for the original poster.
   - The reply box has a small **Anonymous** switch, on by default, with a warning when it's off.
 - **Explore:** Rides · Buy & Sell · Sports · Lost & Found.
@@ -59,8 +61,41 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
   - Organizer: edit, close, cancel.
 - **You:** "Plan members see" switches (photo, course, year, interests), "Never shown" (email),
-  your posts, blocked accounts, sign out.
+  your posts, saved posts, a contact for reporting a harmful post, sign out.
 - **Simulated in the prototype:** court booking.
+
+## Community feed
+
+Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community feed.
+
+- **Posts:** text up to 500 characters, exactly **one flair**, and optionally up to **5 photos**,
+  **or 1 video**, **or a poll** (never two of these together). Anonymous by default; staff and
+  faculty always anonymous. You can delete your own post (gone for everyone; replies stay).
+- **Flairs** (fixed list, we manage it): Question, Discussion, Rant, Confession, Meme, Help,
+  Event, Academics, Hostel, Food. They replace topics; there is no Marketplace or Lost & Found
+  flair (Explore has both).
+- **Feed order:** **Hot** (default: recent upvotes rise, old posts sink) and **New**. Flair
+  filters work on both. 20 posts at a time, more as you scroll. When new posts arrive, a
+  **New posts ↑** button appears (the feed never jumps while you read).
+- **Replies:** Instagram style. Reply to the post or to any reply, without limit; on screen it
+  stays flat under the first-level reply, each reply showing "replying to Anon 5". Text only,
+  500 characters. You can delete your own reply (it shows "deleted"; replies under it stay).
+- **Upvotes:** posts and replies, one per person, tap again to remove. No downvotes. Counts shown.
+- **Polls:** 2–4 options; open 1, 3 or 7 days (default 1). One vote, final. You see results after
+  voting; once the poll closes, everyone sees them.
+- **Photos:** up to 5 per post, shrunk on the phone before upload. Location data isn't a concern
+  (we show what the user uploads).
+- **Videos:** one per post. The phone makes a 720p copy (about 25 MB for 2 minutes) and uploads
+  only that. If the phone can't (checked first), it uploads the original (max 1 GB) and the
+  server makes the copy, then deletes the original.
+- **••• menu:** Save only (a Saved list on You). Show less, Block and Report come later.
+- **Harmful posts:** no Report button for now. Students contact us (listed on You); Ansh or
+  Nitesh can remove any post, without seeing who wrote it.
+- **Notifications:** the Feed bell, for a reply to your post, a reply to your reply, and your
+  poll ending. No upvote notifications. Push notifications later (Android Chrome; iPhone only
+  after "Add to Home Screen").
+- **Spam limits (per account):** 5 posts and 60 replies an hour; 15 photos and 5 videos a day;
+  300 upvotes an hour. Over the limit: "Slow down a bit, try again in N minutes."
 
 ## Design B
 
@@ -97,19 +132,21 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
 
 - **The email is never shown, to anyone.**
 - **Staff and faculty always post anonymously** (they have no enrollment number).
-- **Faculty** can't look up authors.
+- **Nobody can look up who wrote a post**: not faculty, not moderators, not Ansh or Nitesh.
+  We build no tool for it.
 - **Sessions last 30 days**, then sign in with Microsoft again. **You** has "Sign out" and
   "Sign out from all devices".
-- **Moderators** act on reports without seeing identity.
-- **Blocking** is silent, and the blocked person stays unknown to you.
-- **In the data:** identity lives separately from content. Content uses a random `author_id`.
-  The link between the two is protected and every lookup is logged. Never log identity next to
-  content.
+- **Removing a harmful post** never shows who wrote it.
+- **Blocking** (later) must not reveal that several anonymous posts share an author.
+- **In the data:** identity lives separately from content. Content uses a random `author_id`
+  (one per person). The link between the two exists only for "my posts", spam limits and the
+  like, and nothing reads it to unmask anyone. Never log identity next to content.
 
 ## Open questions
 
 - If a student's Microsoft `oid` ever changes, the enrollment-unique rule blocks them. Policy needed.
 - Can staff use Buy & Sell? It always shows an enrollment number and staff have none.
-- Keep the Feed's "Marketplace" topic now that Buy & Sell exists?
+- Feed Block: option (a) hides only the author's *future* posts, so old posts never vanish
+  together and reveal a shared author. Decide when Block is built.
 - Explore and ride detail still show a meeting point, and the Sports cards show venue and level,
   although the create sheets no longer collect them.

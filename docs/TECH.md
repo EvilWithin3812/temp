@@ -5,7 +5,7 @@
 | Part | Choice |
 |---|---|
 | Frontend | React + TypeScript (Vite), mobile-first |
-| Backend | Node.js + TypeScript (Express 5), Socket.IO for real-time chat |
+| Backend | Node.js + TypeScript (Express 5). Real-time by polling for now (Socket.IO doesn't fit Lambda; decide later) |
 | Database | PostgreSQL (Redis for rate limits, sessions and real-time; NoSQL only if a real need appears) |
 | Shared | Zod schemas and types shared by frontend and backend |
 
@@ -14,8 +14,9 @@ Libraries (backend): `jose` (verify Microsoft id tokens), `pg` (Postgres, plain 
 `supertest` (API tests). Migrations: our own small runner (`apps/api/src/db/migrate.ts`, files in
 `apps/api/migrations/`).
 
-**Infrastructure and hosting: not decided yet.** Ansh will choose them. Don't add cloud-specific
-code or config until that's written here.
+**Infrastructure and hosting: decided 2026-12-01** (see **Hosting**): AWS (Lambda, S3,
+CloudFront) + Supabase free (Postgres) + Upstash free (Redis), no Docker. Nothing is set up yet;
+hosting config is added in the hosting step of the build order, not before.
 
 ## Code structure
 
@@ -103,7 +104,8 @@ code or config until that's written here.
     (`accounts.getPublicProfile(s)`).
   - A CHECK stops raw emails being stored. Logs redact identity fields, and request logs drop
     query strings.
-  - TODO: audited lookups of the author link (nothing reads it yet).
+  - Nothing ever reads the author link to find who wrote something, and we build no such tool
+    (decided 2026-12-01; admins can't see authors either).
 - **Dev app registration:** "Bennett Circle (dev)" in Ansh's own Azure directory (multi-tenant,
   client id `7b80daad-a71f-4180-b871-40c0f340da08`, redirect
   `http://localhost:5173/api/auth/microsoft/callback`). Bennett students can consent themselves
@@ -128,6 +130,7 @@ code or config until that's written here.
   max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
   on a canvas (max 1280 px), which drops EXIF/GPS; the API strips every APP1–APP15 and comment
   segment again before storing (`lostfound/photo.ts`). Served only to signed-in users.
+  To move to S3 through the `media` module (Supabase free has 500 MB; see Hosting).
 
 ## State machines
 
@@ -136,8 +139,11 @@ Each one changes only through its owning module. Store the state as a single `st
 | Entity | States → transitions |
 |---|---|
 | Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
-| Post | `published ⇄ reported → hidden ⇄ published`; any → `removed` |
-| Poll / vote | poll `open → closed` · per student `not_voted → voted` (once; results shown after voting) |
+| Post | `published → removed` (author deletes, or an admin removes). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column, not a state. Owner: `feed` (planned) |
+| Reply | `published → removed` (author deletes; shows "deleted", children stay). Owner: `threads` (planned) |
+| Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `polls` (planned) |
+| Media upload | `requested` (upload link issued) `→ uploaded → ready`; videos from phones that can't compress: `uploaded → processing → ready / failed`. A post publishes only with `ready` media; `requested` older than 24 h is cleaned up. Owner: `media` (planned) |
+| Notification | `unread → read` (bell opened). Owner: `notifications` (planned) |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (owner), → `completed` (time passed). `full` when the owner + accepted riders fill `seatsTotal` (which counts the owner). Taking the last seat auto-declines every waiting request (`declinedBecauseFull`). Rides more than 2 h past departure drop out of the list. Owner: `apps/api/src/modules/rides` |
 | Seat request | One per (ride, rider): `requested → accepted / declined / withdrawn`; `accepted → left` (the rider leaves before departure; frees the seat, a `full` ride goes back to `open`); `declined / withdrawn / left → requested` while the ride is `open`. Owner accepts or declines; rider withdraws or leaves. Accept and leave run under a row lock on the ride. Owner: `apps/api/src/modules/rides` |
 | Listing | `active → sold / withdrawn / expired`; `expired → active` (relist). Only the seller marks it sold (sets `soldAt`). Shown while `isListingVisible()`: active, or sold for 3 days after `soldAt`; hidden after that, never deleted. Owner: `apps/api/src/modules/market` |
@@ -147,7 +153,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | Match | `recruiting ⇄ full → played`; → `cancelled`. `full` when accepted players fill `playersTotal`. Matches more than 2 h past their start drop out of the list. Staff and faculty may organize and join (nothing in Sports needs an enrollment). Owner: `apps/api/src/modules/sports` |
 | Join request | One per (match, player): `requested → accepted / declined / withdrawn`; `declined / withdrawn → requested` (ask again). Organizer accepts or declines; player withdraws. Accept is refused unless the match is `recruiting`; it fills one spot under a row lock (`SELECT … FOR UPDATE`). Owner: `apps/api/src/modules/sports` |
 | Plan membership | No group chats any more: Plans lists the upcoming rides and matches I own or was accepted into (`rides.mine`, `sports.mine`); each opens its DM(s) |
-| Report | `filed → in_review → actioned / dismissed` (moderators never see identity) |
+| Report | Not built for now (no Report button). Later: `filed → in_review → actioned / dismissed` (moderators never see identity) |
 | Create flow (UI) | `closed → menu_open → sheet_open → submitting → done / error`; error → sheet_open (retry); can't close while submitting. Owner: `apps/web/src/app/create/createFlow.ts` |
 | Sign-in (UI) | `welcome(notice?) → ms_picking → ms_checking → personal_rejected / confirm_details` (simulated picker, mock only) · `welcome → confirm_details` (RESUME: account pending after the redirect back) · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
 | Session (UI) | `loading → signed_out ⇄ signed_in`, derived from GET me. Owner: `apps/web/src/features/session/hooks.ts` |
@@ -207,6 +213,84 @@ Each one changes only through its owning module. Store the state as a single `st
   `market` and `messages` use the real API and the other modules stay on the mock. A dev-only
   "Testing as" picker on You sets `X-Dev-User` per browser tab (sessionStorage).
 
+## Community feed
+
+Planned (decided 2026-12-01, Ansh builds it). What students see: `docs/PRODUCT.md` → Community
+feed. Endpoints are added to this doc as each step is built.
+
+- **Modules** (new files only; other modules use their public interfaces):
+  - `feed`: posts, flairs, Hot/New, upvotes, saves, delete, admin remove.
+  - `threads`: replies, "replying to", Anon N / OP labels, reply upvotes.
+  - `polls`: options, one final vote, results after voting.
+  - `media`: upload links, media records, the video fallback. Shared with Lost & Found later.
+  - `notifications`: the bell. Other modules (rides, sports) can send through it later.
+  - `http/rateLimit`: becomes **per account** (Redis), reusable by every module.
+- **Tables** (schema `content`, author ids only, migrations `006` and up):
+  `posts`, `post_media`, `post_upvotes`, `post_saves`, `replies`, `reply_upvotes`,
+  `thread_labels`, `polls`, `poll_options`, `poll_votes`, `notifications`, `media_uploads`.
+- **Techniques:**
+  - **Anonymity by database role:** feed code runs as `circle_content`, which can't read
+    `identity`. Enrollment numbers (non-anonymous posts) come only from `accounts.getPublicProfiles`.
+  - **Stable Anon labels:** `thread_labels (post_id, author_id, label)` assigns Anon N on a
+    person's first reply in a thread, under a lock, so numbers never shift. The post author is OP.
+  - **Hot score:** Reddit-style (upvotes against age), stored on the post and updated on upvote,
+    so the feed is one indexed query.
+  - **Cursor paging:** "load more" passes the last post's (score or time, id), so no duplicates
+    when new posts arrive.
+  - **Poll privacy:** the server sends no counts until the viewer has voted or the poll closed.
+  - **Direct uploads:** the server issues a one-time S3 upload link (presigned PUT); files never
+    pass through the API. Photos are shrunk on the phone (canvas, as in Lost & Found).
+  - **Phone-first video:** the web app checks the phone can encode (WebCodecs
+    `VideoEncoder.isConfigSupported`), makes a 720p copy (~25 MB / 2 min) and uploads that. If not
+    supported, or encoding fails, it uploads the original (max 1 GB, multipart, resumable) and the
+    video Lambda (ffmpeg) makes the copy and deletes the original.
+  - **New posts ↑:** the web app polls about every 30 s for a count of newer posts; no sockets.
+- **Limits (per account):** posts 5/h, replies 60/h, photos 15/day, videos 5/day, upvotes 300/h.
+- **Build order** (each step tested and working on localhost before the next):
+  1. Posts (create, flairs, Hot/New, upvotes, Save, delete, limits) · 2. Replies · 3. Polls ·
+  4. Photos (media module, S3 links) · 5. Videos (phone 720p, Lambda fallback) ·
+  6. Notifications + New posts ↑ · 7. Admin remove command · 8. Hosting.
+- **Check before building:** that Supabase's pooler accepts our two roles (`circle_identity`,
+  `circle_content`); if not, rethink before going further, since anonymity depends on it.
+
+## Hosting
+
+Decided 2026-12-01 (Ansh). Free plans first, costs near ₹0. Not set up yet (build step 8).
+
+```
+browser ──► CloudFront (one address, HTTPS)
+              ├─ /        → S3 website bucket
+              ├─ /api/*   → Lambda (Express app) ──► Supabase Postgres (pooler) · Upstash Redis
+              └─ /media/* → S3 media bucket (private) ◄── phone uploads with a one-time link
+background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
+            EventBridge (nightly) → jobs Lambda → database backup in S3 (kept 14 days)
+```
+
+| Part | Service | Notes |
+|---|---|---|
+| One address | CloudFront | Free `*.cloudfront.net` until launch, then our own domain. One origin for web, API and media (enables the `__Host-` cookie) |
+| Website | S3 | Built `apps/web/dist` |
+| API | Lambda, `ap-south-1` (Mumbai), Node 22 | Same Express app; a small `lambda.ts` entry beside `server.ts`. Localhost unchanged |
+| Database | Supabase free (Postgres) | Only the API connects, through the pooler, small pool per Lambda. Supabase's Data API and keys are never used by the browser |
+| Redis | Upstash free | Sessions, sign-in flow, rate limits. Existing `ioredis` code, TLS URL |
+| Media | S3 + CloudFront | Private bucket; raw uploads deleted after processing |
+| Video fallback | Lambda + ffmpeg layer | Started by an S3 upload event |
+| Jobs | EventBridge Scheduler → Lambda | Nightly backup, clean unfinished uploads |
+| Secrets | SSM Parameter Store | Microsoft secret, DB passwords, Redis URL. Never in the repo |
+| Logs | CloudWatch Logs | 14-day retention; identity already redacted by `pino` |
+| Infrastructure | AWS CDK (TypeScript) | Everything defined in code, nothing clicked by hand |
+| Deploys | GitHub Actions after a merge to `main` | AWS access through OIDC, no stored keys. Never from a Claude session |
+| Cost alarm | AWS Budgets | Email at ₹500/month |
+
+- **No Docker:** nothing here runs a server we manage (Lambda takes a zip; ffmpeg is a layer).
+- **Cost:** about ₹0–100/month while small (mostly S3 storage). Grows only past Upstash's free
+  commands or CloudFront's 1 TB, which the phone-made 720p videos prevent.
+- **Free-plan limits to watch:** Supabase 500 MB database and ~5 GB egress/month (keep responses
+  small; no files in Postgres); Supabase pauses after ~1 week idle; Lambda cold start ~1 s.
+  Check current limits before relying on them.
+- **To change when hosting:** add the CloudFront address as a Microsoft redirect URI; read the
+  client IP from CloudFront's header for rate limits (`trust proxy`); set `PUBLIC_ORIGIN`.
+
 ## Decisions
 
 | # | Decision |
@@ -229,3 +313,9 @@ Each one changes only through its owning module. Store the state as a single `st
 | 16 | Sports has no group chat: joining is a request in a DM with the organizer, who accepts (Need −1) or declines; full matches sort last; Sports cards and DMs show the first name only |
 | 18 | Lost & Found replies are private DMs with the poster, never public threads. Anonymous posters stay anonymous in the DM. Photos live in Postgres for now (decide object storage with hosting) |
 | 17 | Rides have no group chat: a seat is requested in a DM with the owner, who accepts (seats left −1) or declines; when full, waiting requests are auto-declined, nobody new can contact the owner, and only accepted riders keep chatting |
+| 19 | Feed: flairs replace topics; Hot (default) and New; up to 5 photos or 1 video or a poll per post; Instagram-style flat replies; upvotes only; ••• menu is Save only; no Report, Block or Show less for now |
+| 20 | Nobody can see who wrote an anonymous post, admins included: no author lookup tool. Harmful posts are removed by Ansh or Nitesh without seeing the author |
+| 21 | Hosting: AWS Lambda + S3 + CloudFront, Supabase free (Postgres), Upstash free (Redis), Mumbai; no Docker; infrastructure in AWS CDK |
+| 22 | Photos and videos live in S3, never in Postgres; uploads go straight from the phone with one-time links |
+| 23 | Videos: the phone makes a 720p copy and uploads only that; phones that can't send the original (max 1 GB) and a Lambda makes the copy |
+| 24 | Rate limits are per account (not per IP), shared by every module |

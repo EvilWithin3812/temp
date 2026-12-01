@@ -3,7 +3,7 @@
 A mobile-first social app for **verified Bennett University accounts only** (students, staff
 and faculty): campus feed
 (posts and polls, anonymous by default), Explore (Rides, Buy & Sell, Sports, Lost & Found),
-Plans with group chats, and private profiles.
+Plans with private DMs, and private profiles.
 
 Only three docs. Read the one that matches your task before you start:
 
@@ -106,7 +106,7 @@ npm install && npm run dev                               # → http://localhost:
 - **Never push a broken build.** Run `npm run check` before pushing.
 - When you finish a visible change, tell the developer which branch and screen to check.
 - Never open tunnels or expose ports from a Claude session.
-- Hosting is not decided yet (`docs/TECH.md`). Don't add hosting config until it is.
+- Hosting is decided (`docs/TECH.md` → Hosting) but not set up. Add hosting config only in that build step.
 
 ## 7. Commands
 
