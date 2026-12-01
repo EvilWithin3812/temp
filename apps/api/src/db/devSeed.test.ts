@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { systemClock } from '../clock';
 import { createMemoryRepositories, createModuleServices } from '../container';
 import { DEV_ACCOUNTS } from '../modules/accounts';
-import { seedDev, DEV_LISTINGS, DEV_LOST_ITEMS, DEV_MATCHES, DEV_RIDES, istTime } from './devSeed';
+import { seedDev, DEV_LISTINGS, DEV_LOST_ITEMS, DEV_MATCHES, DEV_POSTS, DEV_RIDES, istTime } from './devSeed';
 
 describe('dev seed', () => {
   it('is idempotent', async () => {
@@ -14,8 +14,9 @@ describe('dev seed', () => {
       matches: DEV_MATCHES.length,
       rides: DEV_RIDES.length,
       lostItems: DEV_LOST_ITEMS.length,
+      posts: DEV_POSTS.length,
     });
-    expect(await seedDev(repos, services)).toEqual({ accounts: 6, listings: 0, matches: 0, rides: 0, lostItems: 0 });
+    expect(await seedDev(repos, services)).toEqual({ accounts: 6, listings: 0, matches: 0, rides: 0, lostItems: 0, posts: 0 });
     expect(await repos.accounts.listActive()).toHaveLength(6);
 
     const kabir = await services.accounts.findByEnrollment('E23BBAU0107');
@@ -72,6 +73,19 @@ describe('dev seed', () => {
     expect((await services.rides.list(meera)).find((r) => r.destination === 'New Delhi Railway Stn')).toMatchObject({
       myRequest: 'declined',
     });
+  });
+
+  it('seeds feed posts with upvotes, anonymous unless chosen otherwise', async () => {
+    const repos = createMemoryRepositories();
+    const services = createModuleServices(repos, { now: systemClock, onRevoked: async () => {} });
+    await seedDev(repos, services);
+    const kabir = await services.accounts.findByEnrollment('E23BBAU0107');
+    if (!kabir) throw new Error('missing');
+    const { posts } = await services.feed.list(kabir, { sort: 'hot' });
+    expect(posts).toHaveLength(DEV_POSTS.length);
+    expect(posts[0]).toMatchObject({ flair: 'food', upvotes: 3, upvotedByMe: true, author: { kind: 'anonymous' } });
+    expect(posts.find((p) => p.flair === 'event')?.author).toEqual({ kind: 'enrollment', enrollment: 'E22CSEU0451' });
+    expect(posts.filter((p) => p.isMine)).toHaveLength(1);
   });
 
   it('schedules seeded games in Indian time, never in the past', () => {

@@ -19,7 +19,7 @@ createdb circle && createdb circle_test      # circle_test is for `npm test`
 ```bash
 npm install
 npm run db:migrate   # applies apps/api/migrations/*.sql (tracked in public.schema_migrations)
-npm run db:seed      # 6 test students, a few listings, matches, rides and lost & found posts (dev only, safe to re-run)
+npm run db:seed      # 6 test students, a few listings, matches, rides, lost & found posts and feed posts (dev only, safe to re-run)
 npm run dev:api      # http://localhost:3000/api (restarts on change)
 npm run dev          # web app on http://localhost:5173; Vite proxies /api to the API
 ```
@@ -90,6 +90,13 @@ request) and skips any whose owner already has an upcoming ride to that destinat
 migration `005_lost_found.sql`. Run `npm run db:migrate && npm run db:seed` (the seed adds four
 posts, two anonymous). Photos are stored in Postgres without metadata. Try:
 `curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/lost/items`.
+
+### Feed posts
+
+`/api/feed/*` (posts with Hot/New paging, upvote, save, delete, Saved, Your posts; see
+`docs/TECH.md` → Community feed) needs migration `006_feed.sql`. Run `npm run db:migrate &&
+npm run db:seed` (the seed adds five posts, four anonymous). Try:
+`curl -H "X-Dev-User: E23BBAU0107" "http://localhost:3000/api/feed/posts?sort=new"`.
 
 ### Resetting an existing local database
 

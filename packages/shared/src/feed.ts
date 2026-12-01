@@ -28,6 +28,24 @@ export type FeedSort = z.infer<typeof feedSort>;
 /** Posts per feed page ("load more" fetches the next 20). */
 export const FEED_PAGE_SIZE = 20;
 
+/** Query of `GET /api/feed/posts`. No flair = every flair. `cursor` is the previous page's `nextCursor`. */
+export const feedQuery = z.object({
+  sort: feedSort.default('hot'),
+  flair: flairId.optional(),
+  q: z.string().trim().max(100).optional(),
+  cursor: z.string().max(200).optional(),
+});
+export type FeedQueryInput = z.infer<typeof feedQuery>;
+
+/** Spam limits per account (docs/PRODUCT.md → Community feed). Over the limit: 429. */
+export const FEED_LIMITS = {
+  postsPerHour: 5,
+  upvotesPerHour: 300,
+} as const;
+
+/** How many posts the Saved and "Your posts" lists show (newest first). */
+export const MY_LISTS_MAX = 50;
+
 /** Seconds of age worth one 10× in upvotes (12.5 hours), as in Reddit's hot ranking. */
 const HOT_DECAY_SECONDS = 45_000;
 
@@ -73,6 +91,7 @@ export const post = z.object({
   replyCount: z.number().int().nonnegative(),
   upvotes: z.number().int().nonnegative(),
   upvotedByMe: z.boolean(),
+  savedByMe: z.boolean(),
   isMine: z.boolean(),
 });
 export type Post = z.infer<typeof post>;

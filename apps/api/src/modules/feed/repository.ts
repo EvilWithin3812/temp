@@ -1,0 +1,35 @@
+import type { FeedFilter, NewPost, PostRecord, ViewerMarks } from './types';
+
+export interface FeedRepository {
+  /** Inserts a `published` post with no upvotes. */
+  insert(post: NewPost): Promise<PostRecord>;
+  /** Any status (the service decides what a removed post means). */
+  findById(id: string): Promise<PostRecord | null>;
+  /**
+   * Published posts in feed order: Hot = hot_score desc, id desc; New = created_at desc, id desc.
+   * Filtered by flair and text, starting strictly after `after`, at most `limit`.
+   */
+  listFeed(filter: FeedFilter): Promise<PostRecord[]>;
+  /** The author's published posts, newest first, at most `limit`. */
+  listByAuthor(authorId: string, limit: number): Promise<PostRecord[]>;
+  /** Published posts the person saved, most recently saved first, at most `limit`. */
+  listSaved(authorId: string, limit: number): Promise<PostRecord[]>;
+  /** `published → removed` only if still published (no lost updates); null otherwise. */
+  remove(id: string, at: Date): Promise<PostRecord | null>;
+  /**
+   * Turns the person's upvote on or off (idempotent) and, if that changed anything, updates the
+   * post's `upvotes` and `hotScore = rescore(upvotes, createdAt)`, all in one transaction under a
+   * lock on the post. Null when the post is missing or not published.
+   */
+  setUpvote(
+    postId: string,
+    authorId: string,
+    on: boolean,
+    at: Date,
+    rescore: (upvotes: number, createdAt: Date) => number,
+  ): Promise<PostRecord | null>;
+  /** Saves or unsaves (idempotent). Doesn't check the post's status. */
+  setSave(postId: string, authorId: string, on: boolean, at: Date): Promise<void>;
+  /** Which of `postIds` the person has upvoted and saved. */
+  marksOf(authorId: string, postIds: readonly string[]): Promise<ViewerMarks>;
+}

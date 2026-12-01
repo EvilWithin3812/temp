@@ -26,6 +26,13 @@ import {
   type ChatService,
 } from './modules/chat';
 import {
+  createFeedService,
+  createMemoryFeedRepository,
+  createPgFeedRepository,
+  type FeedRepository,
+  type FeedService,
+} from './modules/feed';
+import {
   createLostFoundService,
   createMemoryLostFoundRepository,
   createPgLostFoundRepository,
@@ -60,6 +67,7 @@ export interface Repositories {
   sports: SportsRepository;
   rides: RidesRepository;
   lostFound: LostFoundRepository;
+  feed: FeedRepository;
   chat: ChatRepository;
 }
 
@@ -70,6 +78,7 @@ export interface ModuleServices {
   sports: SportsService;
   rides: RidesService;
   lostFound: LostFoundService;
+  feed: FeedService;
   chat: ChatService;
 }
 
@@ -95,6 +104,7 @@ export function createModuleServices(
   const sports = createSportsService({ repo: repos.sports, accounts, dms, now: opts.now });
   const rides = createRidesService({ repo: repos.rides, accounts, dms, now: opts.now });
   const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, now: opts.now });
+  const feed = createFeedService({ repo: repos.feed, accounts, now: opts.now });
   const chat = createChatService({
     repo: repos.chat,
     listings: market,
@@ -104,7 +114,7 @@ export function createModuleServices(
     accounts,
     now: opts.now,
   });
-  return { accounts, market, sports, rides, lostFound, chat };
+  return { accounts, market, sports, rides, lostFound, feed, chat };
 }
 
 /** Everything the app needs: the modules plus auth (sessions and sign-in flows live in Redis). */
@@ -141,6 +151,7 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
     sports: createPgSportsRepository(pools.content),
     rides: createPgRidesRepository(pools.content),
     lostFound: createPgLostFoundRepository(pools.content),
+    feed: createPgFeedRepository(pools.content),
     chat: createPgChatRepository(pools.content),
   };
 }
@@ -152,6 +163,7 @@ export function createMemoryRepositories(): Repositories {
     sports: createMemorySportsRepository(),
     rides: createMemoryRidesRepository(),
     lostFound: createMemoryLostFoundRepository(),
+    feed: createMemoryFeedRepository(),
     chat: createMemoryChatRepository(),
   };
 }

@@ -10,6 +10,7 @@ import { requestLog } from './http/requestLog';
 import type { Logger } from './log';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
+import { feedRouter } from './modules/feed';
 import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
 import { ridesRouter } from './modules/rides';
@@ -18,7 +19,7 @@ import { sportsRouter } from './modules/sports';
 export interface AppDeps {
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
   services: Services;
-  /** Rate limits. */
+  /** Rate limits (per IP on sign-in, per account in the feed). */
   redis: Redis;
   log: Logger;
 }
@@ -53,6 +54,7 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
   api.use('/sports', sportsRouter(services.sports, signedIn));
   api.use('/rides', ridesRouter(services.rides, signedIn));
   api.use('/lost', lostFoundRouter(services.lostFound, signedIn));
+  api.use('/feed', feedRouter(services.feed, signedIn, redis));
   app.use('/api', api);
 
   app.use(notFound);

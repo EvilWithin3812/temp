@@ -33,8 +33,9 @@ export async function createHarness(opts: { authMode?: AuthMode } = {}) {
   };
   const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'dev' } as const;
   const log = createLogger('silent');
-  // Sessions and rate limits live in Redis. These tests never send a session cookie or hit the
-  // sign-in routes, so the client never actually connects (and never leaves a socket open).
+  // Sessions and rate limits live in Redis. Most tests never send a session cookie or hit a
+  // rate-limited route, so the client never connects. The feed's per-account limits do connect
+  // (keys are per account, and account ids are new in every harness); call `close()` after those.
   const redis = new Redis(testEnv.redisUrl, { lazyConnect: true });
   const repos: Repositories = createMemoryRepositories();
   const services: Services = createServices({ repos, redis, microsoft: null, config, log, now: clock.now });
@@ -43,9 +44,14 @@ export async function createHarness(opts: { authMode?: AuthMode } = {}) {
   const app = createApp({ config, services, redis, log });
   const bodies: string[] = [];
 
-  async function call(method: 'get' | 'post', path: string, as?: string, body?: unknown): Promise<request.Response> {
+  async function call(
+    method: 'get' | 'post' | 'put' | 'delete',
+    path: string,
+    as?: string,
+    body?: unknown,
+  ): Promise<request.Response> {
     let req = request(app)[method](path);
-    if (method === 'post') req = req.set('Origin', PUBLIC_ORIGIN);
+    if (method !== 'get') req = req.set('Origin', PUBLIC_ORIGIN);
     if (as) req = req.set('X-Dev-User', as);
     const res = body === undefined ? await req : await req.send(body as object);
     bodies.push(res.text);
@@ -65,6 +71,12 @@ export async function createHarness(opts: { authMode?: AuthMode } = {}) {
     bodies,
     get: (path: string, as?: string) => call('get', path, as),
     post: (path: string, as?: string, body?: unknown) => call('post', path, as, body),
+    put: (path: string, as?: string) => call('put', path, as),
+    delete: (path: string, as?: string) => call('delete', path, as),
+    /** Drops the Redis connection if a rate-limited route opened one. */
+    close() {
+      redis.disconnect();
+    },
     /** An active staff account (no enrollment number), as a viewer for direct service calls. */
     async staff() {
       const account = await services.accounts.findOrCreate({ oid: 'oid-staff', email: 'rahul.sharma@bennett.edu.in', name: 'Rahul Sharma' });

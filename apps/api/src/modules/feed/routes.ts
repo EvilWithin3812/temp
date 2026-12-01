@@ -1,0 +1,62 @@
+import { Router, type RequestHandler } from 'express';
+import type { Redis } from 'ioredis';
+import { createPostInput, FEED_LIMITS, feedQuery, type CreatePostInput, type FeedQueryInput } from '@circle/shared';
+import { idOf, idParams } from '../../http/params';
+import { accountRateLimit } from '../../http/rateLimit';
+import { validate } from '../../http/validate';
+import { viewerOf } from '../auth';
+import type { FeedService } from './service';
+
+const HOUR_SEC = 60 * 60;
+
+/** Mounted at `/api/feed`. Every route needs a signed-in user; posting and upvoting are limited per account. */
+export function feedRouter(feed: FeedService, requireUser: RequestHandler, redis: Redis): Router {
+  const router = Router();
+  router.use(requireUser);
+  const postLimit = accountRateLimit(redis, { name: 'feed-post', max: FEED_LIMITS.postsPerHour, windowSec: HOUR_SEC });
+  // One budget for upvoting and taking upvotes back.
+  const upvoteLimit = accountRateLimit(redis, { name: 'feed-upvote', max: FEED_LIMITS.upvotesPerHour, windowSec: HOUR_SEC });
+
+  router.get('/posts', validate({ query: feedQuery }), async (req, res) => {
+    res.json(await feed.list(viewerOf(req), req.query as unknown as FeedQueryInput));
+  });
+
+  router.post('/posts', validate({ body: createPostInput }), postLimit, async (req, res) => {
+    res.status(201).json(await feed.create(viewerOf(req), req.body as CreatePostInput));
+  });
+
+  router.get('/posts/:id', validate({ params: idParams }), async (req, res) => {
+    res.json(await feed.get(viewerOf(req), idOf(req)));
+  });
+
+  router.delete('/posts/:id', validate({ params: idParams }), async (req, res) => {
+    await feed.remove(viewerOf(req), idOf(req));
+    res.status(204).end();
+  });
+
+  router.put('/posts/:id/upvote', validate({ params: idParams }), upvoteLimit, async (req, res) => {
+    res.json(await feed.setUpvote(viewerOf(req), idOf(req), true));
+  });
+
+  router.delete('/posts/:id/upvote', validate({ params: idParams }), upvoteLimit, async (req, res) => {
+    res.json(await feed.setUpvote(viewerOf(req), idOf(req), false));
+  });
+
+  router.put('/posts/:id/save', validate({ params: idParams }), async (req, res) => {
+    res.json(await feed.setSaved(viewerOf(req), idOf(req), true));
+  });
+
+  router.delete('/posts/:id/save', validate({ params: idParams }), async (req, res) => {
+    res.json(await feed.setSaved(viewerOf(req), idOf(req), false));
+  });
+
+  router.get('/saved', async (req, res) => {
+    res.json(await feed.saved(viewerOf(req)));
+  });
+
+  router.get('/mine', async (req, res) => {
+    res.json(await feed.mine(viewerOf(req)));
+  });
+
+  return router;
+}

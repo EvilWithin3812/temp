@@ -71,6 +71,33 @@ describe('privacy', () => {
     await h.get('/api/messages', RIYA);
     await h.get('/api/messages', KABIR);
 
+    // Feed: every endpoint, anonymous and named posts, success and error paths.
+    const anonPost = await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Anonymous rant', anonymous: true });
+    const postId = anonPost.body.id as string;
+    await h.post('/api/feed/posts', AARAV, { flair: 'event', text: 'Open mic Friday', anonymous: false });
+    await h.post('/api/feed/posts', KABIR, { flair: 'nope', text: 'x', anonymous: true }); // 400
+    await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Poll?', anonymous: true, pollOptions: ['a', 'b'] }); // 400
+    for (const as of [KABIR, AARAV]) {
+      await h.get('/api/feed/posts', as);
+      await h.get('/api/feed/posts?sort=new&q=rant', as);
+      await h.get(`/api/feed/posts/${postId}`, as);
+    }
+    await h.get('/api/feed/posts?cursor=bad', KABIR); // 400
+    await h.get(`/api/feed/posts/${UNKNOWN}`, KABIR); // 404
+    await h.put(`/api/feed/posts/${postId}/upvote`, AARAV);
+    await h.delete(`/api/feed/posts/${postId}/upvote`, AARAV);
+    await h.put(`/api/feed/posts/${postId}/upvote`, MEERA);
+    await h.put(`/api/feed/posts/${postId}/save`, AARAV);
+    await h.get('/api/feed/saved', AARAV);
+    await h.get('/api/feed/mine', KABIR);
+    await h.delete(`/api/feed/posts/${postId}/save`, AARAV);
+    await h.delete(`/api/feed/posts/${postId}`, AARAV); // 403
+    await h.delete(`/api/feed/posts/${postId}`, KABIR);
+    await h.put(`/api/feed/posts/${postId}/upvote`, AARAV); // 404
+    for (let i = 0; i < 5; i++) await h.post('/api/feed/posts', RIYA, { flair: 'meme', text: `meme ${i}`, anonymous: true });
+    await h.post('/api/feed/posts', RIYA, { flair: 'meme', text: 'one too many', anonymous: true }); // 429
+    h.close();
+
     await h.get('/api/market/listings', 'E99XXXU9999'); // 401
     await h.get('/api/nope'); // 404
 
