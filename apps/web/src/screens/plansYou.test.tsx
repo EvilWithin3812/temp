@@ -81,10 +81,12 @@ describe('Plans', () => {
 });
 
 describe('You', () => {
-  it('shows the masked email only under Never shown, and toggles visibility', async () => {
+  it('never shows the email, explains the enrollment number, and toggles visibility', async () => {
     const { user } = renderApp({ path: '/you' });
-    expect(await screen.findByText('e••••••@bennett.edu.in')).toBeInTheDocument();
-    expect(document.body.textContent).not.toContain('e23bbau0107@');
+    expect(await screen.findByText('Your Bennett email')).toBeInTheDocument();
+    expect(screen.getByText(/Never stored in full, never shown to anyone/)).toBeInTheDocument();
+    expect(screen.getByText(/Anyone who sees it can work out your\s+college email/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     expect(screen.getByText(/with photo · BBA \(Hons\) · 4th year/)).toBeInTheDocument();
     expect(screen.getByText('Verified Bennett student')).toBeInTheDocument();
     expect(screen.queryByText(/simulated/)).not.toBeInTheDocument();

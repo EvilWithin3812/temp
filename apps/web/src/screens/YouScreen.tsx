@@ -56,13 +56,16 @@ export function YouScreen() {
       <h2 className={s.label}>Never shown</h2>
       <div className={s.group}>
         <div className={s.info}>
-          <span className={s.infoMain}>{me.maskedEmail}</span>
-          <span className={s.infoHint}>Used only to verify you</span>
+          <span className={s.infoMain}>Your Bennett email</span>
+          <span className={s.infoHint}>Used only to sign you in. Never stored in full, never shown to anyone.</span>
         </div>
         {me.enrollment && (
           <div className={s.info}>
             <span className={s.infoMain}>{me.enrollment}</span>
-            <span className={s.infoHint}>Appears only on posts where you choose to show it, and on Buy &amp; Sell</span>
+            <span className={s.infoHint}>
+              Shown only on posts where you choose it, and on Buy &amp; Sell. Anyone who sees it can work out your
+              college email.
+            </span>
           </div>
         )}
       </div>
