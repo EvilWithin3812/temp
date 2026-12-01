@@ -11,17 +11,20 @@ import {
   type PublicAuthor,
 } from '@circle/shared';
 import type { Clock } from '../../clock';
+import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import { transitionPost } from './postState';
 import type { FeedRepository } from './repository';
-import type { FeedPosition, PostRecord } from './types';
+import type { FeedPosition, PostPolls, PostRecord, ReplyCounts } from './types';
 
 /**
- * Community feed posts (docs/TECH.md → Community feed, build step 1). Owned by the feed module.
+ * Community feed posts (docs/TECH.md → Community feed, build steps 1–3). Owned by the feed module.
  * - Anyone signed in posts text with one flair, anonymously or with their enrollment number
- *   (staff and faculty: always anonymous). Polls and photos come in later steps.
+ *   (staff and faculty: always anonymous), optionally with a poll (created with the post in one
+ *   unit of work; votes go to the polls module). Photos come in a later step.
+ * - Reply counts come from the threads module, poll views from the polls module (ports).
  * - Hot and New orders, 20 per page, keyset cursors; flair and text filters.
  * - Upvotes and saves are idempotent on/off; the author deletes (published → removed).
  * Rate limits are per account, in the routes (`accountRateLimit`).
@@ -31,7 +34,10 @@ export interface FeedService {
   list(viewer: Viewer, query: FeedQueryInput): Promise<FeedPage>;
   /** 404 if unknown or removed. */
   get(viewer: Viewer, postId: string): Promise<Post>;
+  /** With `pollOptions`, the post and its poll (open `pollDays`, default 1) are created together. */
   create(viewer: Viewer, input: CreatePostInput): Promise<Post>;
+  /** One final vote (see PostPolls); 404 if the post is unknown or removed. Returns the post with its poll. */
+  vote(viewer: Viewer, postId: string, optionId: string): Promise<Post>;
   /** Author only (403); published → removed (404 if unknown or already removed). */
   remove(viewer: Viewer, postId: string): Promise<void>;
   /** Idempotent; 404 if unknown or removed. */
@@ -47,6 +53,10 @@ export interface FeedService {
 export interface FeedServiceDeps {
   repo: FeedRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
+  replies: ReplyCounts;
+  polls: PostPolls;
+  /** Makes a post and its poll one all-or-nothing write. */
+  transaction: UnitOfWork;
   now: Clock;
 }
 
@@ -78,24 +88,28 @@ function decodeCursor(sort: FeedSort, cursor: string): FeedPosition {
   return { sort, createdAt, id };
 }
 
-export function createFeedService({ repo, accounts, now }: FeedServiceDeps): FeedService {
+export function createFeedService({ repo, accounts, replies, polls, transaction, now }: FeedServiceDeps): FeedService {
   async function toPosts(viewer: Viewer, rows: PostRecord[]): Promise<Post[]> {
     // Anonymous authors are never looked up, so nothing about them can leak into a response.
     const named = rows.filter((r) => !r.anonymous).map((r) => r.authorId);
-    const [profiles, marks] = await Promise.all([
+    const ids = rows.map((r) => r.id);
+    const [profiles, marks, replyCounts, pollViews] = await Promise.all([
       named.length > 0 ? accounts.getPublicProfiles(named) : Promise.resolve(new Map()),
-      repo.marksOf(viewer.authorId, rows.map((r) => r.id)),
+      repo.marksOf(viewer.authorId, ids),
+      replies.countFor(ids),
+      polls.viewsFor(viewer, ids),
     ]);
     return rows.map((r) => {
       const enrollment = r.anonymous ? null : profiles.get(r.authorId)?.enrollment;
+      const poll = pollViews.get(r.id);
       return {
         id: r.id,
         flair: r.flair,
         text: r.text,
         createdAt: r.createdAt.toISOString(),
         author: enrollment ? { kind: 'enrollment', enrollment } : ANONYMOUS,
-        // No replies yet (build step 2 adds the threads module and its count).
-        replyCount: 0,
+        ...(poll ? { poll } : {}),
+        replyCount: replyCounts.get(r.id) ?? 0,
         upvotes: r.upvotes,
         upvotedByMe: marks.upvoted.has(r.id),
         savedByMe: marks.saved.has(r.id),
@@ -141,20 +155,30 @@ export function createFeedService({ repo, accounts, now }: FeedServiceDeps): Fee
     },
 
     async create(viewer, input) {
-      if (input.pollOptions !== undefined || input.imageLabel !== undefined) {
-        throw new AppError('invalid', 'Polls and photos come in a later step.');
-      }
+      if (input.imageLabel !== undefined) throw new AppError('invalid', 'Photos come in a later step.');
       const createdAt = now();
-      const row = await repo.insert({
-        authorId: viewer.authorId,
-        // Staff and faculty have no enrollment number to show, so they always post anonymously.
-        anonymous: input.anonymous || viewer.kind !== 'student',
-        flair: input.flair,
-        text: input.text,
-        hotScore: hotScore(0, createdAt),
-        createdAt,
+      const { pollOptions } = input;
+      // All or nothing: a failed poll insert rolls the post back too.
+      const row = await transaction.run(async () => {
+        const inserted = await repo.insert({
+          authorId: viewer.authorId,
+          // Staff and faculty have no enrollment number to show, so they always post anonymously.
+          anonymous: input.anonymous || viewer.kind !== 'student',
+          flair: input.flair,
+          text: input.text,
+          hotScore: hotScore(0, createdAt),
+          createdAt,
+        });
+        if (pollOptions) await polls.create(inserted.id, { options: pollOptions, days: input.pollDays ?? 1, createdAt });
+        return inserted;
       });
       return toPost(viewer, row);
+    },
+
+    async vote(viewer, postId, optionId) {
+      await mustFindPublished(postId);
+      await polls.vote(viewer, postId, optionId);
+      return toPost(viewer, await mustFindPublished(postId));
     },
 
     async remove(viewer, postId) {

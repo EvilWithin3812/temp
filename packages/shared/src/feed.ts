@@ -40,6 +40,8 @@ export type FeedQueryInput = z.infer<typeof feedQuery>;
 /** Spam limits per account (docs/PRODUCT.md → Community feed). Over the limit: 429. */
 export const FEED_LIMITS = {
   postsPerHour: 5,
+  repliesPerHour: 60,
+  /** Post and reply upvotes share this budget. */
   upvotesPerHour: 300,
 } as const;
 
@@ -62,7 +64,17 @@ export const POST_MAX_LENGTH = 500;
 export const POLL_MIN_OPTIONS = 2;
 export const POLL_MAX_OPTIONS = 4;
 
-/** Poll as seen by the current student. Totals appear only after they vote. */
+/** How long a poll stays open, in days (default 1). */
+export const POLL_DAYS = [1, 3, 7] as const;
+export const pollDays = z.union([z.literal(1), z.literal(3), z.literal(7)]);
+export type PollDays = z.infer<typeof pollDays>;
+
+const pollOptionWithVotes = z.object({ id: z.string(), label: z.string(), votes: z.number().int().nonnegative() });
+
+/**
+ * Poll as seen by the current student (docs/TECH.md → State machines → Poll / vote). Per-option
+ * counts are sent only after they vote, or to everyone once the poll has closed (`endsAt` passed).
+ */
 export const pollView = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('not_voted'),
@@ -72,8 +84,16 @@ export const pollView = z.discriminatedUnion('status', [
   }),
   z.object({
     status: z.literal('voted'),
-    options: z.array(z.object({ id: z.string(), label: z.string(), votes: z.number().int().nonnegative() })),
+    options: z.array(pollOptionWithVotes),
     myOptionId: z.string(),
+    totalVotes: z.number().int().nonnegative(),
+    endsAt: z.string(),
+  }),
+  z.object({
+    status: z.literal('closed'),
+    options: z.array(pollOptionWithVotes),
+    /** null when I never voted. */
+    myOptionId: z.string().nullable(),
     totalVotes: z.number().int().nonnegative(),
     endsAt: z.string(),
   }),
@@ -107,24 +127,46 @@ export const createPostInput = z
     anonymous: z.boolean(),
     imageLabel: z.string().optional(),
     pollOptions: z.array(z.string().trim().min(1).max(60)).min(POLL_MIN_OPTIONS).max(POLL_MAX_OPTIONS).optional(),
+    /** Only with `pollOptions`; default 1. */
+    pollDays: pollDays.optional(),
   });
+
+export const voteInput = z.object({ optionId: z.string().min(1).max(64) });
+export type VoteInput = z.infer<typeof voteInput>;
 export type CreatePostInput = z.infer<typeof createPostInput>;
 
+/** Reply order in a thread (top-level replies; children always read oldest first). */
+export const REPLY_SORTS = ['top', 'newest'] as const;
+export const replySort = z.enum(REPLY_SORTS);
+export type ReplySort = z.infer<typeof replySort>;
+
+/**
+ * A reply, Instagram style: you can reply to the post or to any reply, but on screen it stays flat
+ * under its first-level reply (`parentId`), showing "replying to …" (`replyingTo`).
+ */
 export const reply = z.object({
   id: z.string(),
+  /** The first-level reply this sits under; null for a first-level reply. */
   parentId: z.string().nullable(),
+  /** Who this answers, as everyone in the thread sees them; null when it answers the post. */
+  replyingTo: z.object({ author: publicAuthor, isOp: z.boolean() }).nullable(),
+  /** Empty when deleted. */
   text: z.string().max(POST_MAX_LENGTH),
   createdAt: z.string(),
+  /** Anon N (stable per thread), the enrollment number, or `anonymous` for the anonymous OP. */
   author: publicAuthor,
   isOp: z.boolean(),
+  /** Deleted by its author: shows "deleted"; replies under it stay. */
+  deleted: z.boolean(),
   upvotes: z.number().int().nonnegative(),
   upvotedByMe: z.boolean(),
+  isMine: z.boolean(),
 });
 export type Reply = z.infer<typeof reply>;
 
 export const createReplyInput = z.object({
-  postId: z.string(),
-  parentId: z.string().nullable(),
+  /** The reply being answered; null to answer the post. The server works out `parentId`. */
+  replyToId: z.string().nullable(),
   text: z.string().trim().min(1).max(POST_MAX_LENGTH),
   anonymous: z.boolean(),
 });

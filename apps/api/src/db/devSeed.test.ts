@@ -86,6 +86,25 @@ describe('dev seed', () => {
     expect(posts[0]).toMatchObject({ flair: 'food', upvotes: 3, upvotedByMe: true, author: { kind: 'anonymous' } });
     expect(posts.find((p) => p.flair === 'event')?.author).toEqual({ kind: 'enrollment', enrollment: 'E22CSEU0451' });
     expect(posts.filter((p) => p.isMine)).toHaveLength(1);
+
+    const poll = posts.find((p) => p.poll)?.poll;
+    expect(poll).toMatchObject({ status: 'voted', totalVotes: 3, options: [{ votes: 1 }, { votes: 0 }, { votes: 2 }] });
+
+    const library = posts.find((p) => p.text.startsWith('Is the library open'));
+    expect(library?.replyCount).toBe(5);
+    const thread = await services.threads.list(kabir, library!.id, 'top');
+    const byText = (start: string) => thread.find((r) => r.text.startsWith(start))!;
+    const first = byText('Till 2 am');
+    expect(first).toMatchObject({ author: { kind: 'anon_label', label: 1 }, isOp: false, parentId: null, replyingTo: null });
+    expect(byText('Carry your ID')).toMatchObject({ author: { kind: 'anon_label', label: 1 }, parentId: null });
+    expect(byText('Is the reading room')).toMatchObject({ author: { kind: 'anon_label', label: 2 }, parentId: first.id });
+    expect(byText('Thanks!')).toMatchObject({ author: { kind: 'anonymous' }, isOp: true, parentId: first.id });
+    // A reply to a reply stays under the first-level reply.
+    expect(byText('Reading room closes')).toMatchObject({
+      author: { kind: 'enrollment', enrollment: 'E21ECEU0213' },
+      parentId: first.id,
+      replyingTo: { author: { kind: 'anon_label', label: 2 }, isOp: false },
+    });
   });
 
   it('schedules seeded games in Indian time, never in the past', () => {

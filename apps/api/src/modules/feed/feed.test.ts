@@ -2,6 +2,7 @@ import { FEED_LIMITS, FEED_PAGE_SIZE, feedPage, hotScore, MY_LISTS_MAX, post, ty
 import { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testEnv } from '../../../test/env';
+import { memoryUnitOfWork } from '../../db/transaction';
 import { AARAV, createHarness, KABIR, MEERA, RIYA, type Harness } from '../../testing/harness';
 import type { Viewer } from '../auth';
 import { createMemoryFeedRepository } from './memoryRepository';
@@ -66,12 +67,11 @@ describe('feed service', () => {
     expect(p.author).toEqual({ kind: 'anonymous' });
   });
 
-  it('refuses polls and photos for now', async () => {
-    await expect(feed.create(kabir, input({ pollOptions: ['Yes', 'No'] }))).rejects.toMatchObject({
+  it('refuses photos for now', async () => {
+    await expect(feed.create(kabir, input({ imageLabel: 'Photo' }))).rejects.toMatchObject({
       code: 'invalid',
-      message: 'Polls and photos come in a later step.',
+      message: 'Photos come in a later step.',
     });
-    await expect(feed.create(kabir, input({ imageLabel: 'Photo' }))).rejects.toMatchObject({ code: 'invalid' });
     expect((await feed.list(kabir, query())).posts).toHaveLength(0);
   });
 
@@ -212,7 +212,14 @@ describe('feed privacy', () => {
   it('never looks up anonymous authors', async () => {
     const h = await createHarness();
     const getPublicProfiles = vi.fn(h.services.accounts.getPublicProfiles);
-    const feed = createFeedService({ repo: createMemoryFeedRepository(), accounts: { getPublicProfiles }, now: h.clock.now });
+    const feed = createFeedService({
+      repo: createMemoryFeedRepository(),
+      accounts: { getPublicProfiles },
+      replies: h.services.threads,
+      polls: h.services.polls,
+      transaction: memoryUnitOfWork,
+      now: h.clock.now,
+    });
     const [kabir, aarav] = [KABIR, AARAV].map((e) => h.seeded.find((r) => r.enrollment === e)!) as [Viewer, Viewer];
 
     const anon = await feed.create(kabir, input());
@@ -272,9 +279,11 @@ describe('feed API', () => {
     expect((await h.get('/api/feed/posts/not-a-uuid', KABIR)).status).toBe(400);
     expect((await h.post('/api/feed/posts', KABIR, input({ text: ' ' }))).status).toBe(400);
     expect((await h.post('/api/feed/posts', KABIR, { ...input(), flair: 'nope' })).status).toBe(400);
-    const poll = await h.post('/api/feed/posts', KABIR, input({ pollOptions: ['Yes', 'No'] }));
-    expect(poll.status).toBe(400);
-    expect(poll.body.error.message).toBe('Polls and photos come in a later step.');
+    const photo = await h.post('/api/feed/posts', KABIR, input({ imageLabel: 'Photo' }));
+    expect(photo.status).toBe(400);
+    expect(photo.body.error.message).toBe('Photos come in a later step.');
+    expect((await h.post('/api/feed/posts', KABIR, input({ pollOptions: ['Yes'] }))).status).toBe(400);
+    expect((await h.post('/api/feed/posts', KABIR, { ...input({ pollOptions: ['Yes', 'No'] }), pollDays: 2 })).status).toBe(400);
   });
 
   it('limits posts to 5 an hour per account', async () => {

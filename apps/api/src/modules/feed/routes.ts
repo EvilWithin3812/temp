@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import type { Redis } from 'ioredis';
-import { createPostInput, FEED_LIMITS, feedQuery, type CreatePostInput, type FeedQueryInput } from '@circle/shared';
+import { createPostInput, FEED_LIMITS, feedQuery, voteInput, type CreatePostInput, type FeedQueryInput, type VoteInput } from '@circle/shared';
 import { idOf, idParams } from '../../http/params';
 import { accountRateLimit } from '../../http/rateLimit';
 import { validate } from '../../http/validate';
@@ -9,7 +9,10 @@ import type { FeedService } from './service';
 
 const HOUR_SEC = 60 * 60;
 
-/** Mounted at `/api/feed`. Every route needs a signed-in user; posting and upvoting are limited per account. */
+/**
+ * Mounted at `/api/feed` (replies have their own router, threads'). Every route needs a signed-in
+ * user; posting and upvoting are limited per account. Voting answers with the post, so it lives here.
+ */
 export function feedRouter(feed: FeedService, requireUser: RequestHandler, redis: Redis): Router {
   const router = Router();
   router.use(requireUser);
@@ -32,6 +35,10 @@ export function feedRouter(feed: FeedService, requireUser: RequestHandler, redis
   router.delete('/posts/:id', validate({ params: idParams }), async (req, res) => {
     await feed.remove(viewerOf(req), idOf(req));
     res.status(204).end();
+  });
+
+  router.post('/posts/:id/vote', validate({ params: idParams, body: voteInput }), async (req, res) => {
+    res.json(await feed.vote(viewerOf(req), idOf(req), (req.body as VoteInput).optionId));
   });
 
   router.put('/posts/:id/upvote', validate({ params: idParams }), upvoteLimit, async (req, res) => {

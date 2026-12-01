@@ -76,7 +76,7 @@ describe('privacy', () => {
     const postId = anonPost.body.id as string;
     await h.post('/api/feed/posts', AARAV, { flair: 'event', text: 'Open mic Friday', anonymous: false });
     await h.post('/api/feed/posts', KABIR, { flair: 'nope', text: 'x', anonymous: true }); // 400
-    await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Poll?', anonymous: true, pollOptions: ['a', 'b'] }); // 400
+    await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Photo?', anonymous: true, imageLabel: 'x' }); // 400
     for (const as of [KABIR, AARAV]) {
       await h.get('/api/feed/posts', as);
       await h.get('/api/feed/posts?sort=new&q=rant', as);
@@ -91,6 +91,37 @@ describe('privacy', () => {
     await h.get('/api/feed/saved', AARAV);
     await h.get('/api/feed/mine', KABIR);
     await h.delete(`/api/feed/posts/${postId}/save`, AARAV);
+
+    // Replies: anonymous (Anon N), the anonymous OP, a named reply, reply to a reply, delete.
+    const replies = `/api/feed/posts/${postId}/replies`;
+    const r1 = await h.post(replies, AARAV, { replyToId: null, text: 'Anon reply', anonymous: true });
+    const r1Id = r1.body.id as string;
+    await h.post(replies, KABIR, { replyToId: r1Id, text: 'OP here', anonymous: true });
+    await h.post(replies, MEERA, { replyToId: r1Id, text: 'Named reply', anonymous: false });
+    await h.post(replies, MEERA, { replyToId: postId, text: 'x', anonymous: true }); // 400
+    await h.post(`/api/feed/posts/${UNKNOWN}/replies`, MEERA, { replyToId: null, text: 'x', anonymous: true }); // 404
+    for (const as of [KABIR, AARAV, RIYA]) {
+      await h.get(`${replies}?sort=top`, as);
+      await h.get(`${replies}?sort=newest`, as);
+    }
+    await h.put(`${replies}/${r1Id}/upvote`, RIYA);
+    await h.delete(`${replies}/${r1Id}/upvote`, RIYA);
+    await h.delete(`${replies}/${r1Id}`, RIYA); // 403
+    await h.delete(`${replies}/${r1Id}`, AARAV);
+    await h.put(`${replies}/${r1Id}/upvote`, RIYA); // 404 deleted
+    await h.get(replies, RIYA);
+
+    // Polls: create, vote, already voted, bad option, closed.
+    const poll = await h.post('/api/feed/posts', AARAV, { flair: 'food', text: 'Best day?', anonymous: true, pollOptions: ['Mon', 'Fri'] });
+    const pollId = poll.body.id as string;
+    const optionId = poll.body.poll.options[0].id as string;
+    await h.get(`/api/feed/posts/${pollId}`, MEERA);
+    await h.post(`/api/feed/posts/${pollId}/vote`, MEERA, { optionId });
+    await h.post(`/api/feed/posts/${pollId}/vote`, MEERA, { optionId }); // 409
+    await h.post(`/api/feed/posts/${pollId}/vote`, KABIR, { optionId: 'nope' }); // 400
+    h.clock.advance(2 * 24 * 60 * 60 * 1000);
+    await h.get(`/api/feed/posts/${pollId}`, KABIR);
+    await h.post(`/api/feed/posts/${pollId}/vote`, KABIR, { optionId }); // 409 closed
     await h.delete(`/api/feed/posts/${postId}`, AARAV); // 403
     await h.delete(`/api/feed/posts/${postId}`, KABIR);
     await h.put(`/api/feed/posts/${postId}/upvote`, AARAV); // 404

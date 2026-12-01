@@ -46,20 +46,55 @@ export const DEV_LOST_ITEMS: readonly SeedLostItem[] = [
   { poster: 'E25CSEU0907', kind: 'lost', what: 'Grey hoodie', where: 'Near the cricket nets', hoursAgo: 50, anonymous: true },
 ];
 
+interface SeedReply {
+  author: string;
+  text: string;
+  anonymous: boolean;
+  /** Index of an earlier reply in the same list that this answers; none = answers the post. */
+  to?: number;
+}
+
 interface SeedPost {
   author: string;
   input: CreatePostInput;
   /** Accounts that upvote it. */
   upvoters?: string[];
+  /** Votes on its poll: option index per voter. */
+  votes?: Array<{ voter: string; option: number }>;
+  replies?: SeedReply[];
 }
 
-/** Feed posts, mostly anonymous; Aarav's Event post shows his enrollment number. */
+/**
+ * Feed posts, mostly anonymous; Aarav's Event post shows his enrollment number. Kabir's library
+ * question has a thread (Anon 1 and 2, the anonymous OP, a named reply and a reply to a reply);
+ * Riya's mess poll has a few votes.
+ */
 export const DEV_POSTS: readonly SeedPost[] = [
-  { author: 'E23BBAU0107', input: { flair: 'question', text: 'Is the library open past midnight during end-sems?', anonymous: true }, upvoters: ['E22CSEU0451', 'E24BBAU0332'] },
+  {
+    author: 'E23BBAU0107',
+    input: { flair: 'question', text: 'Is the library open past midnight during end-sems?', anonymous: true },
+    upvoters: ['E22CSEU0451', 'E24BBAU0332'],
+    replies: [
+      { author: 'E22CSEU0451', text: 'Till 2 am from next week, the notice is on the ground floor.', anonymous: true },
+      { author: 'E24BBAU0332', text: 'Is the reading room open too?', anonymous: true, to: 0 },
+      { author: 'E23BBAU0107', text: 'Thanks! That helps a lot.', anonymous: true, to: 0 },
+      { author: 'E21ECEU0213', text: 'Reading room closes at midnight.', anonymous: false, to: 1 },
+      { author: 'E22CSEU0451', text: 'Carry your ID, they check after 11.', anonymous: true },
+    ],
+  },
   { author: 'E24BBAU0332', input: { flair: 'food', text: 'The new Maggi counter near Block C is actually good. Try the cheese one.', anonymous: true }, upvoters: ['E23BBAU0107', 'E21ECEU0213', 'E25CSEU0907'] },
   { author: 'E22CSEU0451', input: { flair: 'event', text: 'Open mic at the amphitheatre on Friday, 7 pm. Bring your own songs.', anonymous: false }, upvoters: ['E23MECU0118'] },
   { author: 'E21ECEU0213', input: { flair: 'rant', text: 'Why does the hostel wifi die every night at 11?', anonymous: true } },
   { author: 'E25CSEU0907', input: { flair: 'academics', text: 'Anyone have notes for Discrete Maths unit 3?', anonymous: true } },
+  {
+    author: 'E24BBAU0332',
+    input: { flair: 'food', text: 'Best mess day of the week?', anonymous: true, pollOptions: ['Monday', 'Wednesday', 'Sunday'], pollDays: 3 },
+    votes: [
+      { voter: 'E23BBAU0107', option: 2 },
+      { voter: 'E22CSEU0451', option: 2 },
+      { voter: 'E23MECU0118', option: 0 },
+    ],
+  },
 ];
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
@@ -278,6 +313,17 @@ export async function seedDev(
     if (existing.some((e) => e.text === p.input.text)) continue;
     const created = await services.feed.create(author, p.input);
     for (const u of p.upvoters ?? []) await services.feed.setUpvote(ref(u), created.id, true);
+    for (const v of p.votes ?? []) {
+      const optionId = created.poll?.options[v.option]?.id;
+      if (!optionId) throw new Error('Seed poll option missing');
+      await services.feed.vote(ref(v.voter), created.id, optionId);
+    }
+    const replyIds: string[] = [];
+    for (const r of p.replies ?? []) {
+      const replyToId = r.to === undefined ? null : (replyIds[r.to] ?? null);
+      const made = await services.threads.create(ref(r.author), created.id, { replyToId, text: r.text, anonymous: r.anonymous });
+      replyIds.push(made.id);
+    }
     posts++;
   }
   return { accounts: refs.length, listings, matches, rides, lostItems, posts };

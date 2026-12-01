@@ -98,6 +98,14 @@ posts, two anonymous). Photos are stored in Postgres without metadata. Try:
 npm run db:seed` (the seed adds five posts, four anonymous). Try:
 `curl -H "X-Dev-User: E23BBAU0107" "http://localhost:3000/api/feed/posts?sort=new"`.
 
+### Feed replies and polls
+
+Replies (`/api/feed/posts/:id/replies`, Top/Newest, Anon N per thread, OP, reply upvotes, delete)
+and polls (`POST /api/feed/posts/:id/vote`; create one with `pollOptions` and `pollDays` on a new
+post) need migrations `007_threads.sql` and `008_polls.sql`. Run `npm run db:migrate && npm run
+db:seed` (the seed adds a thread under the library question and a mess-day poll). Try:
+`curl -H "X-Dev-User: E24BBAU0332" "http://localhost:3000/api/feed/posts/<id>/replies?sort=top"`.
+
 ### Resetting an existing local database
 
 Nothing is deployed, so the migrations were rewritten into one fresh set. If your `circle`

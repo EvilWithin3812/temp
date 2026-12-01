@@ -1,4 +1,5 @@
-import type { FeedSort, FlairId } from '@circle/shared';
+import type { FeedSort, FlairId, PollDays, PollView } from '@circle/shared';
+import type { Viewer } from '../auth';
 import type { PostStatus } from './postState';
 
 /** A post as stored. The author is a random author id, which never leaves the server. */
@@ -36,4 +37,28 @@ export interface FeedFilter {
 export interface ViewerMarks {
   upvoted: Set<string>;
   saved: Set<string>;
+}
+
+// Ports. The feed imports neither threads nor polls: their services satisfy these, and threads
+// reads posts only through `PostLookup` (wired in container.ts).
+
+/** What threads may know about a post: its author (for the OP rule) and whether it was anonymous. */
+export type ThreadPost = { authorId: string; anonymous: boolean };
+
+/** What other modules may know about a post: published posts only. */
+export interface PostLookup {
+  forThread(postId: string): Promise<ThreadPost | null>;
+}
+
+/** Published replies per post (threads' service satisfies it). */
+export interface ReplyCounts {
+  countFor(postIds: readonly string[]): Promise<Map<string, number>>;
+}
+
+/** Polls on posts (polls' service satisfies it). */
+export interface PostPolls {
+  /** Joins the caller's unit of work, so a post never exists without its poll. */
+  create(postId: string, poll: { options: readonly string[]; days: PollDays; createdAt: Date }): Promise<void>;
+  viewsFor(viewer: Viewer, postIds: readonly string[]): Promise<Map<string, PollView>>;
+  vote(viewer: Viewer, postId: string, optionId: string): Promise<void>;
 }

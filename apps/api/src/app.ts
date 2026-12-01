@@ -15,6 +15,7 @@ import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
 import { ridesRouter } from './modules/rides';
 import { sportsRouter } from './modules/sports';
+import { threadsRouter } from './modules/threads';
 
 export interface AppDeps {
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
@@ -54,6 +55,8 @@ export function createApp({ config, services, redis, log }: AppDeps): Express {
   api.use('/sports', sportsRouter(services.sports, signedIn));
   api.use('/rides', ridesRouter(services.rides, signedIn));
   api.use('/lost', lostFoundRouter(services.lostFound, signedIn));
+  // Replies first: the threads router only takes `/posts/:id/replies…`, so each request signs in once.
+  api.use('/feed', threadsRouter(services.threads, signedIn, redis));
   api.use('/feed', feedRouter(services.feed, signedIn, redis));
   app.use('/api', api);
 

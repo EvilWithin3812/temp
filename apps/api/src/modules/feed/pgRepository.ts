@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Db } from '../../db/transaction';
 import type { PostStatus } from './postState';
 import type { FeedRepository } from './repository';
 import type { FeedFilter, PostRecord } from './types';
@@ -55,26 +55,11 @@ function feedSql(f: FeedFilter): { sql: string; params: unknown[] } {
   return { sql, params };
 }
 
-/** Connected as `circle_content`. */
-export function createPgFeedRepository(pool: Pool): FeedRepository {
-  async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const result = await work(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-
+/** Connected as `circle_content`. `insert` joins the caller's unit of work (a post and its poll). */
+export function createPgFeedRepository(db: Db): FeedRepository {
   return {
     async insert(n) {
-      const { rows } = await pool.query<PostRow>(
+      const { rows } = await db.query<PostRow>(
         `INSERT INTO content.posts AS p (author_id, anonymous, flair, text, status, upvotes, hot_score, created_at)
          VALUES ($1, $2, $3, $4, 'published', 0, $5, $6)
          RETURNING ${COLUMNS}`,
@@ -84,16 +69,16 @@ export function createPgFeedRepository(pool: Pool): FeedRepository {
       return toRecord(rows[0]);
     },
     async findById(id) {
-      const { rows } = await pool.query<PostRow>(`SELECT ${COLUMNS} FROM content.posts p WHERE p.id = $1`, [id]);
+      const { rows } = await db.query<PostRow>(`SELECT ${COLUMNS} FROM content.posts p WHERE p.id = $1`, [id]);
       return rows[0] ? toRecord(rows[0]) : null;
     },
     async listFeed(filter) {
       const { sql, params } = feedSql(filter);
-      const { rows } = await pool.query<PostRow>(sql, params);
+      const { rows } = await db.query<PostRow>(sql, params);
       return rows.map(toRecord);
     },
     async listByAuthor(authorId, limit) {
-      const { rows } = await pool.query<PostRow>(
+      const { rows } = await db.query<PostRow>(
         `SELECT ${COLUMNS} FROM content.posts p WHERE p.author_id = $1 AND p.status = 'published'
          ORDER BY p.created_at DESC, p.id DESC LIMIT $2`,
         [authorId, limit],
@@ -101,7 +86,7 @@ export function createPgFeedRepository(pool: Pool): FeedRepository {
       return rows.map(toRecord);
     },
     async listSaved(authorId, limit) {
-      const { rows } = await pool.query<PostRow>(
+      const { rows } = await db.query<PostRow>(
         `SELECT ${COLUMNS} FROM content.post_saves s JOIN content.posts p ON p.id = s.post_id
          WHERE s.author_id = $1 AND p.status = 'published'
          ORDER BY s.created_at DESC, p.id DESC LIMIT $2`,
@@ -110,7 +95,7 @@ export function createPgFeedRepository(pool: Pool): FeedRepository {
       return rows.map(toRecord);
     },
     async remove(id, at) {
-      const { rows } = await pool.query<PostRow>(
+      const { rows } = await db.query<PostRow>(
         `UPDATE content.posts p SET status = 'removed', removed_at = $2 WHERE p.id = $1 AND p.status = 'published'
          RETURNING ${COLUMNS}`,
         [id, at],
@@ -118,7 +103,7 @@ export function createPgFeedRepository(pool: Pool): FeedRepository {
       return rows[0] ? toRecord(rows[0]) : null;
     },
     async setUpvote(postId, authorId, on, at, rescore) {
-      return inTransaction(async (client) => {
+      return db.transaction(async (client) => {
         // Every upvote change takes this lock, so the count read here stays current until COMMIT.
         const locked = await client.query<PostRow>(
           `SELECT ${COLUMNS} FROM content.posts p WHERE p.id = $1 AND p.status = 'published' FOR UPDATE`,
@@ -145,18 +130,18 @@ export function createPgFeedRepository(pool: Pool): FeedRepository {
     },
     async setSave(postId, authorId, on, at) {
       if (on) {
-        await pool.query(
+        await db.query(
           `INSERT INTO content.post_saves (author_id, post_id, created_at) VALUES ($1, $2, $3)
            ON CONFLICT (author_id, post_id) DO NOTHING`,
           [authorId, postId, at],
         );
       } else {
-        await pool.query('DELETE FROM content.post_saves WHERE author_id = $1 AND post_id = $2', [authorId, postId]);
+        await db.query('DELETE FROM content.post_saves WHERE author_id = $1 AND post_id = $2', [authorId, postId]);
       }
     },
     async marksOf(authorId, postIds) {
       if (postIds.length === 0) return { upvoted: new Set(), saved: new Set() };
-      const { rows } = await pool.query<{ post_id: string; kind: 'upvote' | 'save' }>(
+      const { rows } = await db.query<{ post_id: string; kind: 'upvote' | 'save' }>(
         `SELECT post_id, 'upvote' AS kind FROM content.post_upvotes WHERE author_id = $1 AND post_id = ANY($2::uuid[])
          UNION ALL
          SELECT post_id, 'save' AS kind FROM content.post_saves WHERE author_id = $1 AND post_id = ANY($2::uuid[])`,

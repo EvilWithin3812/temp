@@ -2,6 +2,7 @@ import type { Redis } from 'ioredis';
 import type { Pool } from 'pg';
 import type { Clock } from './clock';
 import type { Config } from './config';
+import { createDb, memoryUnitOfWork, type UnitOfWork } from './db/transaction';
 import type { Logger } from './log';
 import {
   createAccountsService,
@@ -28,6 +29,7 @@ import {
 import {
   createFeedService,
   createMemoryFeedRepository,
+  createPostLookup,
   createPgFeedRepository,
   type FeedRepository,
   type FeedService,
@@ -47,6 +49,13 @@ import {
   type MarketService,
 } from './modules/market';
 import {
+  createMemoryPollsRepository,
+  createPgPollsRepository,
+  createPollsService,
+  type PollsRepository,
+  type PollsService,
+} from './modules/polls';
+import {
   createMemoryRidesRepository,
   createPgRidesRepository,
   createRidesService,
@@ -60,6 +69,13 @@ import {
   type SportsRepository,
   type SportsService,
 } from './modules/sports';
+import {
+  createMemoryThreadsRepository,
+  createPgThreadsRepository,
+  createThreadsService,
+  type ThreadsRepository,
+  type ThreadsService,
+} from './modules/threads';
 
 export interface Repositories {
   accounts: AccountsRepository;
@@ -68,7 +84,11 @@ export interface Repositories {
   rides: RidesRepository;
   lostFound: LostFoundRepository;
   feed: FeedRepository;
+  threads: ThreadsRepository;
+  polls: PollsRepository;
   chat: ChatRepository;
+  /** Writes across content repositories as one unit (a post and its poll). */
+  transaction: UnitOfWork;
 }
 
 /** The feature modules, without sign-in. Enough for the dev seed. */
@@ -79,6 +99,8 @@ export interface ModuleServices {
   rides: RidesService;
   lostFound: LostFoundService;
   feed: FeedService;
+  threads: ThreadsService;
+  polls: PollsService;
   chat: ChatService;
 }
 
@@ -93,6 +115,8 @@ export interface Services extends ModuleServices {
  * `LostItemSubjects`), which their
  * services satisfy. So chat imports none of them, and they import only chat's `DmDirectory`.
  * (Rides reuses sports' join-request state machine for seat requests.)
+ * Feed: threads reads posts through the feed's `PostLookup`; the feed gets reply counts and polls
+ * through its `ReplyCounts` and `PostPolls` ports, which the threads and polls services satisfy.
  */
 export function createModuleServices(
   repos: Repositories,
@@ -104,7 +128,16 @@ export function createModuleServices(
   const sports = createSportsService({ repo: repos.sports, accounts, dms, now: opts.now });
   const rides = createRidesService({ repo: repos.rides, accounts, dms, now: opts.now });
   const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, now: opts.now });
-  const feed = createFeedService({ repo: repos.feed, accounts, now: opts.now });
+  const threads = createThreadsService({ repo: repos.threads, posts: createPostLookup(repos.feed), accounts, now: opts.now });
+  const polls = createPollsService({ repo: repos.polls, now: opts.now });
+  const feed = createFeedService({
+    repo: repos.feed,
+    accounts,
+    replies: threads,
+    polls,
+    transaction: repos.transaction,
+    now: opts.now,
+  });
   const chat = createChatService({
     repo: repos.chat,
     listings: market,
@@ -114,7 +147,7 @@ export function createModuleServices(
     accounts,
     now: opts.now,
   });
-  return { accounts, market, sports, rides, lostFound, feed, chat };
+  return { accounts, market, sports, rides, lostFound, feed, threads, polls, chat };
 }
 
 /** Everything the app needs: the modules plus auth (sessions and sign-in flows live in Redis). */
@@ -145,14 +178,18 @@ export function createServices(deps: {
 
 /** Identity tables through `circle_identity`, content through `circle_content`. */
 export function createPgRepositories(pools: { identity: Pool; content: Pool }): Repositories {
+  const content = createDb(pools.content);
   return {
     accounts: createPgAccountsRepository(pools.identity),
     market: createPgMarketRepository(pools.content),
     sports: createPgSportsRepository(pools.content),
     rides: createPgRidesRepository(pools.content),
     lostFound: createPgLostFoundRepository(pools.content),
-    feed: createPgFeedRepository(pools.content),
+    feed: createPgFeedRepository(content),
+    threads: createPgThreadsRepository(content),
+    polls: createPgPollsRepository(content),
     chat: createPgChatRepository(pools.content),
+    transaction: content,
   };
 }
 
@@ -164,6 +201,9 @@ export function createMemoryRepositories(): Repositories {
     rides: createMemoryRidesRepository(),
     lostFound: createMemoryLostFoundRepository(),
     feed: createMemoryFeedRepository(),
+    threads: createMemoryThreadsRepository(),
+    polls: createMemoryPollsRepository(),
     chat: createMemoryChatRepository(),
+    transaction: memoryUnitOfWork,
   };
 }
