@@ -131,10 +131,17 @@ hosting config is added in the hosting step of the build order, not before.
   `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs) and `006_feed.sql`
   (feed posts, upvotes, saves), `007_threads.sql` (replies, reply upvotes; its thread labels are dropped by `011`),
   `008_polls.sql` (polls, options, votes) and `009_notifications.sql` (the bell).
+- **Photos (feed and Buy & Sell):** the `media` module (migration `012`). The phone shrinks each
+  photo (canvas, ≤ 1600 px, JPEG: drops EXIF/GPS); `POST /api/media/uploads` gives a one-time
+  upload link (presigned S3 PUT on AWS, a dev route locally); `POST /api/media/:id/complete`
+  strips every metadata segment again and stores `media/<id>.jpg`, served at `/media/<id>.jpg`
+  (CloudFront → private S3 bucket; the API itself locally). Posts and listings attach ready ids
+  (`photoIds`). URLs are unguessable ids, public like the rest of `/media`; cached 1 hour so a
+  deleted post's photos stop being served soon after. 15 photos per account per day.
 - **Photos (Lost & Found):** one JPEG per post, stored in Postgres (`content.lost_item_photos`,
   max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
   on a canvas (max 1280 px), which drops EXIF/GPS; the API strips every APP1–APP15 and comment
-  segment again before storing (`lostfound/photo.ts`). Served only to signed-in users.
+  segment again before storing (`media/jpeg.ts`). Served only to signed-in users.
   To move to S3 through the `media` module (Supabase free has 500 MB; see Hosting).
 
 ## State machines
@@ -146,9 +153,10 @@ Each one changes only through its owning module. Store the state as a single `st
 | Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
 | Post | `published → removed` (author deletes, or an admin with `npm run admin:remove`). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column (updated on upvote), not a state. Owner: `apps/api/src/modules/feed/postState.ts` |
 | Reply | `published → removed` (author deletes, or an admin; shows "deleted", children stay; can still be answered, not upvoted). Anonymous repliers carry no label. Owner: `apps/api/src/modules/threads/replyState.ts` |
-| Post video (web) | Playback `paused ⇄ playing` (autoplays muted at ≥ 60% on screen, pauses off screen; tap pauses or plays; never autoplays with reduced motion) and sound `off ⇄ on` (the pill). Owner: `apps/web/src/features/feed/PostMedia.tsx` |
+| Post video (web) | Playback `paused ⇄ playing` (never autoplays: starts paused on its poster, tap or the play button plays, tap again pauses; pauses itself when scrolled off screen) and sound `off ⇄ on` (the pill). Owner: `apps/web/src/features/feed/PostMedia.tsx` |
 | Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `apps/api/src/modules/polls/pollState.ts` |
-| Media upload | `requested` (upload link issued) `→ uploaded → ready`; videos from phones that can't compress: `uploaded → processing → ready / failed`. A post publishes only with `ready` media; `requested` older than 24 h is cleaned up. Owner: `media` (planned) |
+| Media upload | `requested` (upload link issued) `→ ready` (cleaned copy stored) `→ attached` (to one post or listing). `requested` older than 24 h is swept on the next upload request; deleting a post deletes its photos (files and rows). Videos: next step. Owner: `apps/api/src/modules/media/mediaState.ts` |
+| Photo upload (web) | Per picked photo: `shrinking → uploading → ready`; `shrinking → failed` (can't decode: remove only); `uploading → failed → uploading` (Retry keeps the shrunk copy); removed from any state. A post or listing submits only when every photo is `ready`. Owner: `apps/web/src/features/media/photoUploads.ts` |
 | Notification | `unread → read` (bell opened; stored as `read_at`). Created for a reply to my post or my reply (one per reply, never for my own) and, once, when my poll ends (lazily, when I open the bell). Owner: `apps/api/src/modules/notifications/notificationState.ts` |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (owner), → `completed` (time passed). `full` when the owner + accepted riders fill `seatsTotal` (which counts the owner). Taking the last seat auto-declines every waiting request (`declinedBecauseFull`). Rides more than 2 h past departure drop out of the list. Owner: `apps/api/src/modules/rides` |
 | Seat request | One per (ride, rider): `requested → accepted / declined / withdrawn`; `accepted → left` (the rider leaves before departure; frees the seat, a `full` ride goes back to `open`); `declined / withdrawn / left → requested` while the ride is `open`. Owner accepts or declines; rider withdraws or leaves. Accept and leave run under a row lock on the ride. Owner: `apps/api/src/modules/rides` |
@@ -260,7 +268,9 @@ feed. Endpoints are added to this doc as each step is built.
 |---|---|---|
 | `GET /api/feed/posts?sort&flair&q&cursor` | → `FeedPage` (20 posts, `nextCursor`, `asOf` = server time) | Published only. `hot`: `hot_score` desc; `new`: `created_at` desc (then id). `cursor` = the last post's (key, id), opaque; bad cursor 400. `q`: case-insensitive "contains" (ILIKE, no index yet) |
 | `GET /api/feed/posts/:id` | → `Post` | 404 unknown or removed |
-| `POST /api/feed/posts` | `CreatePostInput` → 201 `Post` | Staff and faculty always anonymous (server). Polls and photos 400 until steps 3–4. 5 per hour per account |
+| `POST /api/feed/posts` | `CreatePostInput` → 201 `Post` | Staff and faculty always anonymous (server). Up to 5 `photoIds` (ready, yours, unused) or a poll, not both. 5 per hour per account |
+| `POST /api/media/uploads` | `CreateUploadInput` → 201 `UploadTicket` | Signed in; 15 per day per account. PUT the JPEG to `uploadUrl` with `headers` within 10 minutes |
+| `POST /api/media/:id/complete` | → `MediaReady` | Uploader only (404); 409 before upload; 400 not a JPEG, > 2 MB or > 1600 px. Strips metadata; idempotent |
 | `DELETE /api/feed/posts/:id` | → 204 | Author only (403); `published → removed`, gone for everyone |
 | `PUT` · `DELETE /api/feed/posts/:id/upvote` | → `Post` | Idempotent on/off; upvotes and `hot_score` change in one transaction. 300 per hour per account |
 | `PUT` · `DELETE /api/feed/posts/:id/save` | → `Post` | Idempotent on/off; 404 on a removed post (unsaving still deletes the save) |
