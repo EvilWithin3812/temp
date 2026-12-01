@@ -139,6 +139,8 @@ describe('AppStack', () => {
     const resources = JSON.stringify(statements.map((s) => s.Resource));
     expect(resources).not.toMatch(/"\*"/);
     expect(resources).toContain(':parameter/circle/prod/api"');
+    // GetParametersByPath is asked for `/circle/prod/api/`, which IAM matches with the trailing slash.
+    expect(resources).toContain(':parameter/circle/prod/api/"');
     expect(resources).toContain(':parameter/circle/prod/api/*"');
     const s3 = statements.filter((s) => [s.Action].flat().some((a) => String(a).startsWith('s3:')));
     for (const st of s3) expect(JSON.stringify(st.Resource)).toContain('MediaBucket');

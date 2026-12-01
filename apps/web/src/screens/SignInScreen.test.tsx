@@ -18,7 +18,16 @@ describe('Sign in', () => {
     const { user, router, api } = renderApp({ path: '/sign-in', signedIn: false });
     expect(await screen.findByRole('heading', { name: /Where campus\s*actually talks\./ })).toBeInTheDocument();
     expect(screen.queryByText(/Prototype/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Currently for Bennett accounts only\./)).toBeInTheDocument();
+    expect(screen.getByText(/Currently for Bennett accounts only/)).toBeInTheDocument();
+    const promises = screen.getByRole('list', { name: 'Your privacy' });
+    expect(within(promises).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Anonymous by default', 'Not even we can see who posted', 'No location in your photos or videos',
+    ]);
+    await user.click(screen.getByRole('button', { name: 'How anonymity works' }));
+    const how = screen.getByRole('dialog', { name: 'How anonymity works' });
+    expect(within(how).getByText(/not students, not faculty, not us/)).toBeInTheDocument();
+    expect(within(how).getByText(/can still give you away/)).toBeInTheDocument();
+    await user.click(within(how).getByRole('button', { name: 'Got it' }));
 
     await user.click(screen.getByRole('button', { name: 'Continue with Microsoft' }));
     const picker = screen.getByRole('dialog', { name: 'Pick an account' });
