@@ -17,7 +17,8 @@ describe('Sign in', () => {
   it('signs in with a university Microsoft account and lands on the feed', async () => {
     const { user, router, api } = renderApp({ path: '/sign-in', signedIn: false });
     expect(await screen.findByRole('heading', { name: /Where campus\s*actually talks\./ })).toBeInTheDocument();
-    expect(screen.getByText('Prototype · sign-in simulated')).toBeInTheDocument();
+    expect(screen.queryByText(/Prototype/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Currently for Bennett accounts only\./)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Continue with Microsoft' }));
     const picker = screen.getByRole('dialog', { name: 'Pick an account' });
@@ -61,12 +62,11 @@ describe('Sign in', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('redirects to the API for Microsoft sign-in, without the prototype label', async () => {
+  it('redirects to the API for Microsoft sign-in', async () => {
     const { user } = renderApp({ path: '/sign-in', api: redirectApi() });
     await user.click(await screen.findByRole('button', { name: 'Continue with Microsoft' }));
     expect(navigateAway).toHaveBeenCalledWith(START_URL);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText('Prototype · sign-in simulated')).not.toBeInTheDocument();
   });
 
   it('goes straight to "Check your details." when the account is pending after the redirect back', async () => {

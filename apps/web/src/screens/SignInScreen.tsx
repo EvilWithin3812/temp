@@ -29,9 +29,7 @@ export function SignInScreen() {
           <span className={s.logo}><Logo /></span>
         ) : (
           <IconButton icon="back" label="Back" className={s.back} onClick={flow.back} disabled={state.status === 'entering'} />
-        )}
-        {flow.simulated && <span className={s.prototype}>Prototype · sign-in simulated</span>}
-      </div>
+        )}      </div>
 
       {step === 'welcome' && (
         <WelcomeStep

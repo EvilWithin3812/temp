@@ -17,7 +17,7 @@ export function WelcomeStep({ notice, onMicrosoft, footer }: WelcomeStepProps) {
   return (
     <div className={s.step}>
       <h1 className={s.hero}>Where campus<br />actually talks.</h1>
-      <p className={s.lead}>Talk about campus, share rides, find a game, return what's lost. Bennett accounts only.</p>
+      <p className={s.lead}>Talk about campus, share rides, find a game, return what's lost. Currently for Bennett accounts only.</p>
       <span className={s.grow} />
       {notice && <div role="alert" className={s.alert}>{NOTICE_TEXT[notice]}</div>}
       <Button variant="ink" block className={s.cta} onClick={onMicrosoft}>
