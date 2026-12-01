@@ -9,6 +9,7 @@
 .time { font-size: 13px; color: var(--muted); }
 .actions { margin-left: auto; margin-right: -12px; display: flex; }
 .more { color: var(--faint); }
+.share { color: var(--faint); }
 .save { color: var(--faint); }
 .save[aria-pressed='true'] { color: var(--ink); }
 

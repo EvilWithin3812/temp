@@ -20,7 +20,7 @@ import type { Viewer } from '../auth';
 import type { AttachedMedia, MediaAttacher } from '../media';
 import { transitionPost } from './postState';
 import type { FeedRepository } from './repository';
-import type { FeedPosition, PostPolls, PostRecord, ReplyCounts } from './types';
+import type { FeedPosition, PostPolls, PostPreview, PostRecord, ReplyCounts } from './types';
 
 /**
  * Community feed posts (docs/TECH.md → Community feed, build steps 1–3). Owned by the feed module.
@@ -42,6 +42,11 @@ export interface FeedService {
   list(viewer: Viewer, query: FeedQueryInput): Promise<FeedPage>;
   /** 404 if unknown or removed. */
   get(viewer: Viewer, postId: string): Promise<Post>;
+  /**
+   * For a shared link's preview (no viewer): flair, text and first image of a published post, or
+   * null if unknown or removed. Never looks up the author.
+   */
+  preview(postId: string): Promise<PostPreview | null>;
   /**
    * With `pollOptions`, the post and its poll (open `pollDays`, default 1) are created together;
    * with `photoIds`, the post and its photos (see MediaAttacher.attach); with `video`, the post,
@@ -203,6 +208,14 @@ export function createFeedService({ repo, accounts, replies, polls, media, trans
 
     async get(viewer, postId) {
       return toPost(viewer, await mustFindPublished(postId));
+    },
+
+    async preview(postId) {
+      const row = await repo.findById(postId);
+      if (!row || row.status !== 'published') return null;
+      const attached = (await media.attachedFor('post', [row.id])).get(row.id);
+      const imageUrl = !attached ? null : attached.kind === 'video' ? attached.posterUrl : (attached.urls[0] ?? null);
+      return { flair: row.flair, text: row.text, imageUrl };
     },
 
     async create(viewer, input) {

@@ -286,6 +286,32 @@ describe('feed privacy', () => {
     expect(asked).not.toContain(kabir.authorId);
     expect(new Set(asked)).toEqual(new Set([aarav.authorId]));
   });
+
+  it('a share preview never looks up the author, named or not, and holds only flair, text and image', async () => {
+    const h = await createHarness();
+    const getPublicProfiles = vi.fn(h.services.accounts.getPublicProfiles);
+    const feed = createFeedService({
+      repo: createMemoryFeedRepository(),
+      accounts: { getPublicProfiles },
+      replies: h.services.threads,
+      polls: h.services.polls,
+      media: h.services.media,
+      transaction: memoryUnitOfWork,
+      now: h.clock.now,
+    });
+    const kabir = h.seeded.find((r) => r.enrollment === KABIR)! as Viewer;
+    const named = await feed.create(kabir, input({ anonymous: false, flair: 'rant' }));
+    const anon = await feed.create(kabir, input({ pollOptions: ['Yes', 'No'] }));
+    getPublicProfiles.mockClear();
+
+    expect(await feed.preview(named.id)).toEqual({ flair: 'rant', text: 'Is the library open on Sunday?', imageUrl: null });
+    expect(await feed.preview(anon.id)).toEqual({ flair: 'question', text: 'Is the library open on Sunday?', imageUrl: null });
+    expect(getPublicProfiles).not.toHaveBeenCalled();
+
+    await feed.remove(kabir, named.id);
+    expect(await feed.preview(named.id)).toBeNull();
+    expect(await feed.preview('00000000-0000-4000-8000-000000000000')).toBeNull();
+  });
 });
 
 describe('feed API', () => {

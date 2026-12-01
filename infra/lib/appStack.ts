@@ -161,6 +161,24 @@ export class AppStack extends Stack {
       queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
     });
 
+    // One origin for `/api/*` and `/p/*`, with the secret header.
+    const apiOrigin = new origins.FunctionUrlOrigin(apiUrl, {
+      customHeaders: { 'x-origin-verify': originSecret },
+    });
+
+    // Shared post links (`/p/<id>`): the API's link-preview page, cached by path only for at most
+    // 5 minutes, so chat apps' crawlers rarely reach the Lambda and a removed post's card goes soon.
+    const sharePreviewCache = new cloudfront.CachePolicy(this, 'SharePreviewCache', {
+      minTtl: Duration.seconds(0),
+      defaultTtl: Duration.seconds(300),
+      maxTtl: Duration.seconds(300),
+      cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+      headerBehavior: cloudfront.CacheHeaderBehavior.none(),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
+      enableAcceptEncodingGzip: true,
+      enableAcceptEncodingBrotli: true,
+    });
+
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       defaultRootObject: 'index.html',
       priceClass: cloudfront.PriceClass.PRICE_CLASS_200,
@@ -183,12 +201,18 @@ export class AppStack extends Stack {
       },
       additionalBehaviors: {
         '/api/*': {
-          origin: new origins.FunctionUrlOrigin(apiUrl, {
-            customHeaders: { 'x-origin-verify': originSecret },
-          }),
+          origin: apiOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: apiOriginRequest,
+        },
+        // Public link-preview pages; no SPA rewrite here (the API serves them, then redirects people into the app).
+        '/p/*': {
+          origin: apiOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: sharePreviewCache,
           originRequestPolicy: apiOriginRequest,
         },
         // Checked copies only (`media/<id>.jpg`, `media/<id>.mp4`); raw `uploads/` are never served.

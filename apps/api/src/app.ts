@@ -11,7 +11,7 @@ import { requestLog } from './http/requestLog';
 import type { Logger } from './log';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
-import { feedRouter } from './modules/feed';
+import { feedRouter, SHARE_BASE_PATH, shareRouter } from './modules/feed';
 import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
 import { localMediaFiles, localUploadRouter, mediaRouter, type DevObjectStore } from './modules/media';
@@ -23,7 +23,7 @@ import { threadsRouter } from './modules/threads';
 export interface AppDeps {
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'> & Partial<Pick<Config, 'ORIGIN_VERIFY_SECRET'>>;
   services: Services;
-  /** Rate limits (per IP on sign-in, per account in the feed). */
+  /** Rate limits (per IP on sign-in and shared links, per account in the feed). */
   rateLimits: RateLimitStore;
   /**
    * Dev and tests only (no MEDIA_BUCKET): the local photo store, which also needs the upload
@@ -35,8 +35,9 @@ export interface AppDeps {
 
 /**
  * Builds the HTTP app from injected services (Postgres in the server, memory or Postgres in
- * tests). Everything lives under `/api`. The browser reaches it on PUBLIC_ORIGIN (in dev through
- * the Vite proxy), so there is one origin and no CORS.
+ * tests). Everything lives under `/api`, except shared post links (`/p/:id`) and, locally,
+ * `/media`. The browser reaches it on PUBLIC_ORIGIN (in dev through the Vite proxy), so there is
+ * one origin and no CORS.
  */
 export function createApp({ config, services, rateLimits, localMedia, log }: AppDeps): Express {
   const app = express();
@@ -73,6 +74,8 @@ export function createApp({ config, services, rateLimits, localMedia, log }: App
   if (localMedia) api.use('/media/local-upload', localUploadRouter(localMedia));
   api.use('/media', mediaRouter(services.media, signedIn, rateLimits));
   app.use('/api', api);
+  // Shared post links: the public link-preview page (CloudFront sends `/p/*` here; Vite proxies it in dev).
+  app.use(SHARE_BASE_PATH, shareRouter(services.feed, rateLimits, config.PUBLIC_ORIGIN));
   // On AWS, CloudFront serves `/media/*` from S3; locally the API does (the Vite server proxies it).
   if (localMedia) app.use('/media', localMediaFiles(localMedia));
 

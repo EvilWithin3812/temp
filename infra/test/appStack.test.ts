@@ -205,6 +205,51 @@ describe('AppStack', () => {
     });
   });
 
+  it('sends shared post links (/p/*) to the API origin: GET/HEAD, https, secret header, no SPA rewrite', () => {
+    const dist = only(template, 'AWS::CloudFront::Distribution');
+    const config = dist.Properties.DistributionConfig as Record<string, unknown>;
+    const behaviors = config.CacheBehaviors as Record<string, unknown>[];
+    const share = behaviors.find((b) => b.PathPattern === '/p/*')!;
+    const apiBehavior = behaviors.find((b) => b.PathPattern === '/api/*')!;
+    expect(share).toMatchObject({
+      AllowedMethods: ['GET', 'HEAD'],
+      ViewerProtocolPolicy: 'redirect-to-https',
+      // The same origin (function URL with x-origin-verify) and origin request policy as /api/*.
+      TargetOriginId: apiBehavior.TargetOriginId,
+      OriginRequestPolicyId: apiBehavior.OriginRequestPolicyId,
+    });
+    expect(share.FunctionAssociations).toBeUndefined();
+    expect(share.LambdaFunctionAssociations).toBeUndefined();
+    // The SPA rewrite stays on the default behavior only.
+    const functions = Object.keys(template.findResources('AWS::CloudFront::Function'));
+    expect(functions).toHaveLength(1);
+    expect(JSON.stringify(behaviors)).not.toContain(functions[0]);
+    const origins = (config.Origins as Record<string, unknown>[]).filter((o) => JSON.stringify(o).includes('x-origin-verify'));
+    expect(origins).toHaveLength(1);
+  });
+
+  it('caches shared post pages by path only, for at most 5 minutes', () => {
+    const dist = only(template, 'AWS::CloudFront::Distribution');
+    const behaviors = (dist.Properties.DistributionConfig as Record<string, unknown>).CacheBehaviors as Record<string, unknown>[];
+    const share = behaviors.find((b) => b.PathPattern === '/p/*')!;
+    const policies = template.findResources('AWS::CloudFront::CachePolicy');
+    const [logicalId, policy] = Object.entries(policies).find(([id]) => JSON.stringify(share.CachePolicyId).includes(id))! as [
+      string,
+      Resource,
+    ];
+    expect(logicalId).toContain('SharePreviewCache');
+    expect(policy.Properties.CachePolicyConfig).toMatchObject({
+      MinTTL: 0,
+      DefaultTTL: 300,
+      MaxTTL: 300,
+      ParametersInCacheKeyAndForwardedToOrigin: {
+        CookiesConfig: { CookieBehavior: 'none' },
+        HeadersConfig: { HeaderBehavior: 'none' },
+        QueryStringsConfig: { QueryStringBehavior: 'none' },
+      },
+    });
+  });
+
   it('forwards exactly four headers to the API (never Host)', () => {
     template.hasResourceProperties('AWS::CloudFront::OriginRequestPolicy', {
       OriginRequestPolicyConfig: Match.objectLike({

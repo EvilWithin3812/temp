@@ -125,6 +125,8 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
 
 ## Privacy
 
+- **Shared links (decision 28):** a shared post's link preview shows its flair, first ~100 characters and first photo or video cover to anyone who has the link, never who wrote it. Everything else (the full post, replies, votes, people) needs a Bennett sign-in.
+
 | Where | Default | Can change? | Others see |
 |---|---|---|---|
 | Feed posts and polls | Anonymous | Per post | "Anonymous", or the enrollment number ✓ |

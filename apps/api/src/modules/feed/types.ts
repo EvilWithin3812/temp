@@ -33,6 +33,17 @@ export interface FeedFilter {
   limit: number;
 }
 
+/**
+ * What a shared link's preview may show about a published post (`/p/:id`, sharePreview.ts):
+ * its flair, its text and one image (the first photo, or the video's cover; a same-origin path).
+ * Nothing about the author, and no counts, votes or replies.
+ */
+export interface PostPreview {
+  flair: FlairId;
+  text: string;
+  imageUrl: string | null;
+}
+
 /** What the viewer has done to some posts. */
 export interface ViewerMarks {
   upvoted: Set<string>;

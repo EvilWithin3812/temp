@@ -270,6 +270,7 @@ feed. Endpoints are added to this doc as each step is built.
 | `GET /api/feed/posts?sort&flair&q&cursor` | → `FeedPage` (20 posts, `nextCursor`, `asOf` = server time) | Published only. `hot`: `hot_score` desc; `new`: `created_at` desc (then id). `cursor` = the last post's (key, id), opaque; bad cursor 400. `q`: case-insensitive "contains" (ILIKE, no index yet) |
 | `GET /api/feed/posts/:id` | → `Post` | 404 unknown or removed |
 | `POST /api/feed/posts` | `CreatePostInput` → 201 `Post` | Staff and faculty always anonymous (server). Up to 5 `photoIds` (ready, yours, unused) or a poll, not both. 5 per hour per account |
+| `GET /p/:id` (outside `/api`) | → HTML with Open Graph tags | Public, no sign-in; per IP 120/min (like sign-in, an exception to decision 24). Always 200; generic card for removed, unknown or invalid ids; `Cache-Control: public, max-age=300`; its own CSP allowing only the redirect script. Owner: `feed/sharePreview.ts` |
 | `POST /api/media/uploads` | `CreateUploadInput` → 201 `UploadTicket` | Signed in; photos 15/day, videos 3/day per account. PUT the file to `uploadUrl` with `headers` within 10 minutes |
 | `POST /api/media/:id/complete` | → `MediaReady` | Uploader only (404); 409 before upload. Photos: 400 not a JPEG, > 2 MB or > 1600 px; metadata stripped. Videos: 400 not an MP4, location atoms or XMP, > 2 min, > 720p or > 40 MB; length read from `mvhd`. Idempotent |
 | `DELETE /api/feed/posts/:id` | → 204 | Author only (403); `published → removed`, gone for everyone |
@@ -320,6 +321,7 @@ setup is done and `main` is merged.
 browser ──► CloudFront (one address, HTTPS)
               ├─ /        → S3 website bucket
               ├─ /api/*   → Lambda (Express app) ──► Supabase Postgres (pooler)
+              ├─ /p/*     → Lambda (share link previews, cached 5 minutes)
               └─ /media/* → S3 media bucket (private) ◄── phone uploads with a one-time link
 background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
             EventBridge (nightly) → jobs Lambda → database backup in S3 (kept 14 days)
@@ -395,3 +397,4 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 25 | No Redis (2026-12-02): sessions, sign-in flows and rate limits live in Postgres (`identity` schema, `circle_identity` only), one fewer hosted service. Rate-limit keys store hashes, never a raw IP or account id |
 | 26 | Anonymous repliers are always just "Anonymous": no per-thread Anon N labels (2026-12-02), so nobody can tell two anonymous people apart. OP stays |
 | 27 | No profile photos (2026-12-02): people appear as initials in a circle (a mask when anonymous); posts with a Bennett ID show the ✓ verified mark. The `photo` visibility switch is gone (migration `013`) |
+| 28 | Sharing (2026-12-02): a Share button on every feed post gives `/p/<id>`. Its link preview (WhatsApp etc.) shows the flair, the first ~100 characters and the first photo or video cover to anyone with the link, for every flair. Never the author, counts, poll results or replies; removed or unknown posts show "This post is no longer available."; `noindex`. Opening the post itself still needs a Bennett sign-in |

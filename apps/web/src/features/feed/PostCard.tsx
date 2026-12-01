@@ -7,6 +7,7 @@ import { feedErrorText } from './feedErrors';
 import { useSetSaved, useSetUpvote } from './hooks';
 import { PollBlock } from './PollBlock';
 import { PostMedia } from './PostMedia';
+import { useSharePost } from './sharePost';
 import s from './PostCard.module.css';
 
 interface PostCardProps {
@@ -21,6 +22,7 @@ export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
   const upvote = useSetUpvote();
   const setSaved = useSetSaved();
   const toast = useToast();
+  const share = useSharePost();
   const toggleSaved = () => {
     const saved = !post.savedByMe;
     setSaved.mutate(
@@ -42,6 +44,7 @@ export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
         <span className={s.sep} aria-hidden="true" />
         <time className={s.time} dateTime={post.createdAt}>{timeAgo(post.createdAt)}</time>
         <span className={s.actions}>
+          <IconButton icon="share" label="Share post" iconSize={20} className={s.share} onClick={() => void share(post.id)} />
           <IconButton icon="bookmark" label="Save post" pressed={post.savedByMe} iconSize={20} className={s.save} onClick={toggleSaved} />
           {post.isMine && <IconButton icon="more" label="Post options" iconSize={20} className={s.more} onClick={() => onMore(post)} />}
         </span>

@@ -4,6 +4,21 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-02 (photos, videos, sharing)**
+- Done: shared `media` module (migrations `012`, `014`): photos for feed posts and Buy & Sell
+  (phone shrinks, server strips metadata, S3 + CloudFront `/media/*`, 15/day), videos for feed
+  posts (phone makes a 720p MP4 with mediabunny, server refuses location atoms/XMP and reads the
+  length, 3/day, never autoplays), never-posted uploads swept after 24 h, deleting a post deletes
+  its files. No profile photos: initials circle (decision 27, migration `013`). Sharing: Share
+  button + `/p/<id>` link previews (decision 28; never the author). You screen: the email line
+  no longer shows a masked email. Tested end to end locally (real API).
+- Notes for Nitesh: run `npm install && npm run db:migrate` (012–014). Buy & Sell listings now
+  take `photoIds` and return `photoUrls`; the Sell sheet uses the shared photo picker. Lost & Found
+  photos still live in Postgres (moving them to `media` is a follow-up). Videos need a recent
+  Chrome/Safari to convert on the phone; others get a friendly message.
+- Not yet: Lost & Found photos to S3; the video fallback Lambda for phones that can't convert;
+  sharing rides, listings and games; `me.updateVisibility` backend.
+
 **2026-12-02 (one-time AWS + Supabase setup; Redis removed)**
 - Done in AWS (ap-south-1): CDK bootstrap, `CircleSetup` (role `circle-github-deploy`, no new
   budget: the account's existing one covers it), SSM `ORIGIN_VERIFY_SECRET`; repo variable
