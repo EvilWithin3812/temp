@@ -27,8 +27,7 @@ export function NavPill() {
       aria-label={t.to === '/plans' && unread ? `${t.label}, ${unread} unread` : t.label}
       className={cx(s.item, menuOpen && s.dim)}
     >
-      <Icon name={t.icon} size={22} strokeWidth={1.7} />
-      <span className={s.dot} aria-hidden="true" />
+      <Icon name={t.icon} size={20} strokeWidth={1.5} />
       {t.to === '/plans' && unread > 0 && <span className={s.unread} aria-hidden="true">{unread}</span>}
     </NavLink>
   );
@@ -45,7 +44,7 @@ export function NavPill() {
           aria-haspopup="menu"
           onClick={openMenu}
         >
-          <Icon name="plus" size={22} strokeWidth={2.2} />
+          <Icon name="plus" size={17} strokeWidth={1.9} />
         </button>
         {TABS.slice(2).map(tab)}
       </nav>
