@@ -117,7 +117,8 @@ export class AppStack extends Stack {
     api.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['ssm:GetParametersByPath'],
-        resources: [parameterArn('circle/prod/api')],
+        // The path is requested as `/circle/prod/api/`; IAM matches the ARN exactly, so allow both forms.
+        resources: [parameterArn('circle/prod/api'), parameterArn('circle/prod/api/')],
       }),
     );
     api.addToRolePolicy(
