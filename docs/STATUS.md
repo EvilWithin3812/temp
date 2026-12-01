@@ -4,6 +4,16 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-01 (feed step 1a: flairs)**
+- Done: flairs replace topics. `FLAIRS`/`FlairId`/`flairLabel` in `packages/shared/src/feed.ts`
+  (Question, Discussion, Rant, Confession, Meme, Help, Event, Academics, Hostel, Food); `Post.flair`,
+  `CreatePostInput.flair`, `FeedQuery.flair`. Web: flair filter sheet (`?flair=`), flair picker in
+  Compose, mock seed moved to the new flairs. Mock only.
+- Decided: feed step 1 is cut into small slices: 1a flairs · 1b Hot/New + paging · 1c Save, delete
+  own post, Saved on You · 1d backend `feed` module + migration 006 · 1e per-account limits.
+- Next: 1b (Hot | New tabs, 20 per page) on the mock.
+- Notes for Nitesh: `TOPICS`/`TopicId`/`topicLabel` are gone; use `FLAIRS`/`FlairId`/`flairLabel`.
+
 **2026-12-01 (community feed and hosting plan)**
 - Done: merged `main` (#10, Nitesh's Sports, Rides and Lost & Found) into `ansh`. Planned the
   community feed and hosting with Ansh, topic by topic; written into `docs/PRODUCT.md` →
