@@ -38,8 +38,16 @@ skipped): `gh variable set AWS_DEPLOY_ROLE_ARN --repo evilwithin3812/temp --body
 ## SSM parameters (create before the first `CircleApp` deploy)
 
 The API reads everything under `/circle/prod/api/` at cold start. Nothing secret is in the
-repo, the templates or the Lambda environment. To keep values out of your shell history, paste
-each one at a hidden prompt:
+repo, the templates or the Lambda environment.
+
+**Supabase (the three database URLs):** copy the `postgres` password, then run
+`infra/scripts/setup-supabase.sh <project-ref> <pooler-host>` (both on Supabase → Connect →
+Session pooler; ours: `nqpvfkagkdgxkccnutdh`, `aws-1-ap-south-1.pooler.supabase.com`). It reads
+the password from the clipboard and clears it, creates `circle_identity` / `circle_content` with
+random passwords (sent as SCRAM hashes), saves the URLs below with `sslmode=no-verify`
+(encrypted; Supabase's CA isn't public) and checks both roles sign in. Safe to re-run.
+
+The rest by hand, so values stay out of your shell history, each pasted at a hidden prompt:
 
 ```bash
 put() { read -rs "v?$2 value: "; echo; aws ssm put-parameter --region ap-south-1 --overwrite --type "$1" --name "$2" --value "$v"; unset v; }
