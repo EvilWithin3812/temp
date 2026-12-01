@@ -10,6 +10,7 @@ import {
 } from '../container';
 import { seedDevAccounts } from '../db/devSeed';
 import { createLogger } from '../log';
+import { createMemoryObjectStore } from '../modules/media';
 
 export const KABIR = 'E23BBAU0107';
 export const AARAV = 'E22CSEU0451';
@@ -40,10 +41,12 @@ export async function createHarness(opts: { authMode?: AuthMode; originVerifySec
   const log = createLogger('silent');
   const stores = createMemoryExpiringStores(clock.now);
   const repos: Repositories = createMemoryRepositories();
-  const services: Services = createServices({ repos, stores, microsoft: null, config, log, now: clock.now });
+  // Photos in memory, with the dev upload route and `/media/*` (as on localhost).
+  const objects = createMemoryObjectStore(clock.now);
+  const services: Services = createServices({ repos, stores, microsoft: null, config, objects, log, now: clock.now });
   const seeded = await seedDevAccounts(services.accounts);
 
-  const app = createApp({ config, services, rateLimits: stores.rateLimits, log });
+  const app = createApp({ config, services, rateLimits: stores.rateLimits, localMedia: objects, log });
   const bodies: string[] = [];
 
   async function call(
@@ -66,6 +69,8 @@ export async function createHarness(opts: { authMode?: AuthMode; originVerifySec
     clock,
     repos,
     services,
+    /** Stored photo files (in memory): `objects.keys()` lists them. */
+    objects,
     /** Rate-limit counters (in memory), to read or fill a window in tests. */
     rateLimits: stores.rateLimits,
     /** The seeded dev accounts, in DEV_ACCOUNTS order. */

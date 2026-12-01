@@ -79,7 +79,7 @@ describe('feed service', () => {
   it('refuses photos for now', async () => {
     await expect(feed.create(kabir, input({ imageLabel: 'Photo' }))).rejects.toMatchObject({
       code: 'invalid',
-      message: 'Photos come in a later step.',
+      message: 'imageLabel: attach photos with photoIds.',
     });
     expect((await feed.list(kabir, query())).posts).toHaveLength(0);
   });
@@ -263,6 +263,7 @@ describe('feed privacy', () => {
       accounts: { getPublicProfiles },
       replies: h.services.threads,
       polls: h.services.polls,
+      media: h.services.media,
       transaction: memoryUnitOfWork,
       now: h.clock.now,
     });
@@ -345,7 +346,7 @@ describe('feed API', () => {
     expect((await h.post('/api/feed/posts', KABIR, { ...input(), flair: 'nope' })).status).toBe(400);
     const photo = await h.post('/api/feed/posts', KABIR, input({ imageLabel: 'Photo' }));
     expect(photo.status).toBe(400);
-    expect(photo.body.error.message).toBe('Photos come in a later step.');
+    expect(photo.body.error.message).toBe('imageLabel: attach photos with photoIds.');
     expect((await h.post('/api/feed/posts', KABIR, input({ pollOptions: ['Yes'] }))).status).toBe(400);
     expect((await h.post('/api/feed/posts', KABIR, { ...input({ pollOptions: ['Yes', 'No'] }), pollDays: 2 })).status).toBe(400);
   });

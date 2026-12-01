@@ -104,7 +104,8 @@ export type PollView = z.infer<typeof pollView>;
 export const POST_PHOTOS_MAX = 5;
 
 /**
- * Photos or one video on a post (output only; uploading comes in a later step).
+ * Photos or one video on a post (output). Photos are uploaded through `./media` and attached with
+ * `CreatePostInput.photoIds`; video uploads come next.
  * `durationSec` drives the duration pill; `posterUrl` shows before the video plays.
  */
 export const postMedia = z.discriminatedUnion('kind', [
@@ -162,6 +163,8 @@ export const createPostInput = z
     text: z.string().trim().min(1).max(POST_MAX_LENGTH),
     anonymous: z.boolean(),
     imageLabel: z.string().optional(),
+    /** Ready photo uploads (`./media`), in order. Not with a poll. */
+    photoIds: z.array(z.uuid()).min(1).max(POST_PHOTOS_MAX).optional(),
     pollOptions: z.array(z.string().trim().min(1).max(60)).min(POLL_MIN_OPTIONS).max(POLL_MAX_OPTIONS).optional(),
     /** Only with `pollOptions`; default 1. */
     pollDays: pollDays.optional(),

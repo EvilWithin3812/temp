@@ -10,6 +10,8 @@ import { AppStack } from '../lib/appStack';
 const fixtureEntry = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/lambda.ts');
 // Managed policy id of CloudFront's CachingDisabled.
 const CACHING_DISABLED_ID = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad';
+// Managed policy id of CloudFront's CachingOptimized.
+const CACHING_OPTIMIZED_ID = '658327ea-f89d-4fab-a63d-7e88639e58f6';
 
 function synth(webDistDir: string | null): Template {
   // Skip bundling so tests stay fast and don't need esbuild output.
@@ -36,6 +38,39 @@ function apiFunction(template: Template): Resource {
 
 describe('AppStack', () => {
   const template = synth(null);
+
+  it('keeps both buckets (web, media) private, encrypted, retained and SSL-only', () => {
+    const buckets = Object.values(template.findResources('AWS::S3::Bucket')) as (Resource & {
+      DeletionPolicy: string;
+    })[];
+    expect(buckets).toHaveLength(2);
+    for (const b of buckets) {
+      expect(b.DeletionPolicy).toBe('Retain');
+      expect(b.Properties.PublicAccessBlockConfiguration).toEqual({
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      });
+      expect(JSON.stringify(b.Properties.BucketEncryption)).toContain('AES256');
+    }
+    const policies = Object.values(template.findResources('AWS::S3::BucketPolicy')) as Resource[];
+    expect(policies).toHaveLength(2);
+    for (const p of policies) {
+      expect(JSON.stringify(p.Properties.PolicyDocument)).toContain('"aws:SecureTransport":"false"');
+    }
+  });
+
+  it('lets phones PUT photos to the media bucket (presigned) and expires raw uploads after 2 days', () => {
+    template.hasResourceProperties('AWS::S3::Bucket', {
+      CorsConfiguration: {
+        CorsRules: [{ AllowedMethods: ['PUT'], AllowedOrigins: ['*'], AllowedHeaders: ['Content-Type'], MaxAge: 3600 }],
+      },
+      LifecycleConfiguration: {
+        Rules: [Match.objectLike({ Prefix: 'uploads/', ExpirationInDays: 2, Status: 'Enabled' })],
+      },
+    });
+  });
 
   it('keeps the web bucket private and SSL-only', () => {
     template.hasResourceProperties('AWS::S3::Bucket', {
@@ -69,6 +104,7 @@ describe('AppStack', () => {
       AUTH_MODE: 'off',
       SSM_PARAMETER_PATH: '/circle/prod/api/',
     });
+    expect(vars.MEDIA_BUCKET).toEqual({ Ref: expect.stringMatching(/^MediaBucket/) });
     for (const key of Object.keys(vars)) {
       expect(key).not.toMatch(/DATABASE|SECRET|PUBLIC_ORIGIN/);
     }
@@ -78,18 +114,43 @@ describe('AppStack', () => {
     template.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 14 });
   });
 
-  it('gives the API only SSM read access under its path', () => {
+  it('gives the API only SSM read access under its path and object access to the media bucket', () => {
     const policy = only(template, 'AWS::IAM::Policy');
     const statements = (policy.Properties.PolicyDocument as { Statement: Record<string, unknown>[] })
       .Statement;
     const actions = statements.flatMap((s) => [s.Action].flat());
     expect(actions.sort()).toEqual(
-      ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'].sort(),
+      [
+        'ssm:GetParameter',
+        'ssm:GetParameters',
+        'ssm:GetParametersByPath',
+        's3:GetObject',
+        's3:PutObject',
+        's3:DeleteObject',
+        's3:ListBucket',
+      ].sort(),
     );
     const resources = JSON.stringify(statements.map((s) => s.Resource));
     expect(resources).not.toMatch(/"\*"/);
     expect(resources).toContain(':parameter/circle/prod/api"');
     expect(resources).toContain(':parameter/circle/prod/api/*"');
+    const s3 = statements.filter((s) => [s.Action].flat().some((a) => String(a).startsWith('s3:')));
+    for (const st of s3) expect(JSON.stringify(st.Resource)).toContain('MediaBucket');
+  });
+
+  it('serves /media/* from the media bucket through OAC: cached, GET/HEAD only, https', () => {
+    const dist = only(template, 'AWS::CloudFront::Distribution');
+    const config = dist.Properties.DistributionConfig as Record<string, unknown>;
+    const behaviors = config.CacheBehaviors as Record<string, unknown>[];
+    const media = behaviors.find((b) => b.PathPattern === '/media/*')!;
+    expect(media).toMatchObject({
+      CachePolicyId: CACHING_OPTIMIZED_ID,
+      AllowedMethods: ['GET', 'HEAD'],
+      ViewerProtocolPolicy: 'redirect-to-https',
+    });
+    const origin = (config.Origins as Record<string, unknown>[]).find((o) => o.Id === media.TargetOriginId)!;
+    expect(JSON.stringify(origin.DomainName)).toContain('MediaBucket');
+    expect(origin.OriginAccessControlId).toBeDefined();
   });
 
   it('exposes the API through an unauthenticated function URL', () => {

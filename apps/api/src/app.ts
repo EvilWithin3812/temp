@@ -14,6 +14,7 @@ import { chatRouter } from './modules/chat';
 import { feedRouter } from './modules/feed';
 import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
+import { localMediaFiles, localUploadRouter, mediaRouter, type DevObjectStore } from './modules/media';
 import { notificationsRouter } from './modules/notifications';
 import { ridesRouter } from './modules/rides';
 import { sportsRouter } from './modules/sports';
@@ -24,6 +25,11 @@ export interface AppDeps {
   services: Services;
   /** Rate limits (per IP on sign-in, per account in the feed). */
   rateLimits: RateLimitStore;
+  /**
+   * Dev and tests only (no MEDIA_BUCKET): the local photo store, which also needs the upload
+   * route that stands in for S3 and `/media/*` files. Never given in production.
+   */
+  localMedia?: DevObjectStore;
   log: Logger;
 }
 
@@ -32,7 +38,7 @@ export interface AppDeps {
  * tests). Everything lives under `/api`. The browser reaches it on PUBLIC_ORIGIN (in dev through
  * the Vite proxy), so there is one origin and no CORS.
  */
-export function createApp({ config, services, rateLimits, log }: AppDeps): Express {
+export function createApp({ config, services, rateLimits, localMedia, log }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // On AWS, only CloudFront may reach the API (localhost has no secret, so this is skipped).
@@ -63,7 +69,12 @@ export function createApp({ config, services, rateLimits, log }: AppDeps): Expre
   api.use('/feed', threadsRouter(services.threads, signedIn, rateLimits));
   api.use('/feed', feedRouter(services.feed, signedIn, rateLimits));
   api.use('/notifications', notificationsRouter(services.notifications, signedIn));
+  // The dev upload route first: `mediaRouter` signs in everything under `/media`.
+  if (localMedia) api.use('/media/local-upload', localUploadRouter(localMedia));
+  api.use('/media', mediaRouter(services.media, signedIn, rateLimits));
   app.use('/api', api);
+  // On AWS, CloudFront serves `/media/*` from S3; locally the API does (the Vite server proxies it).
+  if (localMedia) app.use('/media', localMediaFiles(localMedia));
 
   app.use(notFound);
   app.use(errorHandler(log));

@@ -31,6 +31,12 @@ const schema = z
     /** Both optional: without them, Microsoft sign-in answers 503 and dev mode still works. */
     MICROSOFT_CLIENT_ID: optionalString,
     MICROSOFT_CLIENT_SECRET: optionalString,
+    /**
+     * Photos (media module): the private S3 bucket. Unset on localhost, where photos are files in
+     * MEDIA_DIR (default `apps/api/.media`) served by the API itself. Required in production.
+     */
+    MEDIA_BUCKET: optionalString,
+    MEDIA_DIR: optionalString,
   })
   .refine((c) => !(c.AUTH_MODE === 'dev' && c.NODE_ENV === 'production'), {
     path: ['AUTH_MODE'],
@@ -39,6 +45,10 @@ const schema = z
   .refine((c) => c.NODE_ENV !== 'production' || c.ORIGIN_VERIFY_SECRET !== undefined, {
     path: ['ORIGIN_VERIFY_SECRET'],
     message: 'ORIGIN_VERIFY_SECRET is required when NODE_ENV=production',
+  })
+  .refine((c) => c.NODE_ENV !== 'production' || c.MEDIA_BUCKET !== undefined, {
+    path: ['MEDIA_BUCKET'],
+    message: 'MEDIA_BUCKET is required when NODE_ENV=production',
   })
   .refine((c) => c.NODE_ENV !== 'production' || c.PUBLIC_ORIGIN.startsWith('https://'), {
     path: ['PUBLIC_ORIGIN'],

@@ -39,7 +39,7 @@ const SPA_REWRITE = `function handler(event) {
   return request;
 }`;
 
-/** CircleApp: S3 website + API Lambda behind one CloudFront address. */
+/** CircleApp: S3 website + API Lambda + photo bucket behind one CloudFront address. */
 export class AppStack extends Stack {
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, props);
@@ -49,6 +49,25 @@ export class AppStack extends Stack {
       enforceSSL: true,
       encryption: s3.BucketEncryption.S3_MANAGED,
       removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    // Photos (docs/TECH.md decision 22): private; phones PUT raw uploads to `uploads/` with a
+    // presigned link from the API (the signature, not CORS, is the guard), the API stores clean
+    // copies at `media/`, which CloudFront serves. Raw uploads left behind expire after 2 days.
+    const mediaBucket = new s3.Bucket(this, 'MediaBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      removalPolicy: RemovalPolicy.RETAIN,
+      cors: [
+        {
+          allowedMethods: [s3.HttpMethods.PUT],
+          allowedOrigins: ['*'],
+          allowedHeaders: ['Content-Type'],
+          maxAge: 3600,
+        },
+      ],
+      lifecycleRules: [{ id: 'ExpireUnfinishedUploads', prefix: 'uploads/', expiration: Duration.days(2) }],
     });
 
     const apiLogs = new logs.LogGroup(this, 'ApiLogs', {
@@ -63,11 +82,13 @@ export class AppStack extends Stack {
       memorySize: 512,
       timeout: Duration.seconds(15),
       logGroup: apiLogs,
-      // Secrets and URLs come from SSM at cold start, never from the environment.
+      // Secrets and URLs come from SSM at cold start, never from the environment. The bucket
+      // name isn't secret.
       environment: {
         NODE_ENV: 'production',
         AUTH_MODE: 'off',
         SSM_PARAMETER_PATH: API_PARAMETER_PATH,
+        MEDIA_BUCKET: mediaBucket.bucketName,
         NODE_OPTIONS: '--enable-source-maps',
       },
       bundling: {
@@ -101,6 +122,18 @@ export class AppStack extends Stack {
         actions: ['ssm:GetParameter', 'ssm:GetParameters'],
         resources: [parameterArn('circle/prod/api/*')],
       }),
+    );
+
+    // Photos: read, write and delete objects in the media bucket only. ListBucket makes a missing
+    // object a 404 (not a 403), so "nothing uploaded yet" is told apart from a real error.
+    api.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
+        resources: [mediaBucket.arnForObjects('*')],
+      }),
+    );
+    api.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [mediaBucket.bucketArn] }),
     );
 
     // Public URL; the app rejects requests without CloudFront's secret origin header.
@@ -154,6 +187,13 @@ export class AppStack extends Stack {
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: apiOriginRequest,
         },
+        // Clean photos only (`media/<id>.jpg`, immutable); raw `uploads/` are never served.
+        '/media/*': {
+          origin: origins.S3BucketOrigin.withOriginAccessControl(mediaBucket),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        },
       },
     });
 
@@ -177,6 +217,7 @@ export class AppStack extends Stack {
     new CfnOutput(this, 'SiteUrl', { value: siteUrl });
     new CfnOutput(this, 'ApiFunctionName', { value: api.functionName });
     new CfnOutput(this, 'WebBucketName', { value: webBucket.bucketName });
+    new CfnOutput(this, 'MediaBucketName', { value: mediaBucket.bucketName });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
   }
 }

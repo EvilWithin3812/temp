@@ -9,6 +9,7 @@ import {
   type FeedSort,
   type NewPostsQuery,
   type Post,
+  type PostMedia,
   type PublicAuthor,
 } from '@circle/shared';
 import type { Clock } from '../../clock';
@@ -16,6 +17,7 @@ import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
+import type { MediaAttacher } from '../media';
 import { transitionPost } from './postState';
 import type { FeedRepository } from './repository';
 import type { FeedPosition, PostPolls, PostRecord, ReplyCounts } from './types';
@@ -23,9 +25,12 @@ import type { FeedPosition, PostPolls, PostRecord, ReplyCounts } from './types';
 /**
  * Community feed posts (docs/TECH.md → Community feed, build steps 1–3). Owned by the feed module.
  * - Anyone signed in posts text with one flair, anonymously or with their enrollment number
- *   (staff and faculty: always anonymous), optionally with a poll (created with the post in one
- *   unit of work; votes go to the polls module). Photos come in a later step.
- * - Reply counts come from the threads module, poll views from the polls module (ports).
+ *   (staff and faculty: always anonymous), optionally with a poll (votes go to the polls module)
+ *   or up to 5 ready photos (media module), never both; either is created with the post in one
+ *   unit of work.
+ * - Reply counts come from the threads module, poll views from the polls module, photo URLs from
+ *   the media module (ports, each one batched per page).
+ * - Deleting a post (author or admin) deletes its photos' files and rows (privacy).
  * - Hot and New orders, 20 per page, keyset cursors; flair and text filters.
  * - Upvotes and saves are idempotent on/off; the author deletes (published → removed).
  * - "New posts ↑" counts published posts newer than the client's newest (step 6).
@@ -37,7 +42,10 @@ export interface FeedService {
   list(viewer: Viewer, query: FeedQueryInput): Promise<FeedPage>;
   /** 404 if unknown or removed. */
   get(viewer: Viewer, postId: string): Promise<Post>;
-  /** With `pollOptions`, the post and its poll (open `pollDays`, default 1) are created together. */
+  /**
+   * With `pollOptions`, the post and its poll (open `pollDays`, default 1) are created together;
+   * with `photoIds`, the post and its photos (see MediaAttacher.attach). 400 for both at once.
+   */
   create(viewer: Viewer, input: CreatePostInput): Promise<Post>;
   /** One final vote (see PostPolls); 404 if the post is unknown or removed. Returns the post with its poll. */
   vote(viewer: Viewer, postId: string, optionId: string): Promise<Post>;
@@ -65,12 +73,18 @@ export interface FeedServiceDeps {
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   replies: ReplyCounts;
   polls: PostPolls;
-  /** Makes a post and its poll one all-or-nothing write. */
+  media: MediaAttacher;
+  /** Makes a post and its poll or photos one all-or-nothing write. */
   transaction: UnitOfWork;
   now: Clock;
 }
 
 const ANONYMOUS: PublicAuthor = { kind: 'anonymous' };
+
+function photosOf(urls: readonly string[] | undefined): PostMedia | undefined {
+  if (!urls?.length) return undefined;
+  return { kind: 'photos', photos: urls.map((url, i) => ({ url, alt: `Photo ${i + 1} of ${urls.length}` })) };
+}
 
 /** The cursor is opaque to clients: base64url JSON of the last post's [sort key, id]. */
 const cursorShape = z.tuple([z.union([z.number(), z.string()]), z.uuid()]);
@@ -98,26 +112,29 @@ function decodeCursor(sort: FeedSort, cursor: string): FeedPosition {
   return { sort, createdAt, id };
 }
 
-export function createFeedService({ repo, accounts, replies, polls, transaction, now }: FeedServiceDeps): FeedService {
+export function createFeedService({ repo, accounts, replies, polls, media, transaction, now }: FeedServiceDeps): FeedService {
   async function toPosts(viewer: Viewer, rows: PostRecord[]): Promise<Post[]> {
     // Anonymous authors are never looked up, so nothing about them can leak into a response.
     const named = rows.filter((r) => !r.anonymous).map((r) => r.authorId);
     const ids = rows.map((r) => r.id);
-    const [profiles, marks, replyCounts, pollViews] = await Promise.all([
+    const [profiles, marks, replyCounts, pollViews, photoUrls] = await Promise.all([
       named.length > 0 ? accounts.getPublicProfiles(named) : Promise.resolve(new Map()),
       repo.marksOf(viewer.authorId, ids),
       replies.countFor(ids),
       polls.viewsFor(viewer, ids),
+      media.urlsFor('post', ids),
     ]);
     return rows.map((r) => {
       const enrollment = r.anonymous ? null : profiles.get(r.authorId)?.enrollment;
       const poll = pollViews.get(r.id);
+      const photos = photosOf(photoUrls.get(r.id));
       return {
         id: r.id,
         flair: r.flair,
         text: r.text,
         createdAt: r.createdAt.toISOString(),
         author: enrollment ? { kind: 'enrollment', enrollment } : ANONYMOUS,
+        ...(photos ? { media: photos } : {}),
         ...(poll ? { poll } : {}),
         replyCount: replyCounts.get(r.id) ?? 0,
         upvotes: r.upvotes,
@@ -140,6 +157,16 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
     const row = await repo.findById(postId);
     if (!row || row.status !== 'published') throw notFound();
     return row;
+  }
+
+  /**
+   * published → removed. Photos go first (files, then rows): if that fails the post is still
+   * published, so deleting it again retries; nothing of a removed post stays in storage.
+   */
+  async function removePost(row: PostRecord): Promise<void> {
+    transitionPost(row.status, 'removed');
+    await media.deleteFor({ purpose: 'post', id: row.id });
+    if (!(await repo.remove(row.id, now()))) throw notFound();
   }
 
   return {
@@ -168,10 +195,11 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
     },
 
     async create(viewer, input) {
-      if (input.imageLabel !== undefined) throw new AppError('invalid', 'Photos come in a later step.');
+      if (input.imageLabel !== undefined) throw new AppError('invalid', 'imageLabel: attach photos with photoIds.');
+      const { pollOptions, photoIds } = input;
+      if (pollOptions && photoIds) throw new AppError('invalid', 'A post can have photos or a poll, not both.');
       const createdAt = now();
-      const { pollOptions } = input;
-      // All or nothing: a failed poll insert rolls the post back too.
+      // All or nothing: a failed poll insert or a photo that can't be used rolls the post back too.
       const row = await transaction.run(async () => {
         const inserted = await repo.insert({
           authorId: viewer.authorId,
@@ -183,6 +211,7 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
           createdAt,
         });
         if (pollOptions) await polls.create(inserted.id, { options: pollOptions, days: input.pollDays ?? 1, createdAt });
+        if (photoIds) await media.attach(viewer.authorId, { purpose: 'post', id: inserted.id }, photoIds);
         return inserted;
       });
       return toPost(viewer, row);
@@ -197,8 +226,7 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
     async remove(viewer, postId) {
       const row = await mustFindPublished(postId);
       if (row.authorId !== viewer.authorId) throw new AppError('forbidden', 'Only the author can delete this post');
-      transitionPost(row.status, 'removed');
-      if (!(await repo.remove(postId, now()))) throw notFound();
+      await removePost(row);
     },
 
     async setUpvote(viewer, postId, on) {
@@ -228,8 +256,7 @@ export function createFeedService({ repo, accounts, replies, polls, transaction,
     async adminRemove(postId) {
       const row = await repo.findById(postId);
       if (!row) throw notFound();
-      transitionPost(row.status, 'removed');
-      if (!(await repo.remove(postId, now()))) throw notFound();
+      await removePost(row);
     },
   };
 }

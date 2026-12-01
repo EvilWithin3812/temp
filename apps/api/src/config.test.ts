@@ -19,6 +19,8 @@ describe('config', () => {
       ORIGIN_VERIFY_SECRET: undefined,
       MICROSOFT_CLIENT_ID: undefined,
       MICROSOFT_CLIENT_SECRET: undefined,
+      MEDIA_BUCKET: undefined,
+      MEDIA_DIR: undefined,
     });
   });
 
@@ -41,7 +43,13 @@ describe('config', () => {
     expect(c.MICROSOFT_CLIENT_SECRET).toBeUndefined();
   });
 
-  const PROD = { ...REQUIRED, NODE_ENV: 'production', PUBLIC_ORIGIN: 'https://circle.example', ORIGIN_VERIFY_SECRET: 's' };
+  const PROD = {
+    ...REQUIRED,
+    NODE_ENV: 'production',
+    PUBLIC_ORIGIN: 'https://circle.example',
+    ORIGIN_VERIFY_SECRET: 's',
+    MEDIA_BUCKET: 'circle-media',
+  };
 
   it('refuses AUTH_MODE=dev in production', () => {
     expect(() => loadConfig({ ...PROD, AUTH_MODE: 'dev' })).toThrow(/AUTH_MODE=dev/);
@@ -53,6 +61,14 @@ describe('config', () => {
     expect(loadConfig(appOnly).DATABASE_URL).toBeUndefined();
     expect(() => loadConfig({ ...PROD, ORIGIN_VERIFY_SECRET: '' })).toThrow(/ORIGIN_VERIFY_SECRET/);
     expect(() => loadConfig({ ...PROD, PUBLIC_ORIGIN: 'http://circle.example' })).toThrow(/PUBLIC_ORIGIN/);
+  });
+
+  it('in production, stores photos in S3 (MEDIA_BUCKET required); elsewhere it is optional', () => {
+    expect(loadConfig(PROD).MEDIA_BUCKET).toBe('circle-media');
+    expect(() => loadConfig({ ...PROD, MEDIA_BUCKET: '' })).toThrow(/MEDIA_BUCKET is required/);
+    const local = loadConfig({ ...REQUIRED, MEDIA_DIR: '/tmp/m' });
+    expect(local.MEDIA_BUCKET).toBeUndefined();
+    expect(local.MEDIA_DIR).toBe('/tmp/m');
   });
 
   it('reads the pool size', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { systemClock } from '../clock';
 import { createMemoryRepositories, createModuleServices } from '../container';
+import { createMemoryObjectStore } from '../modules/media';
 import { createLogger } from '../log';
 import { DEV_ACCOUNTS } from '../modules/accounts';
 import { seedDev, DEV_LISTINGS, DEV_LOST_ITEMS, DEV_MATCHES, DEV_POSTS, DEV_RIDES, istTime } from './devSeed';
@@ -8,7 +9,7 @@ import { seedDev, DEV_LISTINGS, DEV_LOST_ITEMS, DEV_MATCHES, DEV_POSTS, DEV_RIDE
 describe('dev seed', () => {
   it('is idempotent', async () => {
     const repos = createMemoryRepositories();
-    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {} });
+    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {}, objects: createMemoryObjectStore(systemClock) });
     expect(await seedDev(repos, services)).toEqual({
       accounts: 6,
       listings: DEV_LISTINGS.length,
@@ -78,7 +79,7 @@ describe('dev seed', () => {
 
   it('seeds feed posts with upvotes, anonymous unless chosen otherwise', async () => {
     const repos = createMemoryRepositories();
-    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {} });
+    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {}, objects: createMemoryObjectStore(systemClock) });
     await seedDev(repos, services);
     const kabir = await services.accounts.findByEnrollment('E23BBAU0107');
     if (!kabir) throw new Error('missing');
@@ -126,7 +127,7 @@ describe('dev seed', () => {
 
   it('makes active student accounts with a dev oid, a masked email and an author id', async () => {
     const repos = createMemoryRepositories();
-    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {} });
+    const services = createModuleServices(repos, { now: systemClock, log: createLogger('silent'), onRevoked: async () => {}, objects: createMemoryObjectStore(systemClock) });
     await seedDev(repos, services);
     for (const dev of DEV_ACCOUNTS) {
       const account = await repos.accounts.findByOid(`dev:${dev.enrollment}`);

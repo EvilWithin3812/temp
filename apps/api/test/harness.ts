@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { Writable } from 'node:stream';
 import type { Express } from 'express';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose';
@@ -8,6 +11,7 @@ import type { AuthMode } from '../src/config';
 import { createPgExpiringStores, createPgRepositories, createServices } from '../src/container';
 import { createPool } from '../src/db/pool';
 import { createLogger } from '../src/log';
+import { createDiskObjectStore } from '../src/modules/media';
 import { BENNETT_TENANT_ID, createMicrosoftClient, MICROSOFT_ISSUER } from '../src/modules/auth/microsoft';
 import { testEnv } from './env';
 
@@ -104,15 +108,19 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
   const ms = await createFakeMicrosoft();
   const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'off' } as const;
   const repos = createPgRepositories({ identity: identityPool, content: contentPool });
+  // Photos as on localhost: files in a temp folder, the dev upload route and `/media/*`.
+  const mediaDir = mkdtempSync(path.join(tmpdir(), 'circle-media-'));
+  const objects = createDiskObjectStore(mediaDir, clock.now);
   const services = createServices({
     repos,
     stores,
     microsoft: opts.microsoft === false ? null : ms.client,
     config,
+    objects,
     log,
     now: clock.now,
   });
-  const app: Express = createApp({ config, services, rateLimits: stores.rateLimits, log });
+  const app: Express = createApp({ config, services, rateLimits: stores.rateLimits, localMedia: objects, log });
 
   /** GET /api/auth/microsoft/start, returning what the browser and Microsoft would see. */
   async function start() {
@@ -165,6 +173,8 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
     ownerPool,
     repos,
     services,
+    /** The temp folder photos are stored in. */
+    mediaDir,
     accounts: services.accounts,
     auth: services.auth,
     logLines,
@@ -178,7 +188,8 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
     signUpActive,
     async reset() {
       await ownerPool.query(
-        `TRUNCATE content.dm_reads, content.dm_messages, content.dm_conversations, content.listings,
+        `TRUNCATE content.post_media, content.listing_photos, content.media,
+                  content.dm_reads, content.dm_messages, content.dm_conversations, content.listings,
                   content.match_requests, content.matches, content.ride_requests, content.rides,
                   content.lost_item_photos, content.lost_items, content.notifications,
                   content.poll_votes, content.poll_options, content.polls,
@@ -192,6 +203,7 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
     },
     async close() {
       await Promise.all([identityPool.end(), contentPool.end(), ownerPool.end()]);
+      rmSync(mediaDir, { recursive: true, force: true });
     },
   };
 }

@@ -55,6 +55,14 @@ import {
   type MarketService,
 } from './modules/market';
 import {
+  createMediaService,
+  createMemoryMediaRepository,
+  createPgMediaRepository,
+  type MediaRepository,
+  type MediaService,
+  type ObjectStore,
+} from './modules/media';
+import {
   createMemoryNotificationsRepository,
   createNotificationsService,
   createPgNotificationsRepository,
@@ -100,8 +108,9 @@ export interface Repositories {
   threads: ThreadsRepository;
   polls: PollsRepository;
   notifications: NotificationsRepository;
+  media: MediaRepository;
   chat: ChatRepository;
-  /** Writes across content repositories as one unit (a post and its poll). */
+  /** Writes across content repositories as one unit (a post and its poll or photos, a listing and its photos). */
   transaction: UnitOfWork;
 }
 
@@ -116,6 +125,7 @@ export interface ModuleServices {
   threads: ThreadsService;
   polls: PollsService;
   notifications: NotificationsService;
+  media: MediaService;
   chat: ChatService;
 }
 
@@ -144,14 +154,24 @@ export interface ExpiringStores {
  * through its `ReplyCounts` and `PostPolls` ports, which the threads and polls services satisfy.
  * Notifications: threads sends through its `NotificationSender`; it reads posts through the same
  * `PostLookup` and ended polls through its `EndedPolls` port (the polls service). It imports none of them.
+ * Photos: the feed and market attach, show and delete them through media's `MediaAttacher` (the
+ * media service), inside their own unit of work; media stores files in `objects` (S3 or local).
  */
 export function createModuleServices(
   repos: Repositories,
-  opts: { now: Clock; log: Logger; onRevoked: (accountId: string) => Promise<void> },
+  opts: { now: Clock; log: Logger; onRevoked: (accountId: string) => Promise<void>; objects: ObjectStore },
 ): ModuleServices {
   const accounts = createAccountsService({ repo: repos.accounts, now: opts.now, onRevoked: opts.onRevoked });
   const dms = createDmDirectory({ repo: repos.chat, now: opts.now });
-  const market = createMarketService({ repo: repos.market, accounts, dms, now: opts.now });
+  const media = createMediaService({ repo: repos.media, objects: opts.objects, now: opts.now });
+  const market = createMarketService({
+    repo: repos.market,
+    accounts,
+    dms,
+    media,
+    transaction: repos.transaction,
+    now: opts.now,
+  });
   const sports = createSportsService({ repo: repos.sports, accounts, dms, now: opts.now });
   const rides = createRidesService({ repo: repos.rides, accounts, dms, now: opts.now });
   const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, now: opts.now });
@@ -164,6 +184,7 @@ export function createModuleServices(
     accounts,
     replies: threads,
     polls,
+    media,
     transaction: repos.transaction,
     now: opts.now,
   });
@@ -176,7 +197,7 @@ export function createModuleServices(
     accounts,
     now: opts.now,
   });
-  return { accounts, market, sports, rides, lostFound, feed, threads, polls, notifications, chat };
+  return { accounts, market, sports, rides, lostFound, feed, threads, polls, notifications, media, chat };
 }
 
 /** Everything the app needs: the modules plus auth (on the given sessions and sign-in flows). */
@@ -186,6 +207,8 @@ export function createServices(deps: {
   /** Null when Microsoft isn't configured: sign-in then answers 503. */
   microsoft: MicrosoftClient | null;
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
+  /** Where photos are stored (`createMediaStorage`: S3, or a local folder in dev). */
+  objects: ObjectStore;
   log: Logger;
   now: Clock;
 }): Services {
@@ -193,6 +216,7 @@ export function createServices(deps: {
   const modules = createModuleServices(deps.repos, {
     now: deps.now,
     log: deps.log,
+    objects: deps.objects,
     onRevoked: (accountId) => sessions.destroyAll(accountId),
   });
   const auth = createAuthService({
@@ -211,7 +235,8 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
   const content = createDb(pools.content);
   return {
     accounts: createPgAccountsRepository(pools.identity),
-    market: createPgMarketRepository(pools.content),
+    // On the shared `Db`, so a listing and its photos are one transaction.
+    market: createPgMarketRepository(content),
     sports: createPgSportsRepository(pools.content),
     rides: createPgRidesRepository(pools.content),
     lostFound: createPgLostFoundRepository(pools.content),
@@ -219,6 +244,7 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
     threads: createPgThreadsRepository(content),
     polls: createPgPollsRepository(content),
     notifications: createPgNotificationsRepository(content),
+    media: createPgMediaRepository(content),
     chat: createPgChatRepository(pools.content),
     transaction: content,
   };
@@ -235,6 +261,7 @@ export function createMemoryRepositories(): Repositories {
     threads: createMemoryThreadsRepository(),
     polls: createMemoryPollsRepository(),
     notifications: createMemoryNotificationsRepository(),
+    media: createMemoryMediaRepository(),
     chat: createMemoryChatRepository(),
     transaction: memoryUnitOfWork,
   };

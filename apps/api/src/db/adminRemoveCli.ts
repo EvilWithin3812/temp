@@ -4,6 +4,7 @@ import { systemClock } from '../clock';
 import { loadConfig } from '../config';
 import { createModuleServices, createPgRepositories } from '../container';
 import { createLogger } from '../log';
+import { createMediaStorage } from '../modules/media';
 import { ADMIN_REMOVE_USAGE, parseAdminRemoveArgs, runAdminRemove } from './adminRemove';
 import { createPool } from './pool';
 
@@ -20,7 +21,13 @@ const contentPool = createPool(config.CONTENT_DATABASE_URL);
 try {
   const repos = createPgRepositories({ identity: contentPool, content: contentPool });
   // Removing content never suspends anyone, so there are no sessions to revoke.
-  const services = createModuleServices(repos, { now: systemClock, log: createLogger(), onRevoked: async () => {} });
+  const services = createModuleServices(repos, {
+    now: systemClock,
+    log: createLogger(),
+    onRevoked: async () => {},
+    // The API's photo storage (S3 with MEDIA_BUCKET, else MEDIA_DIR): removing a post deletes its photos.
+    objects: createMediaStorage(config, systemClock).objects,
+  });
   const result = await runAdminRemove(services, cmd);
   if (result.ok) console.warn(result.message);
   else {

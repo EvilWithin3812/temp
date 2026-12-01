@@ -8,3 +8,4 @@ export * from './sports';
 export * from './plans';
 export * from './me';
 export * from './auth';
+export * from './media';
