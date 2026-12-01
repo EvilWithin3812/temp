@@ -24,7 +24,8 @@ interface TestingAsProps {
  */
 export function TestingAs(props: TestingAsProps) {
   const url = liveApiUrl();
-  if (!url) return null;
+  // Never in a production build: the live site has no dev accounts.
+  if (!url || !import.meta.env.DEV) return null;
   return <TestingAsPicker url={url} {...props} />;
 }
 
