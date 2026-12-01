@@ -1,11 +1,25 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreatePostInput, CreateReplyInput, Post, Reply } from '@circle/shared';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import type { CreatePostInput, CreateReplyInput, FeedPage, Post, Reply } from '@circle/shared';
 import { useApi, type FeedQuery, type PostAction, type ReplySort } from '../../api';
 import { qk } from '../queryKeys';
 
+/** The feed, 20 posts per page. `fetchNextPage` loads the next 20 (from the last page's cursor). */
 export function useFeed(query: FeedQuery) {
   const api = useApi();
-  return useQuery({ queryKey: qk.feed(query), queryFn: () => api.feed.list(query) });
+  return useInfiniteQuery({
+    queryKey: qk.feed(query),
+    queryFn: ({ pageParam }) => api.feed.list(query, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
+type FeedCache = InfiniteData<FeedPage, string | undefined>;
+
+/** Apply `edit` to the posts of every loaded page of every cached feed. */
+function editFeedPages(posts: (list: Post[]) => Post[]) {
+  return (data: FeedCache | undefined): FeedCache | undefined =>
+    data && { ...data, pages: data.pages.map((page) => ({ ...page, posts: posts(page.posts) })) };
 }
 
 export function usePost(postId: string) {
@@ -23,7 +37,7 @@ function usePostCacheWriter() {
   const qc = useQueryClient();
   return (post: Post) => {
     qc.setQueryData(qk.post(post.id), post);
-    qc.setQueriesData<Post[]>({ queryKey: qk.feed() }, (list) => list?.map((p) => (p.id === post.id ? post : p)));
+    qc.setQueriesData<FeedCache>({ queryKey: qk.feed() }, editFeedPages((list) => list.map((p) => (p.id === post.id ? post : p))));
   };
 }
 
@@ -48,7 +62,7 @@ export function usePostAction() {
   return useMutation({
     mutationFn: ({ postId, action }: { postId: string; action: PostAction }) => api.feed.act(postId, action),
     onSuccess: (_, { postId, action }) => {
-      if (action !== 'save') qc.setQueriesData<Post[]>({ queryKey: qk.feed() }, (list) => list?.filter((p) => p.id !== postId));
+      if (action !== 'save') qc.setQueriesData<FeedCache>({ queryKey: qk.feed() }, editFeedPages((list) => list.filter((p) => p.id !== postId)));
     },
   });
 }

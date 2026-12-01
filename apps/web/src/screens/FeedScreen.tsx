@@ -1,21 +1,27 @@
 import { useCallback, useDeferredValue, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import type { Post } from '@circle/shared';
-import { BigTitle, Button, EmptyState, Icon, IconButton, Logo, Screen, TopBar } from '../ui';
-import { feedHeading, parseFlair, type FeedFlair } from '../features/feed/feedParams';
+import type { FeedSort, Post } from '@circle/shared';
+import { BigTitle, Button, EmptyState, Icon, IconButton, Logo, Screen, Segmented, TopBar } from '../ui';
+import { feedHeading, parseFlair, parseSort, type FeedFlair } from '../features/feed/feedParams';
 import { useFeed, useMarkNotificationsRead, useNotifications } from '../features/feed/hooks';
 import { NotificationsPanel } from '../features/feed/NotificationsPanel';
 import { PostCard, PostCardSkeleton } from '../features/feed/PostCard';
 import { PostMenu } from '../features/feed/PostMenu';
 import { FlairSheet } from '../features/feed/FlairSheet';
+import { LoadMore } from '../features/feed/LoadMore';
 import s from '../features/feed/Feed.module.css';
 
 /** At most one overlay is open at a time. */
 type FeedOverlay = { kind: 'none' } | { kind: 'flairs' } | { kind: 'notifications' } | { kind: 'post_menu'; post: Post };
 const NONE: FeedOverlay = { kind: 'none' };
+const SORT_OPTIONS = [
+  { value: 'hot', label: 'Hot' },
+  { value: 'new', label: 'New' },
+] as const;
 
 export function FeedScreen() {
   const [params, setParams] = useSearchParams();
+  const sort = parseSort(params.get('sort'));
   const flair = parseFlair(params.get('flair'));
   const q = params.get('q') ?? '';
   const [searchOpen, setSearchOpen] = useState(q !== '');
@@ -24,13 +30,15 @@ export function FeedScreen() {
   const close = useCallback(() => setOverlay(NONE), [setOverlay]);
 
   const deferredQ = useDeferredValue(q.trim());
-  const feed = useFeed({ flair, q: deferredQ || undefined });
+  const feed = useFeed({ sort, flair, q: deferredQ || undefined });
+  // Hot order can shift between pages (an upvote removed), so the same post may come twice.
+  const posts = feed.data && uniqueById(feed.data.pages.flatMap((page) => page.posts));
   const notifications = useNotifications();
   const markRead = useMarkNotificationsRead();
   const unread = notifications.data?.filter((n) => !n.read).length ?? 0;
   const heading = feedHeading(flair);
 
-  const setParam = (key: 'flair' | 'q', value: string | null) =>
+  const setParam = (key: 'sort' | 'flair' | 'q', value: string | null) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -76,6 +84,14 @@ export function FeedScreen() {
 
         <div className={s.titleBlock}>
           <BigTitle>{heading.title}</BigTitle>
+          <div className={s.sort}>
+            <Segmented<FeedSort>
+              label="Sort posts"
+              options={SORT_OPTIONS}
+              value={sort}
+              onChange={(next) => setParam('sort', next === 'hot' ? null : next)}
+            />
+          </div>
           <button type="button" className={s.flairButton} aria-haspopup="dialog" onClick={() => setOverlay({ kind: 'flairs' })}>
             {heading.sub}
             <span className="visually-hidden">, change flair</span>
@@ -105,21 +121,24 @@ export function FeedScreen() {
             <PostCardSkeleton />
             <PostCardSkeleton />
           </div>
-        ) : feed.isError ? (
+        ) : !posts ? (
           <div className={s.error} role="alert">
             Couldn't load posts.
             <Button variant="secondary" size="sm" onClick={() => void feed.refetch()}>Try again</Button>
           </div>
-        ) : feed.data.length === 0 ? (
+        ) : posts.length === 0 ? (
           <EmptyState>Quiet here. Nothing matches yet.</EmptyState>
         ) : (
-          <ul className={s.list} aria-label="Posts">
-            {feed.data.map((post) => (
-              <li key={post.id}>
-                <PostCard post={post} onMore={(p) => setOverlay({ kind: 'post_menu', post: p })} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className={s.list} aria-label="Posts">
+              {posts.map((post) => (
+                <li key={post.id}>
+                  <PostCard post={post} onMore={(p) => setOverlay({ kind: 'post_menu', post: p })} />
+                </li>
+              ))}
+            </ul>
+            {feed.hasNextPage && <LoadMore loading={feed.isFetchingNextPage} onLoad={() => void feed.fetchNextPage()} />}
+          </>
         )}
       </main>
 
@@ -135,4 +154,9 @@ export function FeedScreen() {
       <PostMenu post={overlay.kind === 'post_menu' ? overlay.post : null} onClose={close} />
     </Screen>
   );
+}
+
+function uniqueById(posts: Post[]): Post[] {
+  const seen = new Set<string>();
+  return posts.filter((p) => !seen.has(p.id) && seen.add(p.id));
 }

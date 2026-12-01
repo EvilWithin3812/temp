@@ -20,6 +20,26 @@ export type FlairId = (typeof FLAIRS)[number]['id'];
 
 export const flairLabel = (id: FlairId): string => FLAIRS.find((f) => f.id === id)?.label ?? id;
 
+/** Feed order: Hot (default) or New. */
+export const FEED_SORTS = ['hot', 'new'] as const;
+export const feedSort = z.enum(FEED_SORTS);
+export type FeedSort = z.infer<typeof feedSort>;
+
+/** Posts per feed page ("load more" fetches the next 20). */
+export const FEED_PAGE_SIZE = 20;
+
+/** Seconds of age worth one 10× in upvotes (12.5 hours), as in Reddit's hot ranking. */
+const HOT_DECAY_SECONDS = 45_000;
+
+/**
+ * Hot score: upvotes against age. Newer posts start higher, so old ones sink without ever being
+ * recalculated; only an upvote changes a post's score. Same formula in the mock and the backend.
+ */
+export function hotScore(upvotes: number, createdAt: Date | string): number {
+  const seconds = new Date(createdAt).getTime() / 1000;
+  return Math.log10(Math.max(upvotes, 1)) + seconds / HOT_DECAY_SECONDS;
+}
+
 export const POST_MAX_LENGTH = 500;
 export const POLL_MIN_OPTIONS = 2;
 export const POLL_MAX_OPTIONS = 4;
@@ -56,6 +76,10 @@ export const post = z.object({
   isMine: z.boolean(),
 });
 export type Post = z.infer<typeof post>;
+
+/** One page of the feed. `nextCursor` is opaque: pass it back to get the next page; null at the end. */
+export const feedPage = z.object({ posts: z.array(post), nextCursor: z.string().nullable() });
+export type FeedPage = z.infer<typeof feedPage>;
 
 export const createPostInput = z
   .object({

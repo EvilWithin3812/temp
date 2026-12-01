@@ -1,6 +1,6 @@
 import {
-  compareMatches, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
-  type JoinRequest, type Listing, type LostItem, type Match, type Me, type Post, type PublicAuthor, type Reply, type Ride,
+  compareMatches, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type Me, type Post, type PublicAuthor, type Reply, type Ride,
 } from '@circle/shared';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
@@ -162,6 +162,19 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       reader.onerror = () => reject(new ApiError('invalid', "Couldn't read the photo."));
       reader.readAsDataURL(blob);
     });
+
+  // ---- Feed order and paging: Hot or New, 20 per page, cursor = the last post's (key, id) ----
+  type Keyed = { row: PostRow; key: number };
+  const sortKey = (row: PostRow, sort: FeedSort) =>
+    sort === 'hot' ? hotScore(row.upvotes, row.createdAt) : new Date(row.createdAt).getTime();
+  const toCursor = ({ row, key }: Keyed) => `${key}|${row.id}`;
+  /** Strictly after the cursor in feed order (key desc, then id desc), so pages never repeat a post. */
+  const isAfter = (cursor: string | undefined) => {
+    if (!cursor) return () => true;
+    const [rawKey, id] = cursor.split('|');
+    const key = Number(rawKey);
+    return (k: Keyed) => k.key < key || (k.key === key && k.row.id < id!);
+  };
 
   const findPost = (postId: string) => {
     const row = db.posts.find((p) => p.id === postId);
@@ -357,15 +370,18 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     feed: {
-      list: ({ flair, q }) => {
+      list: ({ sort, flair, q }, cursor) => {
         const needle = q?.trim().toLowerCase();
-        const posts = db.posts
+        const keyed = db.posts
           .filter((p) => !db.hiddenPostIds.has(p.id))
           .filter((p) => flair === 'all' || p.flair === flair)
           .filter((p) => !needle || p.text.toLowerCase().includes(needle))
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .map(toPost);
-        return wait(posts);
+          .map((row) => ({ row, key: sortKey(row, sort) }))
+          .sort((a, b) => b.key - a.key || (a.row.id < b.row.id ? 1 : -1))
+          .filter(isAfter(cursor));
+        const page = keyed.slice(0, FEED_PAGE_SIZE);
+        const nextCursor = keyed.length > FEED_PAGE_SIZE ? toCursor(page.at(-1)!) : null;
+        return wait({ posts: page.map(({ row }) => toPost(row)), nextCursor });
       },
       get: (postId) => {
         const row = db.posts.find((p) => p.id === postId);

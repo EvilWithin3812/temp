@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { createMockApi } from './index';
 
+describe('mock feed order and paging', () => {
+  const ids = (page: { posts: { id: string }[] }) => page.posts.map((p) => p.id);
+
+  it('Hot ranks upvotes against age; New is newest first', async () => {
+    const api = createMockApi({ signedIn: true });
+    expect(ids(await api.feed.list({ sort: 'hot', flair: 'all' }))).toEqual(['p2', 'p1', 'p5', 'p3', 'p4']);
+    expect(ids(await api.feed.list({ sort: 'new', flair: 'all' }))).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
+  });
+
+  it.each(['hot', 'new'] as const)('pages 20 at a time without repeats (%s)', async (sort) => {
+    const api = createMockApi({ signedIn: true });
+    for (let i = 0; i < 25; i++) await api.feed.create({ flair: 'meme', text: `post ${i}`, anonymous: true });
+    const first = await api.feed.list({ sort, flair: 'all' });
+    expect(first.posts).toHaveLength(20);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await api.feed.list({ sort, flair: 'all' }, first.nextCursor!);
+    expect(second.posts).toHaveLength(10);
+    expect(second.nextCursor).toBeNull();
+    expect(new Set([...ids(first), ...ids(second)]).size).toBe(30);
+  });
+});
+
 describe('mock API privacy', () => {
   it('never returns an email in feed content', async () => {
     const api = createMockApi({ signedIn: true });
-    const posts = await api.feed.list({ flair: 'all' });
+    const { posts } = await api.feed.list({ sort: 'new', flair: 'all' });
     expect(JSON.stringify(posts)).not.toMatch(/@bennett\.edu\.in/);
     const replies = await api.feed.replies('p5', 'top');
     expect(JSON.stringify(replies)).not.toMatch(/@/);

@@ -1,6 +1,6 @@
 import type {
   ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, DmMessage, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
+  CreateReplyInput, CreateRideInput, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
   Reply, Ride, FlairId, Visibility,
 } from '@circle/shared';
 
@@ -19,7 +19,7 @@ export type MicrosoftSignIn =
   | { kind: 'redirect'; url: string }
   | { kind: 'simulated'; pick(account: string): Promise<SignInResult> };
 
-export type FeedQuery = { flair: FlairId | 'all'; q?: string };
+export type FeedQuery = { sort: FeedSort; flair: FlairId | 'all'; q?: string };
 export type ReplySort = 'top' | 'newest';
 export type PostAction = 'save' | 'show_less' | 'block' | 'report';
 
@@ -40,7 +40,8 @@ export interface CircleApi {
     signOutEverywhere(): Promise<void>;
   };
   feed: {
-    list(query: FeedQuery): Promise<Post[]>;
+    /** One page (20) in Hot or New order. Pass the last page's `nextCursor` to get the next one. */
+    list(query: FeedQuery, cursor?: string): Promise<FeedPage>;
     get(postId: string): Promise<Post>;
     create(input: CreatePostInput): Promise<Post>;
     toggleUpvote(postId: string): Promise<Post>;

@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { createMockApi } from '../api/mock';
 import { renderApp } from '../test/render';
 
 const posts = () => within(screen.getByRole('list', { name: 'Posts' })).getAllByRole('article');
@@ -8,7 +9,7 @@ describe('Feed', () => {
   it('renders posts with flair, author and counts', async () => {
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Campus' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Everything · newest first/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Everything/ })).toBeInTheDocument();
     await screen.findByRole('list', { name: 'Posts' });
     expect(posts()).toHaveLength(5);
 
@@ -24,10 +25,33 @@ describe('Feed', () => {
     expect(screen.getByRole('img', { name: 'Photo: Earbuds case, library stairs' })).toBeInTheDocument();
   });
 
+  it('opens on Hot; New sorts newest first and goes in the URL', async () => {
+    const { user, router } = renderApp();
+    await screen.findByRole('list', { name: 'Posts' });
+    expect(screen.getByRole('radio', { name: 'Hot' })).toHaveAttribute('aria-checked', 'true');
+    expect(posts()[0]).toHaveTextContent('Made a one-page summary');
+
+    await user.click(screen.getByRole('radio', { name: 'New' }));
+    expect(router.state.location.search).toBe('?sort=new');
+    await waitFor(() => expect(posts()[0]).toHaveTextContent('Best late-night food'));
+  });
+
+  it('shows 20 posts, then loads the next 20', async () => {
+    const api = createMockApi({ signedIn: true });
+    for (let i = 0; i < 25; i++) await api.feed.create({ flair: 'meme', text: `Filler post ${i}`, anonymous: true });
+    const { user } = renderApp({ api });
+    await screen.findByRole('list', { name: 'Posts' });
+    expect(posts()).toHaveLength(20);
+
+    await user.click(screen.getByRole('button', { name: 'Load more posts' }));
+    await waitFor(() => expect(posts()).toHaveLength(30));
+    expect(screen.queryByRole('button', { name: 'Load more posts' })).not.toBeInTheDocument();
+  });
+
   it('filters by flair from the flair sheet', async () => {
     const { user, router } = renderApp();
     await screen.findByRole('list', { name: 'Posts' });
-    await user.click(screen.getByRole('button', { name: /Everything · newest first/ }));
+    await user.click(screen.getByRole('button', { name: /Everything/ }));
     const sheet = screen.getByRole('dialog', { name: 'Flairs' });
     await user.click(within(sheet).getByRole('button', { name: 'Food' }));
 
