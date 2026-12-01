@@ -30,8 +30,9 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   to 5 photos **or** 1 video **or** a poll (2–4 options).
 - **Thread:**
   - Replies sorted by Top or Newest, Instagram style: reply to anyone, shown flat under the
-    first-level reply with "replying to Anon 5".
-  - Per-thread labels (Anon 1, Anon 2…), and **OP** for the original poster.
+    first-level reply with "replying to Anonymous".
+  - Anonymous repliers are all just **Anonymous** (no Anon 1, Anon 2: nobody can tell two
+    anonymous people apart), and **OP** for the original poster.
   - The reply box has a small **Anonymous** switch, on by default, with a warning when it's off.
 - **Explore:** Rides · Buy & Sell · Sports · Lost & Found.
   - **Rides:** time-first cards; **Ask for a seat** opens a DM with the owner, who accepts (seats
@@ -79,7 +80,7 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   filters work on both. 20 posts at a time, more as you scroll. When new posts arrive, a
   **New posts ↑** button appears (the feed never jumps while you read).
 - **Replies:** Instagram style. Reply to the post or to any reply, without limit; on screen it
-  stays flat under the first-level reply, each reply showing "replying to Anon 5". Text only,
+  stays flat under the first-level reply, each reply showing "replying to Anonymous". Text only,
   500 characters. You can delete your own reply (it shows "deleted"; replies under it stay).
 - **Upvotes:** posts and replies, one per person, tap again to remove. No downvotes. Counts shown.
 - **Polls:** 2–4 options; open 1, 3 or 7 days (default 1). One vote, final. You see results after
@@ -126,7 +127,7 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
 |---|---|---|---|
 | Feed posts and polls | Anonymous | Per post | "Anonymous", or the enrollment number ✓ |
 | Poll votes | Private | No | Totals only, after voting |
-| Thread replies | Anonymous | Per reply | Anon N (resets per thread), OP, or the enrollment number ✓ |
+| Thread replies | Anonymous | Per reply | Anonymous, OP, or the enrollment number ✓ |
 | Lost & Found | Anonymous | Yes (staff: no) | "Anonymous", or the enrollment number ✓. In the reply chat: "Anonymous", or first name + enrollment number; the poster sees the replier's first name |
 | **Buy & Sell** | **Enrollment number** | **No** | The enrollment number ✓ |
 | Rides, matches, plans, chat | First name | Choose the profile fields shown | First name and allowed fields |

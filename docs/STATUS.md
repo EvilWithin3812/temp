@@ -15,8 +15,13 @@ Each developer's Claude updates **only its own section** at the end of a session
   `identity.sessions`, `identity.sign_in_flows`, `identity.rate_limits` (migration `010`,
   `circle_identity` only). Rate-limit keys hold SHA-256 of the IP or account id. Expired rows are
   swept on each sign-in. `ioredis` and `REDIS_URL` are gone; CI no longer starts Redis.
-- Blocked on Ansh: Microsoft client ID and secret into SSM; then the owners merge to `main`
-  (first deploy); then the Microsoft redirect URI.
+- Done: Microsoft client ID and secret are in SSM, so every value the live site needs is there.
+- Design pass, screen by screen (Ansh's calls): sign-in says "Currently for Bennett accounts
+  only." and has no prototype label; Hot | New and Top | Newest are compact (`Segmented compact`);
+  Save is a bookmark on each post (••• only on your own, for Delete); smaller reply cards.
+- Decided (TECH.md decision 26): anonymous repliers are always just "Anonymous", no Anon N.
+  Migration `011` drops `content.thread_labels`; `anon_label` is gone from `PublicAuthor`.
+- Blocked on Ansh: the owners merge to `main` (first deploy); then the Microsoft redirect URI.
 - Notes for Nitesh: run `npm install` and `npm run db:migrate`. Redis isn't needed any more
   (`brew services stop redis` is fine). Unit tests use `createMemoryExpiringStores(now)`; the
   Postgres harness has `clock.advance`.

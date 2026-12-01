@@ -129,7 +129,7 @@ hosting config is added in the hosting step of the build order, not before.
   `002_market_dm.sql` (listings and DM tables in `content`), `003_sports.sql` (matches, join
   requests; DMs get a subject), `004_rides.sql` (rides, seat requests, ride DMs) and
   `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs) and `006_feed.sql`
-  (feed posts, upvotes, saves), `007_threads.sql` (replies, reply upvotes, thread labels),
+  (feed posts, upvotes, saves), `007_threads.sql` (replies, reply upvotes; its thread labels are dropped by `011`),
   `008_polls.sql` (polls, options, votes) and `009_notifications.sql` (the bell).
 - **Photos (Lost & Found):** one JPEG per post, stored in Postgres (`content.lost_item_photos`,
   max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
@@ -145,7 +145,7 @@ Each one changes only through its owning module. Store the state as a single `st
 |---|---|
 | Account | `unverified → active ⇄ suspended`; any → `deactivated` (terminal). Owner: `apps/api/src/modules/accounts/accountMachine.ts`. No `reverify_due`: the fixed 30-day session forces a fresh Microsoft sign-in |
 | Post | `published → removed` (author deletes, or an admin with `npm run admin:remove`). No reports for now; `reported`/`hidden` come back with Report. Hot score is a derived column (updated on upvote), not a state. Owner: `apps/api/src/modules/feed/postState.ts` |
-| Reply | `published → removed` (author deletes, or an admin; shows "deleted", children stay; can still be answered, not upvoted). Anon N labels are per thread, assigned once under a lock. Owner: `apps/api/src/modules/threads/replyState.ts` |
+| Reply | `published → removed` (author deletes, or an admin; shows "deleted", children stay; can still be answered, not upvoted). Anonymous repliers carry no label. Owner: `apps/api/src/modules/threads/replyState.ts` |
 | Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `apps/api/src/modules/polls/pollState.ts` |
 | Media upload | `requested` (upload link issued) `→ uploaded → ready`; videos from phones that can't compress: `uploaded → processing → ready / failed`. A post publishes only with `ready` media; `requested` older than 24 h is cleaned up. Owner: `media` (planned) |
 | Notification | `unread → read` (bell opened; stored as `read_at`). Created for a reply to my post or my reply (one per reply, never for my own) and, once, when my poll ends (lazily, when I open the bell). Owner: `apps/api/src/modules/notifications/notificationState.ts` |
@@ -225,19 +225,20 @@ feed. Endpoints are added to this doc as each step is built.
 
 - **Modules** (new files only; other modules use their public interfaces):
   - `feed`: posts, flairs, Hot/New, upvotes, saves, delete, admin remove.
-  - `threads`: replies, "replying to", Anon N / OP labels, reply upvotes.
+  - `threads`: replies, "replying to", OP, reply upvotes.
   - `polls`: options, one final vote, results after voting.
   - `media`: upload links, media records, the video fallback. Shared with Lost & Found later.
   - `notifications`: the bell. Other modules (rides, sports) can send through it later.
   - `http/rateLimit`: becomes **per account** (Postgres), reusable by every module.
 - **Tables** (schema `content`, author ids only, migrations `006` and up):
   `posts`, `post_media`, `post_upvotes`, `post_saves`, `replies`, `reply_upvotes`,
-  `thread_labels`, `polls`, `poll_options`, `poll_votes`, `notifications`, `media_uploads`.
+  `polls`, `poll_options`, `poll_votes`, `notifications`, `media_uploads`.
 - **Techniques:**
   - **Anonymity by database role:** feed code runs as `circle_content`, which can't read
     `identity`. Enrollment numbers (non-anonymous posts) come only from `accounts.getPublicProfiles`.
-  - **Stable Anon labels:** `thread_labels (post_id, author_id, label)` assigns Anon N on a
-    person's first reply in a thread, under a lock, so numbers never shift. The post author is OP.
+  - **No Anon labels:** every anonymous reply shows just "Anonymous" (the post author's shows OP).
+    The old per-thread Anon N labels were dropped (migration `011`), so readers can't tell two
+    anonymous people apart or follow one person through a thread.
   - **Hot score:** Reddit-style (upvotes against age), stored on the post and updated on upvote,
     so the feed is one indexed query.
   - **Cursor paging:** "load more" passes the last post's (score or time, id), so no duplicates
@@ -273,7 +274,7 @@ feed. Endpoints are added to this doc as each step is built.
 | `DELETE /api/feed/posts/:id/replies/:replyId` | → 204 | Author only (403); `published → removed`, children stay |
 | `PUT` · `DELETE /api/feed/posts/:id/replies/:replyId/upvote` | → `Reply` | Idempotent; same 300/h budget as post upvotes; 404 on a deleted reply |
 
-- **Modules:** `feed` (posts, the vote route), `threads` (replies, labels), `polls` (options, votes,
+- **Modules:** `feed` (posts, the vote route), `threads` (replies), `polls` (options, votes,
   views). They talk through ports wired in `container.ts` (`PostLookup`, `ReplyCounts`,
   `PostPolls`), never each other's tables. A post and its poll are created in one transaction
   (`db/transaction.ts`, a unit of work that repositories join).
@@ -380,3 +381,4 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 23 | Videos: the phone makes a 720p copy and uploads only that; phones that can't send the original (max 1 GB) and a Lambda makes the copy |
 | 24 | Rate limits are per account (not per IP), shared by every module |
 | 25 | No Redis (2026-12-02): sessions, sign-in flows and rate limits live in Postgres (`identity` schema, `circle_identity` only), one fewer hosted service. Rate-limit keys store hashes, never a raw IP or account id |
+| 26 | Anonymous repliers are always just "Anonymous": no per-thread Anon N labels (2026-12-02), so nobody can tell two anonymous people apart. OP stays |
