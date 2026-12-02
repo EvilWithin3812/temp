@@ -4,6 +4,16 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-03 (private admin page and metrics; built, not pushed)**
+- Done: `/admin` for Ansh and Nitesh (TECH.md decision 29): Overview, People, Activity, System tabs,
+  mobile-first. Activity counters (`stats.counts`, migration `015`, history backfilled), active-user
+  marks, `/api/admin/*` (exact 404 for non-admins), AWS numbers, alarms, 5-minute health check, 09:00
+  daily summary email. Privacy: never who did what (tests grep the code for author links).
+- Before it works live: set `ADMIN_ACCOUNT_IDS` in SSM, subscribe both emails to `circle-alerts`,
+  create the Circle budget (one-time, needs Ansh's OK), then push and merge.
+- Notes for Nitesh: run `npm install && npm run db:migrate` (015). When you add a feature, add its
+  metric to `STAT_METRICS` and call `stats.count(...)` (TECH.md → Admin page and metrics).
+
 **2026-12-02 (photos, videos, sharing)**
 - Done: shared `media` module (migrations `012`, `014`): photos for feed posts and Buy & Sell
   (phone shrinks, server strips metadata, S3 + CloudFront `/media/*`, 15/day), videos for feed

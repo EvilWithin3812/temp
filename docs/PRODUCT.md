@@ -123,6 +123,10 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
 - **Parts:** floating nav pill and Create menu · sheets with a grabber · chips · segmented
   controls · switches · −/+ steppers · upvote pill · ink toast · cobalt verified check.
 
+## Admin page
+
+Private page at `/admin`, only for Ansh and Nitesh (others see the normal "page not found"). Mobile-first, four tabs: **Overview** (accounts, new, active, posts, errors, database, AWS cost, a sign-ups and active chart), **People** (who signed up: search, students or staff & faculty, course, batch, joined and last-seen dates), **Activity** (totals for every feature, top flairs, busiest hours, most used feature), **System** (health, speed, traffic, storage, cost, alerts, admin visits). Ranges: Today, 7d, 30d, 6m, All, with ▲/▼ vs the period before. Email alerts and a 9:00 daily summary go to both admins. It never shows who posted, replied or voted.
+
 ## Privacy
 
 - **Shared links (decision 28):** a shared post's link preview shows its flair, first ~100 characters and first photo or video cover to anyone who has the link, never who wrote it. Everything else (the full post, replies, votes, people) needs a Bennett sign-in.
