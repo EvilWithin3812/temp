@@ -9,6 +9,7 @@ import type { MediaAttacher } from '../media';
 import { transition } from './listingState';
 import type { MarketRepository } from './repository';
 import type { ListingRecord, ListingSummary } from './types';
+import type { StatsCounter } from '../stats';
 
 /** Public interface of the market module (the chat module reads listings via `getSummary` only). */
 export interface MarketService {
@@ -38,10 +39,12 @@ export interface MarketServiceDeps {
   media: MediaAttacher;
   /** Makes a listing and its photos one all-or-nothing write. */
   transaction: UnitOfWork;
+  /** Admin page counters: listings, items sold, Buy & Sell opened. */
+  stats: StatsCounter;
   now: Clock;
 }
 
-export function createMarketService({ repo, accounts, dms, media, transaction, now }: MarketServiceDeps): MarketService {
+export function createMarketService({ repo, accounts, dms, media, transaction, stats, now }: MarketServiceDeps): MarketService {
   async function toListings(viewer: Viewer, rows: ListingRecord[]): Promise<Listing[]> {
     const [profiles, photoUrls] = await Promise.all([
       accounts.getPublicProfiles(rows.map((r) => r.sellerAuthorId)),
@@ -82,7 +85,9 @@ export function createMarketService({ repo, accounts, dms, media, transaction, n
       const visible = rows.filter((r) =>
         isListingVisible({ status: r.status, soldAt: r.soldAt?.toISOString() }, at),
       );
-      return toListings(viewer, visible);
+      const listings = await toListings(viewer, visible);
+      await stats.count('open.sell');
+      return listings;
     },
 
     async create(viewer, input) {
@@ -109,6 +114,7 @@ export function createMarketService({ repo, accounts, dms, media, transaction, n
         if (photoIds?.length) await media.attach(viewer.authorId, { purpose: 'listing', id: inserted.id }, photoIds);
         return inserted;
       });
+      await stats.count('listing.created');
       return toListing(viewer, row);
     },
 
@@ -121,6 +127,7 @@ export function createMarketService({ repo, accounts, dms, media, transaction, n
       const next = transition(current.status, 'sold');
       const updated = await repo.updateStatus(listingId, current.status, next, now());
       if (!updated) throw new AppError('conflict', 'This listing changed meanwhile; refresh and try again');
+      await stats.count('listing.sold');
       return toListing(viewer, updated);
     },
 

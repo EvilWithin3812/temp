@@ -20,6 +20,8 @@ function synth(webDistDir: string | null): Template {
     env: { region: 'ap-south-1' },
     webDistDir,
     apiEntry: fixtureEntry,
+    healthCheckEntry: fixtureEntry,
+    dailyReportEntry: fixtureEntry,
   });
   return Template.fromStack(stack);
 }
@@ -32,9 +34,33 @@ function only(template: Template, type: string): Resource {
   return all[0]!;
 }
 
-function apiFunction(template: Template): Resource {
-  return only(template, 'AWS::Lambda::Function');
+/** A Lambda function by its construct id (`Api`, `HealthCheck`, `DailyReport`). */
+function lambdaNamed(template: Template, id: string): Resource & { logicalId: string } {
+  const all = Object.entries(template.findResources('AWS::Lambda::Function')).filter(([logicalId]) =>
+    new RegExp(`^${id}[0-9A-F]{8}$`).test(logicalId),
+  );
+  expect(all).toHaveLength(1);
+  const [logicalId, resource] = all[0]!;
+  return { ...(resource as Resource), logicalId };
 }
+
+function apiFunction(template: Template): Resource {
+  return lambdaNamed(template, 'Api');
+}
+
+type Statement = { Action: string | string[]; Resource: unknown; Condition?: unknown; Effect: string };
+
+/** The statements of the inline policy on a function's role. */
+function statementsOf(template: Template, fn: Resource): Statement[] {
+  const role = (fn.Properties.Role as { 'Fn::GetAtt': [string, string] })['Fn::GetAtt'][0];
+  const policies = (Object.values(template.findResources('AWS::IAM::Policy')) as Resource[]).filter((p) =>
+    JSON.stringify(p.Properties.Roles).includes(`"${role}"`),
+  );
+  expect(policies).toHaveLength(1);
+  return (policies[0]!.Properties.PolicyDocument as { Statement: Statement[] }).Statement;
+}
+
+const actionsOf = (statements: Statement[]) => statements.flatMap((s) => [s.Action].flat()).sort();
 
 describe('AppStack', () => {
   const template = synth(null);
@@ -120,12 +146,9 @@ describe('AppStack', () => {
     template.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 14 });
   });
 
-  it('gives the API only SSM read access under its path and object access to the media bucket', () => {
-    const policy = only(template, 'AWS::IAM::Policy');
-    const statements = (policy.Properties.PolicyDocument as { Statement: Record<string, unknown>[] })
-      .Statement;
-    const actions = statements.flatMap((s) => [s.Action].flat());
-    expect(actions.sort()).toEqual(
+  it('gives the API only SSM read access under its path, object access to the media bucket and the admin page reads', () => {
+    const all = statementsOf(template, apiFunction(template));
+    expect(actionsOf(all)).toEqual(
       [
         'ssm:GetParameter',
         'ssm:GetParameters',
@@ -134,8 +157,18 @@ describe('AppStack', () => {
         's3:PutObject',
         's3:DeleteObject',
         's3:ListBucket',
+        'cloudwatch:GetMetricData',
+        'cloudwatch:DescribeAlarmHistory',
+        'ce:GetCostAndUsage',
+        'ce:GetCostForecast',
       ].sort(),
     );
+    // "*" only for the read-only admin numbers (AWS has no resource-level permissions for them).
+    const wildcard = all.filter((s) => JSON.stringify(s.Resource) === '"*"');
+    expect(actionsOf(wildcard)).toEqual(
+      ['ce:GetCostAndUsage', 'ce:GetCostForecast', 'cloudwatch:DescribeAlarmHistory', 'cloudwatch:GetMetricData'].sort(),
+    );
+    const statements = all.filter((s) => !wildcard.includes(s));
     const resources = JSON.stringify(statements.map((s) => s.Resource));
     expect(resources).not.toMatch(/"\*"/);
     expect(resources).toContain(':parameter/circle/prod/api"');
@@ -285,6 +318,143 @@ describe('AppStack', () => {
       });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  describe('admin page, alerts and jobs (decision 29)', () => {
+    type Alarm = Resource & { Properties: Record<string, unknown> };
+    const alarms = () => Object.values(template.findResources('AWS::CloudWatch::Alarm')) as Alarm[];
+    const alarmNamed = (name: string) => alarms().find((a) => a.Properties.AlarmName === name)!;
+    const topicRef = () => {
+      const [id] = Object.keys(template.findResources('AWS::SNS::Topic'));
+      return id!;
+    };
+    const envOf = (fn: Resource) => (fn.Properties.Environment as { Variables: Record<string, unknown> }).Variables;
+
+    it('has one alerts topic, circle-alerts, with no subscriptions in code, and outputs its ARN', () => {
+      template.resourceCountIs('AWS::SNS::Topic', 1);
+      template.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'circle-alerts' });
+      template.resourceCountIs('AWS::SNS::Subscription', 0);
+      template.hasOutput('AlertsTopicArn', { Value: { Ref: topicRef() } });
+    });
+
+    it('alarms on 10 or more API errors in 5 minutes, to the topic', () => {
+      const a = alarmNamed('circle-api-errors');
+      expect(a.Properties).toMatchObject({
+        Namespace: 'AWS/Lambda',
+        MetricName: 'Errors',
+        Statistic: 'Sum',
+        Period: 300,
+        Threshold: 10,
+        EvaluationPeriods: 1,
+        ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+        AlarmActions: [{ Ref: topicRef() }],
+      });
+      expect(JSON.stringify(a.Properties.Dimensions)).toContain(apiFunctionLogicalId());
+    });
+
+    it('alarms when the site is down: Up < 1 for 2 of 2 five-minute periods, missing data breaching', () => {
+      expect(alarmNamed('circle-site-down').Properties).toMatchObject({
+        Namespace: 'Circle/Health',
+        MetricName: 'Up',
+        Statistic: 'Minimum',
+        Period: 300,
+        Threshold: 1,
+        EvaluationPeriods: 2,
+        DatapointsToAlarm: 2,
+        ComparisonOperator: 'LessThanThreshold',
+        TreatMissingData: 'breaching',
+        AlarmActions: [{ Ref: topicRef() }],
+      });
+    });
+
+    it('has exactly the two alarms, both named with the circle- prefix the admin page lists (no cross-region CloudFront alarm)', () => {
+      expect(alarms().map((a) => a.Properties.AlarmName).sort()).toEqual(['circle-api-errors', 'circle-site-down']);
+      expect(JSON.stringify(alarms())).not.toContain('AWS/CloudFront');
+      expect(envOf(apiFunction(template)).STATS_ALARM_PREFIX).toBe('circle-');
+    });
+
+    it('runs the health check every 5 minutes against /api/health through CloudFront', () => {
+      const fn = lambdaNamed(template, 'HealthCheck');
+      expect(JSON.stringify(envOf(fn).HEALTH_URL)).toContain('/api/health');
+      expect(JSON.stringify(envOf(fn).HEALTH_URL)).toContain('DomainName');
+      const rule = scheduleFor(fn.logicalId);
+      expect(rule.Properties.ScheduleExpression).toBe('rate(5 minutes)');
+    });
+
+    it('lets the health check only put metrics, in its own namespace', () => {
+      const statements = statementsOf(template, lambdaNamed(template, 'HealthCheck'));
+      expect(statements).toEqual([
+        expect.objectContaining({
+          Action: 'cloudwatch:PutMetricData',
+          Resource: '*',
+          Condition: { StringEquals: { 'cloudwatch:namespace': 'Circle/Health' } },
+        }),
+      ]);
+    });
+
+    it('runs the daily report at 09:00 IST (03:30 UTC)', () => {
+      const rule = scheduleFor(lambdaNamed(template, 'DailyReport').logicalId);
+      expect(rule.Properties.ScheduleExpression).toBe('cron(30 3 * * ? *)');
+    });
+
+    it('gives the daily report least privilege: one secret, its milestone, publish to the topic only, read-only numbers', () => {
+      const statements = statementsOf(template, lambdaNamed(template, 'DailyReport'));
+      expect(actionsOf(statements)).toEqual(
+        ['ce:GetCostAndUsage', 'cloudwatch:GetMetricData', 'sns:Publish', 'ssm:GetParameter', 'ssm:PutParameter'].sort(),
+      );
+      const by = (action: string) => statements.filter((st) => [st.Action].flat().includes(action));
+      expect(by('sns:Publish').map((st) => st.Resource)).toEqual([{ Ref: topicRef() }]);
+      const read = JSON.stringify(by('ssm:GetParameter').map((st) => st.Resource));
+      expect(read).toContain(':parameter/circle/prod/api/IDENTITY_DATABASE_URL"');
+      expect(read).toContain(':parameter/circle/prod/stats/LAST_MILESTONE"');
+      expect(read).not.toContain('CONTENT_DATABASE_URL');
+      expect(read).not.toMatch(/\/\*"|api\/"/);
+      expect(JSON.stringify(by('ssm:PutParameter').map((st) => st.Resource))).toContain(':parameter/circle/prod/stats/LAST_MILESTONE"');
+      expect(JSON.stringify(by('ssm:PutParameter').map((st) => st.Resource))).not.toContain('circle/prod/api');
+      for (const st of statements.filter((x) => JSON.stringify(x.Resource) === '"*"')) {
+        expect([st.Action].flat().sort()).toEqual(['ce:GetCostAndUsage', 'cloudwatch:GetMetricData']);
+      }
+    });
+
+    it('keeps secrets out of every function environment (the daily report gets parameter names only)', () => {
+      for (const id of ['Api', 'HealthCheck', 'DailyReport']) {
+        const vars = envOf(lambdaNamed(template, id));
+        for (const [key, value] of Object.entries(vars)) {
+          expect(key).not.toMatch(/SECRET|PASSWORD|TOKEN|^(IDENTITY|CONTENT)_DATABASE_URL$|^DATABASE_URL$/);
+          expect(JSON.stringify(value)).not.toMatch(/postgres:\/\//);
+        }
+      }
+      expect(envOf(lambdaNamed(template, 'DailyReport'))).toMatchObject({
+        IDENTITY_DATABASE_URL_PARAMETER: '/circle/prod/api/IDENTITY_DATABASE_URL',
+        MILESTONE_PARAMETER: '/circle/prod/stats/LAST_MILESTONE',
+        TOPIC_ARN: { Ref: topicRef() },
+      });
+    });
+
+    it('publishes the distribution id to SSM for the API (an env var would be circular)', () => {
+      const params = Object.values(template.findResources('AWS::SSM::Parameter')) as Resource[];
+      const param = params.find((p) => p.Properties.Name === '/circle/prod/api/STATS_DISTRIBUTION_ID')!;
+      expect(param.Properties).toMatchObject({ Type: 'String', Value: { Ref: expect.stringMatching(/^Distribution/) } });
+      expect(Object.keys(envOf(apiFunction(template)))).not.toContain('STATS_DISTRIBUTION_ID');
+    });
+
+    it('keeps job logs for 14 days', () => {
+      const groups = Object.values(template.findResources('AWS::Logs::LogGroup')) as Resource[];
+      expect(groups).toHaveLength(3);
+      for (const g of groups) expect(g.Properties.RetentionInDays).toBe(14);
+    });
+
+    function apiFunctionLogicalId(): string {
+      return lambdaNamed(template, 'Api').logicalId;
+    }
+
+    function scheduleFor(functionLogicalId: string): Resource {
+      const rules = (Object.values(template.findResources('AWS::Events::Rule')) as Resource[]).filter((r) =>
+        JSON.stringify(r.Properties.Targets).includes(`"${functionLogicalId}"`),
+      );
+      expect(rules).toHaveLength(1);
+      return rules[0]!;
     }
   });
 });

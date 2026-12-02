@@ -11,9 +11,10 @@ export interface ThreadsRepository {
   remove(id: string, at: Date): Promise<ReplyRecord | null>;
   /**
    * Turns the person's upvote on or off (idempotent) and, if that changed anything, the reply's
-   * `upvotes`, in one transaction under a lock on the reply. Null when missing or not published.
+   * `upvotes`, in one transaction under a lock on the reply. `changed` says whether the upvote was
+   * actually turned on or off. Null when missing or not published.
    */
-  setUpvote(replyId: string, authorId: string, on: boolean, at: Date): Promise<ReplyRecord | null>;
+  setUpvote(replyId: string, authorId: string, on: boolean, at: Date): Promise<{ reply: ReplyRecord; changed: boolean } | null>;
   /** Which of `replyIds` the person has upvoted. */
   upvotedBy(authorId: string, replyIds: readonly string[]): Promise<Set<string>>;
   /** Published replies per post (posts with none are absent). */

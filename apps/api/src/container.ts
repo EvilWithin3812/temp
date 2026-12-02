@@ -9,10 +9,23 @@ import type { Logger } from './log';
 import {
   createAccountsService,
   createMemoryAccountsRepository,
+  createPeopleReport,
   createPgAccountsRepository,
+  createPgPeopleRepository,
   type AccountsRepository,
   type AccountsService,
+  type PeopleRepository,
 } from './modules/accounts';
+import {
+  cachedSystemMetrics,
+  createAdminService,
+  createMemoryAdminRepository,
+  createPgAdminRepository,
+  localSystemMetrics,
+  type AdminRepository,
+  type AdminService,
+  type SystemMetrics,
+} from './modules/admin';
 import {
   createAuthService,
   createMemoryFlowStore,
@@ -91,6 +104,12 @@ import {
   type SportsService,
 } from './modules/sports';
 import {
+  createMemoryStatsRepository,
+  createPgStatsRepository,
+  createStatsCounter,
+  type StatsRepository,
+} from './modules/stats';
+import {
   createMemoryThreadsRepository,
   createPgThreadsRepository,
   createThreadsService,
@@ -110,6 +129,12 @@ export interface Repositories {
   notifications: NotificationsRepository;
   media: MediaRepository;
   chat: ChatRepository;
+  /** The admin page's activity counters (`stats.counts`, no person columns). */
+  stats: StatsRepository;
+  /** Read-only people figures for the admin page (identity tables). */
+  people: PeopleRepository;
+  /** Admin visits and the database size (identity). */
+  admin: AdminRepository;
   /** Writes across content repositories as one unit (a post and its poll or photos, a listing and its photos). */
   transaction: UnitOfWork;
 }
@@ -131,6 +156,8 @@ export interface ModuleServices {
 
 export interface Services extends ModuleServices {
   auth: AuthService;
+  /** The private admin page (read-only). */
+  admin: AdminService;
 }
 
 /**
@@ -156,13 +183,23 @@ export interface ExpiringStores {
  * `PostLookup` and ended polls through its `EndedPolls` port (the polls service). It imports none of them.
  * Photos: the feed and market attach, show and delete them through media's `MediaAttacher` (the
  * media service), inside their own unit of work; media stores files in `objects` (S3 or local).
+ * Admin page counters: every module that counts gets the one `StatsCounter` (stats module), and
+ * counts after its action succeeds; a failed count never fails the action.
  */
 export function createModuleServices(
   repos: Repositories,
-  opts: { now: Clock; log: Logger; onRevoked: (accountId: string) => Promise<void>; objects: ObjectStore },
+  opts: {
+    now: Clock;
+    log: Logger;
+    onRevoked: (accountId: string) => Promise<void>;
+    objects: ObjectStore;
+    /** A flair on a metric not split by flair throws (dev and tests); production drops the flair. Default true. */
+    strictStats?: boolean;
+  },
 ): ModuleServices {
-  const accounts = createAccountsService({ repo: repos.accounts, now: opts.now, onRevoked: opts.onRevoked });
-  const dms = createDmDirectory({ repo: repos.chat, now: opts.now });
+  const stats = createStatsCounter({ repo: repos.stats, now: opts.now, log: opts.log, strict: opts.strictStats ?? true });
+  const accounts = createAccountsService({ repo: repos.accounts, now: opts.now, onRevoked: opts.onRevoked, stats });
+  const dms = createDmDirectory({ repo: repos.chat, stats, now: opts.now });
   const media = createMediaService({ repo: repos.media, objects: opts.objects, now: opts.now });
   const market = createMarketService({
     repo: repos.market,
@@ -170,15 +207,16 @@ export function createModuleServices(
     dms,
     media,
     transaction: repos.transaction,
+    stats,
     now: opts.now,
   });
-  const sports = createSportsService({ repo: repos.sports, accounts, dms, now: opts.now });
-  const rides = createRidesService({ repo: repos.rides, accounts, dms, now: opts.now });
-  const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, now: opts.now });
+  const sports = createSportsService({ repo: repos.sports, accounts, dms, stats, now: opts.now });
+  const rides = createRidesService({ repo: repos.rides, accounts, dms, stats, now: opts.now });
+  const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, stats, now: opts.now });
   const posts = createPostLookup(repos.feed);
-  const polls = createPollsService({ repo: repos.polls, now: opts.now });
+  const polls = createPollsService({ repo: repos.polls, stats, now: opts.now });
   const notifications = createNotificationsService({ repo: repos.notifications, posts, polls, log: opts.log, now: opts.now });
-  const threads = createThreadsService({ repo: repos.threads, posts, accounts, notifications, now: opts.now });
+  const threads = createThreadsService({ repo: repos.threads, posts, accounts, notifications, stats, now: opts.now });
   const feed = createFeedService({
     repo: repos.feed,
     accounts,
@@ -186,6 +224,7 @@ export function createModuleServices(
     polls,
     media,
     transaction: repos.transaction,
+    stats,
     now: opts.now,
   });
   const chat = createChatService({
@@ -195,6 +234,7 @@ export function createModuleServices(
     rides,
     lostItems: lostFound,
     accounts,
+    stats,
     now: opts.now,
   });
   return { accounts, market, sports, rides, lostFound, feed, threads, polls, notifications, media, chat };
@@ -209,6 +249,10 @@ export function createServices(deps: {
   config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'>;
   /** Where photos are stored (`createMediaStorage`: S3, or a local folder in dev). */
   objects: ObjectStore;
+  /** The admin page's AWS numbers (CloudWatch, Cost Explorer). Default: none (localhost and tests). */
+  system?: SystemMetrics;
+  /** See `createModuleServices`. Production passes false. */
+  strictStats?: boolean;
   log: Logger;
   now: Clock;
 }): Services {
@@ -218,6 +262,7 @@ export function createServices(deps: {
     log: deps.log,
     objects: deps.objects,
     onRevoked: (accountId) => sessions.destroyAll(accountId),
+    strictStats: deps.strictStats,
   });
   const auth = createAuthService({
     config: deps.config,
@@ -227,7 +272,16 @@ export function createServices(deps: {
     accounts: modules.accounts,
     log: deps.log,
   });
-  return { ...modules, auth };
+  const admin = createAdminService({
+    people: createPeopleReport({ repo: deps.repos.people, now: deps.now }),
+    stats: deps.repos.stats,
+    repo: deps.repos.admin,
+    // Cached per process: AWS numbers 5 minutes, cost 24 hours.
+    system: cachedSystemMetrics(deps.system ?? localSystemMetrics, deps.now),
+    accounts: modules.accounts,
+    now: deps.now,
+  });
+  return { ...modules, auth, admin };
 }
 
 /** Identity tables through `circle_identity`, content through `circle_content`. */
@@ -235,6 +289,10 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
   const content = createDb(pools.content);
   return {
     accounts: createPgAccountsRepository(pools.identity),
+    people: createPgPeopleRepository(pools.identity),
+    admin: createPgAdminRepository(pools.identity),
+    // The plain content pool, never the unit of work: a count can't join (or abort) a transaction.
+    stats: createPgStatsRepository(pools.content),
     // On the shared `Db`, so a listing and its photos are one transaction.
     market: createPgMarketRepository(content),
     sports: createPgSportsRepository(pools.content),
@@ -250,9 +308,14 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
   };
 }
 
-export function createMemoryRepositories(): Repositories {
+/** `now` stamps account creation (the people figures read it); default the system clock. */
+export function createMemoryRepositories(now?: Clock): Repositories {
+  const accounts = createMemoryAccountsRepository(now);
   return {
-    accounts: createMemoryAccountsRepository(),
+    accounts,
+    people: accounts,
+    admin: createMemoryAdminRepository(),
+    stats: createMemoryStatsRepository(),
     market: createMemoryMarketRepository(),
     sports: createMemorySportsRepository(),
     rides: createMemoryRidesRepository(),

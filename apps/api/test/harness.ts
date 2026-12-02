@@ -166,6 +166,10 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
 
   return {
     app,
+    /** The app's logger (lines land in `logLines`), for building a variant app in a test. */
+    log,
+    /** The app's config, likewise. */
+    config,
     ms,
     clock,
     stores,
@@ -196,7 +200,8 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
                   content.reply_upvotes, content.replies,
                   content.post_saves, content.post_upvotes, content.posts,
                   identity.sessions, identity.sign_in_flows, identity.rate_limits,
-                  identity.author_links, identity.accounts`,
+                  identity.account_days, identity.admin_visits,
+                  identity.author_links, identity.accounts, stats.counts`,
       );
       nowMs = NOW.getTime();
       logLines.length = 0;

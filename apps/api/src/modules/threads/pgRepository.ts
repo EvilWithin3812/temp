@@ -87,7 +87,7 @@ export function createPgThreadsRepository(db: Db): ThreadsRepository {
         }
         const { rows } = await client.query<ReplyRow>(`${SELECT} WHERE r.id = $1`, [replyId]);
         if (!rows[0]) throw new Error('Locked reply vanished');
-        return toRecord(rows[0]);
+        return { reply: toRecord(rows[0]), changed: (changed.rowCount ?? 0) > 0 };
       });
     },
     async upvotedBy(authorId, replyIds) {

@@ -152,6 +152,8 @@ npm run db:migrate && npm run db:seed
 | `ORIGIN_VERIFY_SECRET` | (unset) | Production only: CloudFront's secret header; requests without it get 403. Required with `NODE_ENV=production`, which also needs an https `PUBLIC_ORIGIN` |
 | `MEDIA_BUCKET` | (unset) | S3 bucket for photos (required in production). Unset: files go to `MEDIA_DIR` and the API serves `/media/*` and a dev upload route |
 | `MEDIA_DIR` | `apps/api/.media` | Local photo files (git-ignored) |
+| `ADMIN_ACCOUNT_IDS` | (unset) | Comma-separated account ids that may open `/admin`; empty = nobody |
+| `STATS_DISTRIBUTION_ID` / `STATS_ALARM_PREFIX` | (unset) | AWS only (set by the stack): which CloudFront numbers and alarms the System tab reads |
 | `AUTH_MODE` | `off` | `dev` also accepts `X-Dev-User` (no live session only) and enables `/api/dev/*`. Refused with `NODE_ENV=production` |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | (unset) | Both needed for real sign-in; otherwise it answers 503 |
 
@@ -178,6 +180,9 @@ Config errors name the bad variables, never their values.
     their own machine: sports' join request plus `accepted → left → requested`). First names only. Exposes `getSummary` / `getRequestOf` / `canReply` for chat.
   - `lostfound`: Lost & Found posts, photos (`photo.ts` strips JPEG metadata) and `itemState.ts`
     (`open → resolved`, derived `expired`). Opens DMs through `DmDirectory`; exposes `getSummary` for chat.
+  - `stats`: activity counters (`StatsCounter`, never throws), registry in `packages/shared/src/stats.ts`.
+  - `admin`: `/api/admin/*` behind `requireAdmin` (exact 404 for non-admins), overview, people (identity only), activity (counters only), system (AWS numbers, cached).
+  - `jobs/` (in `src`): `healthCheck` (every 5 minutes) and `dailyReport` (09:00 IST email) Lambdas.
   - `media`: photo uploads (`mediaState.ts`: requested → ready → attached), `jpeg.ts` (strip metadata, read size), `ObjectStore` (S3 or local disk). Feed and market attach photos through its `MediaAttacher` port.
   - `chat`: DMs about a subject (listing, match, ride or lost & found post), read cursors, `canReply`. Owns
     `DmDirectory`, which market, sports, rides and lostfound use to open DMs; reads subjects through its own

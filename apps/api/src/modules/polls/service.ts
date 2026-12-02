@@ -5,6 +5,7 @@ import type { Viewer } from '../auth';
 import { assertCanVote, pollEndsAt, pollPhase, pollStatus } from './pollState';
 import type { PollsRepository } from './repository';
 import type { PollRecord } from './types';
+import type { StatsCounter } from '../stats';
 
 /**
  * Polls on feed posts (docs/TECH.md → Community feed, build step 3). Owned by the polls module.
@@ -27,6 +28,8 @@ export interface PollsService {
 
 export interface PollsServiceDeps {
   repo: PollsRepository;
+  /** Admin page counter: poll votes. */
+  stats: StatsCounter;
   now: Clock;
 }
 
@@ -41,7 +44,7 @@ function toView(p: PollRecord, myOptionId: string | null, now: Date): PollView {
   return { status: 'not_voted', options: p.options.map(({ id, label }) => ({ id, label })), totalVotes, endsAt };
 }
 
-export function createPollsService({ repo, now }: PollsServiceDeps): PollsService {
+export function createPollsService({ repo, stats, now }: PollsServiceDeps): PollsService {
   return {
     async create(postId, { options, days, createdAt }) {
       await repo.create(postId, options, pollEndsAt(createdAt, days));
@@ -62,6 +65,7 @@ export function createPollsService({ repo, now }: PollsServiceDeps): PollsServic
       assertCanVote(poll.endsAt, at, choices.has(postId));
       // A concurrent second vote loses at the database: same answer as voting twice.
       if (!(await repo.vote(postId, viewer.authorId, optionId, at))) throw new AppError('conflict', 'You already voted.');
+      await stats.count('poll.voted');
     },
 
     async endedAmong(postIds) {

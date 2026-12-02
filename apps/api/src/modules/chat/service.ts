@@ -13,6 +13,7 @@ import type {
   MessageRecord,
   RideSubjects,
 } from './types';
+import type { StatsCounter } from '../stats';
 
 /**
  * DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
@@ -50,6 +51,8 @@ export interface ChatServiceDeps {
   rides: RideSubjects;
   lostItems: LostItemSubjects;
   accounts: Pick<AccountsService, 'getPublicProfile'>;
+  /** Admin page counters: DM messages, DMs opened. */
+  stats: StatsCounter;
   now: Clock;
 }
 
@@ -65,7 +68,7 @@ const ROLES: Record<ConversationRecord['subject']['kind'], { starter: Conversati
 
 const ANONYMOUS: DmParticipant = { name: 'Anonymous', anonymous: true };
 
-export function createChatService({ repo, listings, matches, rides, lostItems, accounts, now }: ChatServiceDeps): ChatService {
+export function createChatService({ repo, listings, matches, rides, lostItems, accounts, stats, now }: ChatServiceDeps): ChatService {
   async function participantConversation(viewer: Viewer, conversationId: string): Promise<ConversationRecord> {
     const c = await repo.findById(conversationId);
     if (!c || !isParticipant(c, viewer.authorId)) throw new AppError('not_found', 'Conversation not found');
@@ -186,7 +189,9 @@ export function createChatService({ repo, listings, matches, rides, lostItems, a
   return {
     async list(viewer) {
       const overviews = await repo.listOverviews(viewer.authorId);
-      return Promise.all(overviews.map((o) => toConversation(viewer, o)));
+      const conversations = await Promise.all(overviews.map((o) => toConversation(viewer, o)));
+      await stats.count('open.dms');
+      return conversations;
     },
 
     async get(viewer, conversationId) {
@@ -212,6 +217,7 @@ export function createChatService({ repo, listings, matches, rides, lostItems, a
         throw new AppError('conflict', 'This ride is full. Only riders in it can still message.');
       }
       const m = await repo.insertMessage({ conversationId, senderAuthorId: viewer.authorId, text: body, sentAt: now() });
+      await stats.count('dm.message');
       return toMessage(viewer, m);
     },
   };

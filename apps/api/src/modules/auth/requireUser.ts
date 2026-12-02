@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { AppError } from '../../http/errors';
 import type { AccountRef } from '../accounts';
 import { devUserOf, sessionTokenOf } from './http';
@@ -19,9 +19,14 @@ declare module 'express-serve-static-core' {
  */
 export function requireUser(auth: AuthService): RequestHandler {
   return async (req, _res, next) => {
-    req.user = await auth.resolveViewer(sessionTokenOf(req), devUserOf(req));
+    req.user = await resolveRequestViewer(auth, req);
     next();
   };
+}
+
+/** Who is making the request, exactly as `requireUser` decides it (and marks them active); else 401. */
+export function resolveRequestViewer(auth: Pick<AuthService, 'resolveViewer'>, req: Request): Promise<Viewer> {
+  return auth.resolveViewer(sessionTokenOf(req), devUserOf(req));
 }
 
 /** The viewer set by `requireUser`. Throws 401 if the route forgot the middleware. */

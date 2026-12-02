@@ -156,6 +156,7 @@ describe('notifications service', () => {
       posts: createPostLookup(h.repos.feed),
       accounts: h.services.accounts,
       notifications,
+      stats: h.stats,
       now: h.clock.now,
     });
     const r = await threads.create(aarav, postId, answer());

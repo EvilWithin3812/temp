@@ -26,7 +26,8 @@ export interface FeedRepository {
   /**
    * Turns the person's upvote on or off (idempotent) and, if that changed anything, updates the
    * post's `upvotes` and `hotScore = rescore(upvotes, createdAt)`, all in one transaction under a
-   * lock on the post. Null when the post is missing or not published.
+   * lock on the post. `changed` says whether the upvote was actually turned on or off. Null when
+   * the post is missing or not published.
    */
   setUpvote(
     postId: string,
@@ -34,9 +35,9 @@ export interface FeedRepository {
     on: boolean,
     at: Date,
     rescore: (upvotes: number, createdAt: Date) => number,
-  ): Promise<PostRecord | null>;
-  /** Saves or unsaves (idempotent). Doesn't check the post's status. */
-  setSave(postId: string, authorId: string, on: boolean, at: Date): Promise<void>;
+  ): Promise<{ post: PostRecord; changed: boolean } | null>;
+  /** Saves or unsaves (idempotent); true if that changed anything. Doesn't check the post's status. */
+  setSave(postId: string, authorId: string, on: boolean, at: Date): Promise<boolean>;
   /** Which of `postIds` the person has upvoted and saved. */
   marksOf(authorId: string, postIds: readonly string[]): Promise<ViewerMarks>;
 }

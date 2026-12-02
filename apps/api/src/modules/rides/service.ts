@@ -8,6 +8,7 @@ import type { RidesRepository } from './repository';
 import { transitionSeatRequest } from './requestState';
 import { transitionRide } from './rideState';
 import type { RideRecord, RideSummary, SeatRequestRecord } from './types';
+import type { StatsCounter } from '../stats';
 
 export type SeatDecision = 'accept' | 'decline';
 
@@ -69,6 +70,8 @@ export interface RidesServiceDeps {
   repo: RidesRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   dms: DmDirectory;
+  /** Admin page counters: rides, seats filled, rides filled up, Rides opened. */
+  stats: StatsCounter;
   now: Clock;
 }
 
@@ -96,7 +99,7 @@ function parseTime(value: string, field: string): Date {
 const notOpenMessage = (status: RideStatus) =>
   status === 'full' ? 'This ride is full' : "This ride isn't taking riders";
 
-export function createRidesService({ repo, accounts, dms, now }: RidesServiceDeps): RidesService {
+export function createRidesService({ repo, accounts, dms, stats, now }: RidesServiceDeps): RidesService {
   const listSince = () => new Date(now().getTime() - RIDE_LIST_GRACE_MS);
   const isUpcoming = (r: RideRecord) =>
     (r.status === 'open' || r.status === 'full' || r.status === 'closed') && r.departAt > listSince();
@@ -168,7 +171,9 @@ export function createRidesService({ repo, accounts, dms, now }: RidesServiceDep
 
   return {
     async list(viewer) {
-      return toRides(viewer, await repo.listUpcoming(listSince()));
+      const rides = await toRides(viewer, await repo.listUpcoming(listSince()));
+      await stats.count('open.rides');
+      return rides;
     },
 
     async get(viewer, rideId) {
@@ -198,6 +203,7 @@ export function createRidesService({ repo, accounts, dms, now }: RidesServiceDep
         status: input.seatsTotal <= 1 ? 'full' : 'open',
         createdAt: now(),
       });
+      await stats.count('ride.created');
       return toRide(viewer, row);
     },
 
@@ -234,16 +240,20 @@ export function createRidesService({ repo, accounts, dms, now }: RidesServiceDep
       transitionSeatRequest(request.status, 'accepted'); // 409 unless requested
       // Accept takes one seat; the last one makes the ride full and declines everyone still
       // waiting. One transaction with the ride locked, so concurrent accepts can't overfill it.
-      await repo.withLockedRide(ride.id, async (locked, tx) => {
+      const becameFull = await repo.withLockedRide(ride.id, async (locked, tx) => {
         if (locked.status !== 'open') throw new AppError('conflict', notOpenMessage(locked.status));
         const at = now();
         if (!(await tx.updateRequestStatus(request.id, 'requested', 'accepted', at))) throw changed();
-        if (seatsTaken(locked) + 1 >= locked.seatsTotal) {
-          const next = transitionRide(locked.status, 'full');
-          if (!(await tx.updateRideStatus(locked.status, next))) throw changed();
-          await tx.declineWaiting(at);
-        }
+        if (seatsTaken(locked) + 1 < locked.seatsTotal) return false;
+        const next = transitionRide(locked.status, 'full');
+        if (!(await tx.updateRideStatus(locked.status, next))) throw changed();
+        await tx.declineWaiting(at);
+        return true;
       });
+      if (becameFull === null) return; // the ride is gone
+      // After the commit: a seat taken, and maybe the ride filled up.
+      await stats.count('ride.seat_filled');
+      if (becameFull) await stats.count('ride.full');
     },
 
     async withdraw(viewer, requestId) {

@@ -15,6 +15,7 @@ import { transitionMatch } from './matchState';
 import { transitionRequest } from './requestState';
 import type { SportsRepository } from './repository';
 import type { MatchRecord, MatchSummary, RequestRecord } from './types';
+import type { StatsCounter } from '../stats';
 
 export type JoinDecision = 'accept' | 'decline';
 
@@ -58,6 +59,8 @@ export interface SportsServiceDeps {
   repo: SportsRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   dms: DmDirectory;
+  /** Admin page counters: games, players joined, Sports opened. */
+  stats: StatsCounter;
   now: Clock;
 }
 
@@ -69,7 +72,7 @@ function myRequestOf(r: RequestRecord | undefined): MyJoinRequest {
   return r.status;
 }
 
-export function createSportsService({ repo, accounts, dms, now }: SportsServiceDeps): SportsService {
+export function createSportsService({ repo, accounts, dms, stats, now }: SportsServiceDeps): SportsService {
   const listSince = () => new Date(now().getTime() - MATCH_LIST_GRACE_MS);
   const isUpcoming = (m: MatchRecord) =>
     (m.status === 'recruiting' || m.status === 'full') && m.startsAt > listSince();
@@ -138,6 +141,7 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
     async list(viewer) {
       const rows = await repo.listUpcoming(listSince());
       const matches = await toMatches(viewer, rows);
+      await stats.count('open.sports');
       return matches.sort(compareMatches);
     },
 
@@ -155,6 +159,7 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
         level: null,
         createdAt: now(),
       });
+      await stats.count('match.created');
       return toMatch(viewer, row);
     },
 
@@ -196,7 +201,7 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
       transitionRequest(request.status, 'accepted'); // 409 unless requested
       // Accept fills one spot; the last one makes the match full. One transaction with the
       // match locked, so two concurrent accepts can't overfill it.
-      await repo.withLockedMatch(match.id, async (locked, tx) => {
+      const accepted = await repo.withLockedMatch(match.id, async (locked, tx) => {
         if (locked.status !== 'recruiting') {
           throw new AppError('conflict', locked.status === 'full' ? 'This game is full' : 'This game is no longer recruiting');
         }
@@ -205,7 +210,10 @@ export function createSportsService({ repo, accounts, dms, now }: SportsServiceD
           const next = transitionMatch(locked.status, 'full');
           if (!(await tx.updateMatchStatus(locked.status, next))) throw changed();
         }
+        return true;
       });
+      // After the commit: one player in (null: the match is gone).
+      if (accepted) await stats.count('match.joined');
     },
 
     async withdraw(viewer, requestId) {

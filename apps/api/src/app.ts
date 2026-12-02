@@ -9,6 +9,7 @@ import { originCheck } from './http/originCheck';
 import type { RateLimitStore } from './http/rateLimit';
 import { requestLog } from './http/requestLog';
 import type { Logger } from './log';
+import { adminRouter, requireAdmin } from './modules/admin';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
 import { feedRouter, SHARE_BASE_PATH, shareRouter } from './modules/feed';
@@ -21,7 +22,7 @@ import { sportsRouter } from './modules/sports';
 import { threadsRouter } from './modules/threads';
 
 export interface AppDeps {
-  config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'> & Partial<Pick<Config, 'ORIGIN_VERIFY_SECRET'>>;
+  config: Pick<Config, 'PUBLIC_ORIGIN' | 'AUTH_MODE'> & Partial<Pick<Config, 'ORIGIN_VERIFY_SECRET' | 'ADMIN_ACCOUNT_IDS'>>;
   services: Services;
   /** Rate limits (per IP on sign-in and shared links, per account in the feed). */
   rateLimits: RateLimitStore;
@@ -73,6 +74,9 @@ export function createApp({ config, services, rateLimits, localMedia, log }: App
   // The dev upload route first: `mediaRouter` signs in everything under `/media`.
   if (localMedia) api.use('/media/local-upload', localUploadRouter(localMedia));
   api.use('/media', mediaRouter(services.media, signedIn, rateLimits));
+  // The private admin page: admins only; anyone else gets the unknown-address 404.
+  const adminOnly = requireAdmin({ auth: services.auth, adminIds: new Set(config.ADMIN_ACCOUNT_IDS ?? []), admin: services.admin, log });
+  api.use('/admin', adminRouter(services.admin, adminOnly));
   app.use('/api', api);
   // Shared post links: the public link-preview page (CloudFront sends `/p/*` here; Vite proxies it in dev).
   app.use(SHARE_BASE_PATH, shareRouter(services.feed, rateLimits, config.PUBLIC_ORIGIN));

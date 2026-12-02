@@ -87,6 +87,13 @@ export function createPgAccountsRepository(pool: Pool): AccountsRepository {
       }
     },
 
+    async markSeen(accountId, day) {
+      await pool.query(
+        'INSERT INTO identity.account_days (account_id, day) VALUES ($1, $2) ON CONFLICT (account_id, day) DO NOTHING',
+        [accountId, day],
+      );
+    },
+
     async withLockedAccount(id, fn) {
       const client = await pool.connect();
       try {

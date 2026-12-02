@@ -15,6 +15,7 @@ import { statusAt, transitionLostItem } from './itemState';
 import { stripJpegMetadata } from '../media';
 import type { LostFoundRepository } from './repository';
 import type { LostItemRecord } from './types';
+import type { StatsCounter } from '../stats';
 
 /** Clock skew allowed on "when" (a phone a few minutes ahead still posts "today"). */
 const FUTURE_SLACK_MS = 10 * 60 * 1000;
@@ -51,12 +52,14 @@ export interface LostFoundServiceDeps {
   repo: LostFoundRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   dms: DmDirectory;
+  /** Admin page counters: posts, returned to owner, Lost & Found opened. */
+  stats: StatsCounter;
   now: Clock;
 }
 
 const ANONYMOUS: PublicAuthor = { kind: 'anonymous' };
 
-export function createLostFoundService({ repo, accounts, dms, now }: LostFoundServiceDeps): LostFoundService {
+export function createLostFoundService({ repo, accounts, dms, stats, now }: LostFoundServiceDeps): LostFoundService {
   async function toItems(viewer: Viewer, rows: LostItemRecord[]): Promise<LostItem[]> {
     const at = now();
     // Anonymous posters are never looked up, so nothing about them can leak into a response.
@@ -105,7 +108,9 @@ export function createLostFoundService({ repo, accounts, dms, now }: LostFoundSe
         new Date(at.getTime() - LOST_ITEM_MAX_AGE_MS),
         new Date(at.getTime() - RESOLVED_LOST_ITEM_VISIBLE_MS),
       );
-      return (await toItems(viewer, rows)).filter((i) => isLostItemVisible(i, at));
+      const items = (await toItems(viewer, rows)).filter((i) => isLostItemVisible(i, at));
+      await stats.count('open.lost');
+      return items;
     },
 
     async get(viewer, itemId) {
@@ -134,6 +139,7 @@ export function createLostFoundService({ repo, accounts, dms, now }: LostFoundSe
         anonymous: input.anonymous || viewer.enrollment === null,
         createdAt: at,
       });
+      await stats.count('lost.created');
       return toItem(viewer, row);
     },
 
@@ -156,6 +162,7 @@ export function createLostFoundService({ repo, accounts, dms, now }: LostFoundSe
       transitionLostItem(statusAt(row, now()), 'resolved');
       const updated = await repo.resolve(itemId, now());
       if (!updated) throw new AppError('conflict', 'This post changed meanwhile; refresh and try again');
+      await stats.count('lost.resolved');
       return toItem(viewer, updated);
     },
 

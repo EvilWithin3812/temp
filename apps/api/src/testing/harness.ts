@@ -11,6 +11,7 @@ import {
 import { seedDevAccounts } from '../db/devSeed';
 import { createLogger } from '../log';
 import { createMemoryObjectStore } from '../modules/media';
+import { createStatsCounter } from '../modules/stats';
 
 export const KABIR = 'E23BBAU0107';
 export const AARAV = 'E22CSEU0451';
@@ -28,7 +29,14 @@ export const START = new Date('2026-11-01T10:00:00.000Z');
  * privacy scan. Sessions, sign-in flows and rate limits are in memory too, on the same clock.
  * For real sessions on Postgres, use `test/harness.ts`.
  */
-export async function createHarness(opts: { authMode?: AuthMode; originVerifySecret?: string } = {}) {
+export async function createHarness(
+  opts: {
+    authMode?: AuthMode;
+    originVerifySecret?: string;
+    /** Enrollments of seeded accounts that are admins (`ADMIN_ACCOUNT_IDS`). */
+    admins?: string[];
+  } = {},
+) {
   let nowMs = START.getTime();
   const clock = {
     now: () => new Date(nowMs),
@@ -40,13 +48,20 @@ export async function createHarness(opts: { authMode?: AuthMode; originVerifySec
   const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'dev', ORIGIN_VERIFY_SECRET: opts.originVerifySecret } as const;
   const log = createLogger('silent');
   const stores = createMemoryExpiringStores(clock.now);
-  const repos: Repositories = createMemoryRepositories();
+  const repos: Repositories = createMemoryRepositories(clock.now);
   // Photos in memory, with the dev upload route and `/media/*` (as on localhost).
   const objects = createMemoryObjectStore(clock.now);
   const services: Services = createServices({ repos, stores, microsoft: null, config, objects, log, now: clock.now });
   const seeded = await seedDevAccounts(services.accounts);
+  const adminIds = (opts.admins ?? []).map((e) => seeded.find((r) => r.enrollment === e)!.accountId);
 
-  const app = createApp({ config, services, rateLimits: stores.rateLimits, localMedia: objects, log });
+  const app = createApp({
+    config: { ...config, ADMIN_ACCOUNT_IDS: adminIds },
+    services,
+    rateLimits: stores.rateLimits,
+    localMedia: objects,
+    log,
+  });
   const bodies: string[] = [];
 
   async function call(
@@ -69,6 +84,8 @@ export async function createHarness(opts: { authMode?: AuthMode; originVerifySec
     clock,
     repos,
     services,
+    /** A counter on the same in-memory `stats.counts`, for services a test builds itself. */
+    stats: createStatsCounter({ repo: repos.stats, now: clock.now, log, strict: true }),
     /** Stored photo files (in memory): `objects.keys()` lists them. */
     objects,
     /** Rate-limit counters (in memory), to read or fill a window in tests. */
