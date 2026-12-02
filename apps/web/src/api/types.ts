@@ -1,7 +1,7 @@
 import type {
   AdminActivity, AdminOverview, AdminPeople, AdminPeopleQuery, AdminRange, AdminSystem, ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
   CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MediaPurpose, MediaReady, Me,
-  Notification, PendingDetails, Post, Reply, Ride, FlairId, Visibility,
+  Notification, NotificationSettings, PendingDetails, Post, Reply, Ride, FlairId, VisibilityPatch,
 } from '@circle/shared';
 
 export type { ConfirmDetailsInput, PendingDetails } from '@circle/shared';
@@ -71,7 +71,10 @@ export interface CircleApi {
     /** Author only (`forbidden` otherwise): the reply shows "deleted"; replies under it stay. */
     removeReply(postId: string, replyId: string): Promise<void>;
   };
-  /** The Feed bell (backend `notifications` module): replies to my posts and replies, my polls ending. */
+  /**
+   * The Feed bell (backend `notifications` module): replies, upvotes, my polls ending, messages,
+   * ride and match requests and decisions, Lost & Found replies. Items are deleted after 7 days.
+   */
   notifications: {
     /** Newest first, at most 50. */
     list(): Promise<Notification[]>;
@@ -185,8 +188,14 @@ export interface CircleApi {
      */
     upload(file: Blob, purpose: MediaPurpose, onProgress?: (fraction: number) => void): Promise<MediaReady>;
   };
+  /** The signed-in account's own settings (You). */
   me: {
-    updateVisibility(patch: Partial<Visibility>): Promise<Me>;
+    /** PUT /me/visibility: what plan members see. Returns the updated account. */
+    updateVisibility(patch: VisibilityPatch): Promise<Me>;
+    /** GET /me/notification-settings: which bell kinds are on (all on by default). */
+    notificationSettings(): Promise<NotificationSettings>;
+    /** PUT /me/notification-settings with any subset of the switches; returns all of them. A switched-off kind is never created. */
+    updateNotificationSettings(patch: Partial<NotificationSettings>): Promise<NotificationSettings>;
   };
   /**
    * The private admin page (`/admin`, `@circle/shared` → stats). Read-only. For anyone who isn't an

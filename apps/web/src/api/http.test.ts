@@ -108,10 +108,32 @@ describe('HTTP client · auth', () => {
     await expect(createHttpApi(BASE).auth.getMe()).rejects.toMatchObject({ code: 'unavailable' });
   });
 
-  it('keeps modules the backend lacks unavailable', async () => {
-    const fetchMock = stubFetch();
-    await expect(createHttpApi(BASE).me.updateVisibility({ course: false })).rejects.toMatchObject({ code: 'unavailable' });
-    expect(fetchMock).not.toHaveBeenCalled();
+});
+
+describe('HTTP client · me', () => {
+  it('updates visibility with PUT /me/visibility and returns the updated account', async () => {
+    const updated = { ...me, visibility: { ...me.visibility, interests: true } };
+    const fetchMock = stubFetch(json(200, updated), json(200, { firstName: 'x' }));
+    const api = createHttpApi(BASE);
+    expect(await api.me.updateVisibility({ interests: true })).toEqual(updated);
+    await expect(api.me.updateVisibility({ interests: true })).rejects.toMatchObject({ code: 'unavailable' }); // not a Me
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${BASE}/me/visibility`);
+    expect(init).toMatchObject({ method: 'PUT', credentials: 'include', body: '{"interests":true}' });
+  });
+
+  it('reads and updates the notification settings', async () => {
+    const all = { replies: true, upvotes: true, polls: true, messages: true, plans: true, lostFound: true };
+    const fetchMock = stubFetch(json(200, all), json(200, { ...all, upvotes: false }), json(200, { replies: true }));
+    const api = createHttpApi(BASE);
+    expect(await api.me.notificationSettings()).toEqual(all);
+    expect(await api.me.updateNotificationSettings({ upvotes: false })).toEqual({ ...all, upvotes: false });
+    await expect(api.me.notificationSettings()).rejects.toMatchObject({ code: 'unavailable' }); // missing switches
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method, i?.body])).toEqual([
+      [`${BASE}/me/notification-settings`, 'GET', undefined],
+      [`${BASE}/me/notification-settings`, 'PUT', '{"upvotes":false}'],
+      [`${BASE}/me/notification-settings`, 'GET', undefined],
+    ]);
   });
 });
 

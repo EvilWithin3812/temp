@@ -180,7 +180,7 @@ describe('Feed', () => {
 
   it('the bell opens notifications that link into the app', async () => {
     const { user, router } = renderApp();
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 5 new' }));
     const panel = screen.getByRole('dialog', { name: 'Notifications' });
     await user.click(within(panel).getByRole('link', { name: /New reply to your reply/ }));
     expect(router.state.location.pathname).toBe('/post/p3');
@@ -188,12 +188,12 @@ describe('Feed', () => {
 
   it('shows how long ago each notification came, and marks them read on close', async () => {
     const { user } = renderApp();
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 5 new' }));
     const links = within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('link');
-    expect(links.map((l) => l.querySelector('time')?.textContent)).toEqual(['30m', '1h']);
-    expect(links[0]).toHaveTextContent(/New reply to your reply \(new\)Is anyone else's geyser/);
+    expect(links.slice(0, 3).map((l) => l.querySelector('time')?.textContent)).toEqual(['15m', '25m', '30m']);
+    expect(links[2]).toHaveTextContent(/New reply to your reply \(new\)Is anyone else's geyser/);
 
-    await user.click(screen.getByRole('button', { name: 'Notifications, 2 new' }));
+    await user.click(screen.getByRole('button', { name: 'Notifications, 5 new' }));
     expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument();
   });
 

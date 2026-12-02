@@ -126,8 +126,8 @@ export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
         <span className={x.identityCheck}><VerifiedCheck size={28} /></span>
         {isStaff ? (
           <span>
-            Buy &amp; Sell always shows the seller's enrollment number, and staff and faculty accounts don't have one,
-            so you can't list items yet.
+            Buy &amp; Sell always shows the seller's enrollment number, and your account doesn't have one, so you
+            can't list items yet.
           </span>
         ) : (
           <span>

@@ -40,7 +40,7 @@ export function SellSection() {
 
   const onMessage = (listingId: string) => {
     if (isStaff) {
-      toast("Buy & Sell is for students for now: it shows an enrollment number, and staff accounts don't have one.");
+      toast("Buy & Sell is for students for now: it shows an enrollment number, and your account doesn't have one.");
       return;
     }
     messageSeller.mutate(listingId, {

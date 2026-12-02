@@ -19,17 +19,28 @@
 .error { padding: 48px 24px; text-align: center; color: var(--muted); font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
 /* Notifications dropdown */
-.scrim { position: fixed; inset: 0; z-index: 40; width: 100%; background: rgba(18, 18, 18, 0.08); }
+.scrim {
+  position: fixed; inset: 0; z-index: 40; width: 100%; background: rgba(18, 18, 18, 0.08);
+  touch-action: none; /* a drag on the dimmed area never scrolls the feed behind */
+}
+/* At most ~70% of the screen; the list scrolls inside and never hands its scroll to the page. */
 .panel {
   position: absolute; z-index: 41; top: 60px; right: 0; left: 24px; background: var(--card);
   border-radius: var(--radius-card); padding: 8px; box-shadow: 0 20px 48px rgba(18, 18, 18, 0.14); outline: none;
+  display: flex; flex-direction: column; max-height: min(70dvh, 560px);
 }
-.panelTitle { margin: 0; padding: 10px 12px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.notes { list-style: none; margin: 0; padding: 0; }
-.note { display: flex; gap: 12px; padding: 12px; border-radius: 14px; min-height: var(--touch); }
+.panelTitle { flex: none; margin: 0; padding: 10px 12px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.notes {
+  list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+.note { display: flex; gap: 10px; padding: 10px; border-radius: 14px; min-height: var(--touch); }
 .note:hover { background: var(--paper); }
-.noteDot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--hairline); }
-.unread { background: var(--cobalt); }
+.noteIcon {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--chip); color: var(--muted);
+}
+.unread { background: var(--cobalt-soft); color: var(--cobalt-text); }
 .noteText { display: flex; flex-direction: column; gap: 2px; }
 .noteTitle { font-size: 14px; font-weight: 600; line-height: 19px; }
 .noteBody { font-size: 13px; line-height: 18px; color: var(--muted); }

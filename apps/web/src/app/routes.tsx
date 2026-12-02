@@ -12,6 +12,7 @@ import { SharedPostRedirect } from '../screens/SharedPostRedirect';
 import { SignInScreen } from '../screens/SignInScreen';
 import { ThreadScreen } from '../screens/ThreadScreen';
 import { YouScreen } from '../screens/YouScreen';
+import { YourPostsScreen } from '../screens/YourPostsScreen';
 
 /** All routes. Screen components live in `screens/`, one per route. */
 export const routes: RouteObject[] = [
@@ -34,6 +35,8 @@ export const routes: RouteObject[] = [
       { path: '/rides/:rideId', element: <RideDetailScreen /> },
       { path: '/lost/:itemId', element: <LostItemScreen /> },
       { path: '/messages/:conversationId', element: <DmScreen /> },
+      { path: '/you/posts', element: <YourPostsScreen key="posts" list="posts" /> },
+      { path: '/you/saved', element: <YourPostsScreen key="saved" list="saved" /> },
     ],
   },
   // Private admin page: lazy-loaded, never linked; everyone but admins sees the not-found below.

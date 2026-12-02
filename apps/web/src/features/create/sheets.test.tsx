@@ -109,7 +109,7 @@ describe('create sheets', () => {
       const { user } = renderApp({ path: '/explore/sell', api: mockApiWithAuth({ getMe: async () => staffMe }) });
       await user.click(await screen.findByRole('button', { name: 'Sell something' }));
       const sheet = screen.getByRole('dialog', { name: 'Sell something' });
-      expect(within(sheet).getByText(/staff and faculty accounts don't have one/)).toBeInTheDocument();
+      expect(within(sheet).getByText(/your account doesn't have one/)).toBeInTheDocument();
       await user.type(within(sheet).getByRole('textbox', { name: 'What are you selling?' }), 'Desk lamp');
       expect(within(sheet).getByRole('button', { name: 'Students only for now' })).toBeDisabled();
     });

@@ -13,11 +13,11 @@ interface WelcomeStepProps {
   footer?: ReactNode;
 }
 
-/** The three privacy promises students need before signing in with their college account. */
+/** The three promises students need before signing in with their college account. */
 const PROMISES: Array<{ icon: IconName; text: string }> = [
   { icon: 'mask', text: 'Anonymous by default' },
   { icon: 'eyeOff', text: 'Not even we can see who posted' },
-  { icon: 'pinOff', text: 'No location in your photos or videos' },
+  { icon: 'shieldCheck', text: 'Every student is verified' },
 ];
 
 export function WelcomeStep({ notice, onMicrosoft, footer }: WelcomeStepProps) {
@@ -49,7 +49,7 @@ export function WelcomeStep({ notice, onMicrosoft, footer }: WelcomeStepProps) {
       <Sheet open={howOpen} title="How anonymity works" showTitle onClose={() => setHowOpen(false)}>
         <ul className={s.howList}>
           <li>Signing in with Microsoft only proves you're from Bennett. Your name sits in a separate, locked part of our database that the feed can't read, and your email is never stored in full.</li>
-          <li>Anonymous posts and replies show just "Anonymous". Nobody can see who wrote them: not students, not faculty, not us. There's no tool to look it up.</li>
+          <li>Anonymous posts and replies show just "Anonymous". Nobody can see who wrote them: not other students, not the university, not us. There's no tool to look it up.</li>
           <li>Your enrollment number shows only on posts where you choose it, and on Buy &amp; Sell.</li>
           <li>Photos and videos have their location removed, on your phone and again on our server.</li>
           <li>What we can't hide is what you write. Details in a post, or a screenshot, can still give you away.</li>

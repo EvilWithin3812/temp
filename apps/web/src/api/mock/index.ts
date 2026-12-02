@@ -1,14 +1,14 @@
 import {
-  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, VIDEO_MAX_BYTES, VIDEO_MAX_SEC, VIDEOS_PER_DAY, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
-  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type MediaPurpose, type Me, type Notification, type NotificationKind, type PollView, type Post, type PublicAuthor, type Reply,
+  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, DEFAULT_NOTIFICATION_SETTINGS, NOTIFICATION_GROUPS, NOTIFICATION_TTL_DAYS, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, VIDEO_MAX_BYTES, VIDEO_MAX_SEC, VIDEOS_PER_DAY, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type MediaPurpose, type Me, type Notification, type NotificationGroup, type NotificationKind, type NotificationSettings, type PollView, type Post, type PublicAuthor, type Reply,
   type ReplySort, type Ride,
 } from '@circle/shared';
 import { createMockAdmin } from './admin';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
   IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedJoinRequests, seedListings, seedLostItems, seedMatches,
-  seedPosts, seedReplies, seedRides, seedSeatRequests,
-  type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type NotificationRow, type PostRow, type ReplyRow,
+  seedNotificationSamples, seedPosts, seedReplies, seedRides, seedSeatRequests,
+  type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type NotificationRow, type NotificationSubject, type PostRow, type ReplyRow,
   type RideRow, type SeatRequestRow,
 } from './seed';
 
@@ -59,12 +59,27 @@ interface MediaRow {
   durationSec?: number;
 }
 
-/** Bell titles: they name the kind, never who replied. */
+/** Bell titles: they name the kind, never who did it. */
 const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
   reply_to_post: 'New reply on your post',
   reply_to_reply: 'New reply to your reply',
   poll_ended: 'Your poll ended',
+  post_upvoted: 'Your post got an upvote',
+  reply_upvoted: 'Your reply got an upvote',
+  dm_message: 'New message',
+  ride_request: 'Someone asked for a seat',
+  ride_accepted: 'You got a seat',
+  ride_declined: 'Your seat request was declined',
+  match_request: 'Someone wants to join your game',
+  match_accepted: "You're in the game",
+  match_declined: 'Your request to join was declined',
+  lost_claim: 'Someone replied to your Lost & Found post',
 };
+/** Which You → Notifications switch covers each kind. */
+const GROUP_OF_KIND = Object.fromEntries(
+  Object.entries(NOTIFICATION_GROUPS).flatMap(([group, kinds]) => kinds.map((k) => [k, group])),
+) as Record<NotificationKind, NotificationGroup>;
+const NOTIFICATION_TTL_MS = NOTIFICATION_TTL_DAYS * 24 * 60 * 60 * 1000;
 /** How much of the post a bell item quotes. */
 const NOTIFICATION_BODY_CHARS = 80;
 
@@ -89,6 +104,8 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     lost: seedLostItems(),
     /** Every person's bell items; only mine are ever listed (the mock has one signed-in person). */
     notifications: [] as NotificationRow[],
+    /** My You → Notifications switches. */
+    notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS } as NotificationSettings,
     conversations: options.conversations ? options.conversations(seedConversations()) : seedConversations(),
     dms: seedDms(),
     /** My saved post ids, most recently saved first. */
@@ -209,31 +226,46 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return row;
   };
 
-  // ---- Notifications (same rules as the backend's notifications module): unread → read ----
-  const notify = (recipientId: string, kind: NotificationKind, postId: string, createdAt: string) =>
-    db.notifications.push({ id: id('n'), recipientId, kind, postId, createdAt, read: false });
+  // ---- Notifications (same rules as the backend's notifications module): unread → read, deleted after 7 days ----
+  /** Creates a bell item, unless it's mine and I switched its kind off (never created, not just hidden). */
+  const notify = (recipientId: string, kind: NotificationKind, subject: NotificationSubject, createdAt: string, read = false) => {
+    if (recipientId === ME_AUTHOR_ID && !db.notificationSettings[GROUP_OF_KIND[kind]]) return;
+    db.notifications.push({ id: id('n'), recipientId, kind, subject, createdAt, read });
+  };
   /** One per reply: to the post author for a first-level reply, else to the author of the reply it answers. Never to yourself. */
   const notifyReply = (r: ReplyRow) => {
     const answered = r.replyToId ? db.replies.find((x) => x.id === r.replyToId) : undefined;
     const recipientId = answered ? answered.authorId : authorOfPost(r.postId);
-    if (recipientId !== r.authorId) notify(recipientId, answered ? 'reply_to_reply' : 'reply_to_post', r.postId, r.createdAt);
+    if (recipientId !== r.authorId) notify(recipientId, answered ? 'reply_to_reply' : 'reply_to_post', { kind: 'post', postId: r.postId }, r.createdAt);
   };
   /** "Your poll ended": created once, lazily, when the poll author's list is read after `endsAt`. */
   const notifyEndedPolls = (recipientId: string) => {
     for (const p of db.posts) {
       if (p.authorId !== recipientId || p.status !== 'published' || !p.poll || isPollOpen(p.poll)) continue;
-      if (!db.notifications.some((n) => n.kind === 'poll_ended' && n.postId === p.id)) notify(recipientId, 'poll_ended', p.id, p.poll.endsAt);
+      const done = db.notifications.some((n) => n.kind === 'poll_ended' && n.subject.kind === 'post' && n.subject.postId === p.id);
+      if (!done) notify(recipientId, 'poll_ended', { kind: 'post', postId: p.id }, p.poll.endsAt);
     }
   };
-  /** Quotes the start of the post and links to it; never says who replied. */
-  const toNotification = ({ id: nid, kind, postId, createdAt, read }: NotificationRow): Notification => {
-    const { text } = postOf(postId);
+  /** Items 7 days old are deleted. */
+  const dropExpiredNotifications = () => {
+    const cutoff = now().getTime() - NOTIFICATION_TTL_MS;
+    db.notifications = db.notifications.filter((n) => new Date(n.createdAt).getTime() > cutoff);
+  };
+  /** Left out once the post it's about was removed. */
+  const isNotificationShown = (n: NotificationRow) => n.subject.kind !== 'post' || postOf(n.subject.postId).status === 'published';
+  /** Quotes the start of my post (or names my subject) and links to it; never says who did it. */
+  const toNotification = ({ id: nid, kind, subject, createdAt, read }: NotificationRow): Notification => {
+    const title = NOTIFICATION_TITLES[kind];
+    if (subject.kind === 'other') return { id: nid, kind, title, body: subject.body, href: subject.href, createdAt, read };
+    const { text } = postOf(subject.postId);
     const body = text.length > NOTIFICATION_BODY_CHARS ? `${text.slice(0, NOTIFICATION_BODY_CHARS)}…` : text;
-    return { id: nid, kind, title: NOTIFICATION_TITLES[kind], body, href: `/post/${postId}`, createdAt, read };
+    return { id: nid, kind, title, body, href: `/post/${subject.postId}`, createdAt, read };
   };
 
   // Seeded threads get their notifications the same way new replies do: in order of reply.
   [...db.replies].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).forEach((r) => notifyReply(r));
+  // Plus one of every other kind, so the bell shows them all.
+  seedNotificationSamples().forEach((n) => notify(ME_AUTHOR_ID, n.kind, n.subject, n.createdAt, n.read));
 
   // ---- Lost & Found (same rules as the backend's lostfound module) ----
   const lostConversationOf = (itemId: string, starterId: string) =>
@@ -648,12 +680,13 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     notifications: {
-      // Mine only, newest first (the latest created first on a tie), removed posts left out.
+      // Mine only, newest first (the latest created first on a tie), removed posts and items past 7 days left out.
       list: async () => {
         requireMe();
+        dropExpiredNotifications();
         notifyEndedPolls(ME_AUTHOR_ID);
         const mine = db.notifications
-          .filter((n) => n.recipientId === ME_AUTHOR_ID && postOf(n.postId).status === 'published')
+          .filter((n) => n.recipientId === ME_AUTHOR_ID && isNotificationShown(n))
           .reverse()
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         return wait(mine.slice(0, NOTIFICATIONS_MAX).map(toNotification));
@@ -975,6 +1008,15 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         const me = requireMe();
         me.visibility = { ...me.visibility, ...patch };
         return wait(me);
+      },
+      notificationSettings: async () => {
+        requireMe();
+        return wait(db.notificationSettings);
+      },
+      updateNotificationSettings: async (patch) => {
+        requireMe();
+        db.notificationSettings = { ...db.notificationSettings, ...patch };
+        return wait(db.notificationSettings);
       },
     },
     admin: createMockAdmin({

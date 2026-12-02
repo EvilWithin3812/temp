@@ -314,14 +314,40 @@ export function seedLostItems(): LostRow[] {
 
 /**
  * A bell item as stored, like the backend's `notifications` table: who it's for and what it's about,
- * never who caused it. Title, body and link are projected from the post when the list is read.
- * Lifecycle `unread → read`.
+ * never who caused it. Lifecycle `unread → read`; deleted 7 days after `createdAt`.
+ * About a post: title and body are projected from the post when the list is read (left out once
+ * the post is removed). About anything else: `body` names MY subject (the ride, game or item).
  */
 export interface NotificationRow {
   id: string;
   recipientId: string;
   kind: NotificationKind;
-  postId: string;
+  subject: NotificationSubject;
   createdAt: string;
   read: boolean;
+}
+export type NotificationSubject =
+  | { kind: 'post'; postId: string }
+  | { kind: 'other'; body: string; href: string };
+
+/**
+ * One bell item of each kind that isn't a reply or a poll, all for me (Kabir). Riya's seat and
+ * Cricket requests and her lamp message match the seeded DMs. The 8-day-old one is past the
+ * 7-day window, so it never shows.
+ */
+export function seedNotificationSamples(): Array<Omit<NotificationRow, 'id' | 'recipientId' | 'read'> & { read?: boolean }> {
+  const other = (body: string, href: string): NotificationSubject => ({ kind: 'other', body, href });
+  return [
+    { kind: 'ride_request', subject: other('DLF Mall of India', '/messages/dm3'), createdAt: minutesAgo(15) },
+    { kind: 'dm_message', subject: other('Study lamp', '/messages/dm1'), createdAt: minutesAgo(25) },
+    { kind: 'match_request', subject: other('Cricket', '/messages/dm2'), createdAt: minutesAgo(40) },
+    { kind: 'reply_upvoted', subject: { kind: 'post', postId: 'p3' }, createdAt: minutesAgo(50), read: true },
+    { kind: 'post_upvoted', subject: { kind: 'post', postId: 'p3' }, createdAt: minutesAgo(90), read: true },
+    { kind: 'match_accepted', subject: other('Badminton', '/explore/sports'), createdAt: hoursAgo(5), read: true },
+    { kind: 'ride_accepted', subject: other('IGI Airport, T3', '/rides/ride1'), createdAt: hoursAgo(20), read: true },
+    { kind: 'lost_claim', subject: other('Blue steel bottle', '/lost/l2'), createdAt: hoursAgo(26), read: true },
+    { kind: 'match_declined', subject: other('Football', '/explore/sports'), createdAt: hoursAgo(30), read: true },
+    { kind: 'ride_declined', subject: other('Knowledge Park II Metro', '/rides/ride2'), createdAt: hoursAgo(50), read: true },
+    { kind: 'dm_message', subject: other('Old message', '/messages/dm1'), createdAt: hoursAgo(8 * 24), read: true },
+  ];
 }
