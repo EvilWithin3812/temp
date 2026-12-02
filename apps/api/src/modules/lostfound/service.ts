@@ -184,7 +184,7 @@ export function createLostFoundService({
       const row = await mustFind(itemId);
       if (row.posterAuthorId === viewer.authorId) throw new AppError('forbidden', "You can't message yourself about your own post");
       const subject = { kind: 'lost', id: itemId } as const;
-      const existing = await dms.findFor(subject, viewer.authorId);
+      const existing = await dms.findFor({ subject, starterAuthorId: viewer.authorId, ownerAuthorId: row.posterAuthorId });
       if (existing) return { conversationId: existing };
       if (statusAt(row, now()) !== 'open') throw new AppError('conflict', 'This post is closed');
       const reply = answer?.trim();

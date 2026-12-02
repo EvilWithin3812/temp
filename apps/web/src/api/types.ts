@@ -1,7 +1,7 @@
 import type {
   AdminActivity, AdminOverview, AdminPeople, AdminPeopleQuery, AdminRange, AdminSystem, ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
   CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MediaPurpose, MediaReady, Me,
-  Notification, NotificationSettings, PendingDetails, Post, Reply, Ride, FlairId, VisibilityPatch,
+  Notification, NotificationSettings, PendingDetails, Post, Reply, Ride, RideChat, RideChatMessage, FlairId, VisibilityPatch,
 } from '@circle/shared';
 
 export type { ConfirmDetailsInput, PendingDetails } from '@circle/shared';
@@ -82,9 +82,12 @@ export interface CircleApi {
     markAllRead(): Promise<void>;
   };
   /**
-   * Rides: an owner posts a ride; others ask for a seat in a DM with the owner. No group chat.
-   * The owner accepts (takes a seat) or declines there. The last seat makes the ride full: waiting
-   * requests are declined automatically and nobody new can contact the owner.
+   * Rides: a host posts a ride; others ask for a seat in a private DM with the host, who accepts
+   * (takes a seat) or declines there. The last seat makes the ride full: waiting requests are
+   * declined automatically and nobody new can contact the host.
+   * Every ride also has a group chat (`RideChat`): the host and accepted riders, nobody else. A rider
+   * joins it when accepted and loses it on leaving or being removed. If the host leaves, the rider
+   * accepted first becomes the host; with nobody left, the ride is cancelled.
    */
   rides: {
     /** Upcoming rides, soonest first (full ones included, shown as full). */
@@ -92,22 +95,37 @@ export interface CircleApi {
     get(rideId: string): Promise<Ride>;
     create(input: CreateRideInput): Promise<Ride>;
     /**
-     * "Ask for a seat": opens (or reuses) my DM with the owner and files a seat request.
-     * `forbidden` on my own ride; `conflict` unless the ride is open. Already requested or
-     * accepted → just returns the DM.
+     * "Ask for a seat": opens (or reuses) my DM with the current host and files a seat request.
+     * `forbidden` on my own ride or once the host removed me; `conflict` unless the ride is open.
+     * Already requested or accepted → just returns the DM.
      */
     requestSeat(rideId: string): Promise<{ conversationId: string }>;
-    /** Owner only: requested → accepted (takes a seat; `conflict` if full) or → declined. */
+    /** Host only: requested → accepted (takes a seat, joins the group chat; `conflict` if full) or → declined. */
     decideRequest(requestId: string, decision: 'accept' | 'decline'): Promise<void>;
     /** Rider only: requested → withdrawn. */
     withdrawRequest(requestId: string): Promise<void>;
     /**
-     * An accepted rider leaves before departure: accepted → left. Frees the seat; a full ride
-     * becomes open again. `conflict` unless I'm accepted on it and it hasn't left; `not_found` if unknown.
+     * Host only: accepted → removed (final: they can't ask again). Frees the seat (full → open).
+     * `not_found` for anyone else; `conflict` unless accepted and the ride hasn't left.
+     */
+    removeRider(requestId: string): Promise<void>;
+    /**
+     * Leave before departure. A rider: accepted → left (frees the seat; full → open). The host: the
+     * rider accepted first becomes the host (or, with nobody else in it, the ride is cancelled), and
+     * waiting requests are declined (`declinedBecauseHostLeft`). `conflict` unless I'm in it and it
+     * hasn't left; `not_found` if unknown.
      */
     leave(rideId: string): Promise<void>;
-    /** Upcoming rides I own or was accepted into, soonest first. Shown in Plans. */
+    /** Upcoming rides I host or was accepted into, soonest first. Shown in Plans. */
     mine(): Promise<Ride[]>;
+    /** Group chats I'm in (upcoming rides, or ones that left in the last 7 days), latest activity first. */
+    chats(): Promise<RideChat[]>;
+    /** One group chat. `not_found` unless I'm in it (or the ride was cancelled). */
+    chat(rideId: string): Promise<RideChat>;
+    /** Messages and events, oldest first. Reading marks the chat read for me. */
+    chatMessages(rideId: string): Promise<RideChatMessage[]>;
+    /** `conflict` once the ride has left (`canSend` false). */
+    sendChat(rideId: string, text: string): Promise<RideChatMessage>;
   };
   market: {
     /** Visible listings only: active, plus sold ones for 3 days after they sold (`isListingVisible`). */
@@ -121,7 +139,7 @@ export interface CircleApi {
      */
     messageSeller(listingId: string): Promise<{ conversationId: string }>;
   };
-  /** DMs about a listing (Buy & Sell), a match (Sports), a ride (Rides) or a Lost & Found post. One-to-one. Shown under Plans → Messages. */
+  /** DMs about a listing (Buy & Sell), a match (Sports), a ride (Rides) or a Lost & Found post. One-to-one. Shown under Plans → Messages, with ride group chats (`rides.chats`). */
   messages: {
     /** My conversations, most recently active first. */
     list(): Promise<Conversation[]>;

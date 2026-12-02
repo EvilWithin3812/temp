@@ -57,7 +57,8 @@ describe('rides API', () => {
       });
       expect(r.windowEnd).toBeDefined();
       expect(r.meetPoint).toBeUndefined();
-      expect(Object.keys(r.members[0]!).sort()).toEqual(['isOrganizer', 'name']);
+      expect(r.members).toEqual([{ name: 'Kabir', isOrganizer: true, isMe: true }]);
+      expect(r.inGroupChat).toBe(true);
     });
 
     it.each([
@@ -79,7 +80,7 @@ describe('rides API', () => {
     it('staff can offer a ride', async () => {
       const staff = await h.staff();
       const r = await h.services.rides.create(staff, rideInput(h) as Parameters<typeof h.services.rides.create>[1]);
-      expect(r.members).toEqual([{ name: 'Rahul', isOrganizer: true }]);
+      expect(r.members).toEqual([{ name: 'Rahul', isOrganizer: true, isMe: true }]);
     });
   });
 
@@ -493,13 +494,6 @@ describe('rides API', () => {
         expect((await leave(MEERA, r.id)).status).toBe(409);
         expect(await get(MEERA, r.id)).toMatchObject({ myRequest: 'accepted' });
       }
-    });
-
-    it("the owner can't leave their own ride (403)", async () => {
-      const r = await create(KABIR);
-      const res = await leave(KABIR, r.id);
-      expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('forbidden');
     });
 
     it('404 unknown ride, 400 malformed id, 401 signed out', async () => {

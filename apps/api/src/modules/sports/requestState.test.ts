@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../../http/errors';
 import { canTransitionRequest, REQUEST_TRANSITIONS, transitionRequest } from './requestState';
 
-const ALL: JoinRequestStatus[] = ['requested', 'accepted', 'declined', 'withdrawn', 'left'];
+const ALL: JoinRequestStatus[] = ['requested', 'accepted', 'declined', 'withdrawn', 'left', 'removed', 'promoted'];
 
 describe('join request state machine', () => {
   it.each([
@@ -37,7 +37,14 @@ describe('join request state machine', () => {
     expect(REQUEST_TRANSITIONS.accepted).toEqual([]);
   });
 
-  it('never uses the rides-only `left` status', () => {
+  it.each(['left', 'removed', 'promoted'] as const)('never uses the rides-only `%s` status', (status) => {
+    expect(canTransitionRequest('accepted', status)).toBe(false);
+    expect(canTransitionRequest(status, 'requested')).toBe(false);
+    expect(Object.values(REQUEST_TRANSITIONS).some((to) => to.includes(status))).toBe(false);
+    expect(REQUEST_TRANSITIONS[status]).toEqual([]);
+  });
+
+  it('never uses the rides-only `left` status (throws)', () => {
     expect(canTransitionRequest('accepted', 'left')).toBe(false);
     expect(canTransitionRequest('left', 'requested')).toBe(false);
     expect(() => transitionRequest('accepted', 'left')).toThrow(AppError);

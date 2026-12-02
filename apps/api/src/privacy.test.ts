@@ -187,6 +187,11 @@ describe('privacy', () => {
     for (const as of [RIYA, MEERA]) rideDms.push((await h.post(`/api/rides/${ride.body.id}/requests`, as)).body.conversationId as string);
     const seat = (await h.get(`/api/messages/${rideDms[0]}`, KABIR)).body.subject.request.id as string;
     await h.post(`/api/rides/requests/${seat}/accept`, KABIR);
+    const ride3 = await h.post('/api/rides', AARAV, rideInput(h));
+    const r3cid = (await h.post(`/api/rides/${ride3.body.id}/requests`, RIYA)).body.conversationId as string;
+    const r3seat = (await h.get(`/api/messages/${r3cid}`, AARAV)).body.subject.request.id as string;
+    await h.post(`/api/rides/requests/${r3seat}/accept`, AARAV);
+    expect((await h.post(`/api/rides/requests/${r3seat}/remove`, AARAV)).status).toBe(204); // ride_removed
     const ride2 = await h.post('/api/rides', MEERA, rideInput(h));
     const r2cid = (await h.post(`/api/rides/${ride2.body.id}/requests`, AARAV)).body.conversationId as string;
     await h.post(`/api/rides/requests/${(await h.get(`/api/messages/${r2cid}`, MEERA)).body.subject.request.id}/decline`, MEERA);
@@ -280,19 +285,33 @@ describe('privacy', () => {
     await h.post(`/api/rides/requests/${asOwner.body.subject.request.id}/accept`, KABIR);
     scan((await h.post(`/api/rides/${rideId}/requests`, AARAV)).body); // 409 full
     scan((await h.post(`/api/messages/${waiting.body.conversationId}/messages`, MEERA, { text: 'Hi' })).body); // 409
+    // The group chat: members see first names only; the host sees request ids, never author ids.
+    scan((await h.post(`/api/rides/${rideId}/chat/messages`, RIYA, { text: 'On my way' })).body);
+    for (const as of [KABIR, RIYA]) {
+      scan((await h.get(`/api/rides/${rideId}/chat`, as)).body);
+      scan((await h.get(`/api/rides/${rideId}/chat/messages`, as)).body);
+      scan((await h.get('/api/rides/chats', as)).body);
+    }
+    scan((await h.get(`/api/rides/${rideId}/chat`, MEERA)).body); // 404
     // Leave: refusals first, then Riya gives her seat back (full → open).
-    scan((await h.post(`/api/rides/${rideId}/leave`, KABIR)).body); // 403 own ride
     scan((await h.post(`/api/rides/${UNKNOWN}/leave`, RIYA)).body); // 404
     scan((await h.post(`/api/rides/${rideId}/leave`, MEERA)).body); // 409 not accepted
     const left = await h.post(`/api/rides/${rideId}/leave`, RIYA);
     expect(left.status).toBe(204);
     scan(left.text);
     scan((await h.get(`/api/messages/${cid}`, RIYA)).body);
+    // Aarav joins, Kabir (the host) leaves: Aarav is the host now.
+    const aaravCid = (await h.post(`/api/rides/${rideId}/requests`, AARAV)).body.conversationId as string;
+    const aaravSeat = (await h.get(`/api/messages/${aaravCid}`, KABIR)).body.subject.request.id as string;
+    expect((await h.post(`/api/rides/requests/${aaravSeat}/accept`, KABIR)).status).toBe(204);
+    expect((await h.post(`/api/rides/${rideId}/leave`, KABIR)).status).toBe(204);
     for (const as of [KABIR, RIYA, MEERA, AARAV]) {
       scan((await h.get('/api/rides', as)).body);
       scan((await h.get('/api/rides/mine', as)).body);
       scan((await h.get(`/api/rides/${rideId}`, as)).body);
       scan((await h.get('/api/messages', as)).body);
+      scan((await h.get('/api/rides/chats', as)).body);
+      scan((await h.get(`/api/rides/${rideId}/chat/messages`, as)).body);
     }
     expect(scanned.length).toBeGreaterThan(20);
     expect(JSON.stringify(scanned)).toContain('Riya'); // sanity: first names are shown

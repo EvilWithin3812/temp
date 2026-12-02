@@ -12,6 +12,7 @@ export const NOTIFICATION_ICON: Record<NotificationKind, IconName> = {
   ride_request: 'car',
   ride_accepted: 'car',
   ride_declined: 'car',
+  ride_removed: 'car',
   match_request: 'ball',
   match_accepted: 'ball',
   match_declined: 'ball',

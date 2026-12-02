@@ -15,7 +15,7 @@ describe('Ride detail', () => {
     expect(screen.getByText('2 left')).toBeInTheDocument();
     const going = screen.getByRole('region', { name: 'Going' });
     const names = within(going).getAllByRole('listitem').map((li) => li.textContent);
-    expect(names).toEqual(['AAaravOrganizer', 'MMeera']);
+    expect(names).toEqual(['AAaravHost', 'MMeera']);
     // No course, year, enrollment number or email.
     expect(going.textContent).not.toMatch(/CSE|BBA|year/);
     expect(document.body.textContent).not.toMatch(ENROLLMENT);
@@ -124,5 +124,90 @@ describe('Ride detail: leaving', () => {
     renderApp({ path: '/rides/ride1' });
     expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Leave ride' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Ride detail: group chat', () => {
+  it('the host and riders open the group chat; others do not see it', async () => {
+    const { user, router } = renderApp({ path: '/rides/ride6' });
+    await user.click(await screen.findByRole('button', { name: 'Open group chat' }));
+    expect(router.state.location.pathname).toBe('/rides/ride6/chat');
+    await act(() => router.navigate('/rides/ride5'));
+    expect(await screen.findByRole('button', { name: 'Open group chat' })).toBeInTheDocument();
+    await act(() => router.navigate('/rides/ride1'));
+    expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open group chat' })).not.toBeInTheDocument();
+  });
+
+  it('marks me in the Going list', async () => {
+    renderApp({ path: '/rides/ride6' });
+    const going = await screen.findByRole('region', { name: 'Going' });
+    expect(within(going).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['MMeeraHost', 'KKabirYou']);
+    expect(within(going).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('Ride detail: the host removes a rider', () => {
+  it('Remove asks first, then frees the seat', async () => {
+    const { user } = renderApp({ path: '/rides/ride5' });
+    expect(await screen.findByText('1 left')).toBeInTheDocument();
+    const going = screen.getByRole('region', { name: 'Going' });
+    expect(within(going).queryByRole('button', { name: 'Remove Kabir' })).not.toBeInTheDocument();
+    await user.click(within(going).getByRole('button', { name: 'Remove Aarav' }));
+
+    const sheet = screen.getByRole('dialog', { name: 'Remove Aarav?' });
+    expect(sheet).toHaveTextContent("Their seat opens up again. Aarav leaves the group chat and can't ask for a seat in this ride again.");
+    await user.click(within(sheet).getByRole('button', { name: 'Remove Aarav' }));
+
+    expect(await screen.findByText('Aarav was removed')).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Going' })).queryByText('Aarav')).not.toBeInTheDocument());
+    expect(screen.getByText('2 left')).toBeInTheDocument();
+  });
+
+  it('offers no Remove once the ride has departed', async () => {
+    const api = createMockApi({
+      signedIn: true,
+      rides: (rows) => rows.map((r) => (r.id === 'ride5' ? { ...r, departAt: new Date(Date.now() - 60_000).toISOString() } : r)),
+    });
+    renderApp({ path: '/rides/ride5', api });
+    const going = await screen.findByRole('region', { name: 'Going' });
+    expect(within(going).getByText('Dev')).toBeInTheDocument();
+    expect(within(going).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Leave ride' })).not.toBeInTheDocument();
+  });
+
+  it('a removed rider sees why, and cannot ask again', async () => {
+    const api = createMockApi({ signedIn: true, seatRequests: (rows) => [...rows, { id: 'sr_me', rideId: 'ride1', riderId: 'a_me', status: 'removed' }] });
+    renderApp({ path: '/rides/ride1', api });
+    expect(await screen.findByText('The host removed you from this ride')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Removed from this ride' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Join ride' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open group chat' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Ride detail: the host leaves', () => {
+  it('says who becomes the host, then hands the ride over', async () => {
+    const { user } = renderApp({ path: '/rides/ride5' });
+    await user.click(await screen.findByRole('button', { name: 'Leave ride' }));
+    const sheet = screen.getByRole('dialog', { name: 'Leave this ride?' });
+    expect(sheet).toHaveTextContent('Aarav becomes the host. Anyone still waiting for a seat is declined, and you leave the group chat.');
+    await user.click(within(sheet).getByRole('button', { name: 'Leave ride' }));
+
+    expect(await screen.findByText('You left the ride. Aarav is the host now.')).toBeInTheDocument();
+    const going = screen.getByRole('region', { name: 'Going' });
+    await waitFor(() => expect(within(going).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['AAaravHost', 'DDev']));
+    expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open group chat' })).not.toBeInTheDocument();
+  });
+
+  it('with nobody else in it, says the ride will be cancelled', async () => {
+    const { user } = renderApp({ path: '/rides/ride3' });
+    await user.click(await screen.findByRole('button', { name: 'Leave ride' }));
+    const sheet = screen.getByRole('dialog', { name: 'Leave this ride?' });
+    expect(sheet).toHaveTextContent('Nobody else is in this ride, so it will be cancelled.');
+    await user.click(within(sheet).getByRole('button', { name: 'Leave and cancel ride' }));
+    expect(await within(screen.getByRole('status')).findByText('Ride cancelled')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ride cancelled' })).toBeDisabled();
   });
 });

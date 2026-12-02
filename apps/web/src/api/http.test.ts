@@ -260,7 +260,8 @@ describe('HTTP client · Sports', () => {
 describe('HTTP client · Rides', () => {
   const ride = {
     id: 'ride1', direction: 'leaving', destination: 'IGI Airport, T3', departAt: '2026-12-01T00:00:00.000Z', seatsTotal: 4,
-    members: [{ name: 'Aarav', isOrganizer: true }], status: 'open', isMine: false, myRequest: 'none', conversationId: null,
+    members: [{ name: 'Aarav', isOrganizer: true, isMe: false }], status: 'open', isMine: false, myRequest: 'none', conversationId: null,
+    inGroupChat: false,
   };
 
   it('lists, loads, creates and loads my rides', async () => {
@@ -320,6 +321,50 @@ describe('HTTP client · Rides', () => {
       ['/api/rides/ride%201/leave', 'POST', 'include'],
       ['/api/rides/ride1/leave', 'POST', 'include'],
     ]);
+  });
+
+  it('removes a rider with a 204; anyone but the host gets not_found', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }), json(404, { error: { code: 'not_found', message: 'Gone' } }));
+    const api = createHttpApi('/api');
+    await expect(api.rides.removeRider('sr 1')).resolves.toBeUndefined();
+    await expect(api.rides.removeRider('sr1')).rejects.toMatchObject({ code: 'not_found' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/rides/requests/sr%201/remove', 'POST'],
+      ['/api/rides/requests/sr1/remove', 'POST'],
+    ]);
+  });
+
+  it('reads and writes a group chat; a closed chat is a conflict', async () => {
+    const line = { id: 'm1', rideId: 'ride1', kind: 'text', from: 'Aarav', mine: false, text: 'On my way', sentAt: '2026-12-01T00:00:00.000Z' };
+    const chat = {
+      rideId: 'ride1',
+      ride: { direction: 'leaving', destination: 'IGI Airport, T3', departAt: '2026-12-01T00:00:00.000Z', seatsTotal: 4, seatsTaken: 2, status: 'open' },
+      members: [{ name: 'Aarav', isOrganizer: true, isMe: false }, { name: 'Kabir', isOrganizer: false, isMe: true }],
+      amHost: false, lastMessage: line, unread: 1, updatedAt: line.sentAt, canSend: true,
+    };
+    const fetchMock = stubFetch(
+      json(200, [chat]), json(200, chat), json(200, [line]), json(201, { ...line, id: 'm2', mine: true, text: 'Same' }),
+      json(409, { error: { code: 'conflict', message: 'Read-only' } }),
+    );
+    const api = createHttpApi('/api');
+    expect(await api.rides.chats()).toEqual([chat]);
+    expect(await api.rides.chat('ride 1')).toEqual(chat);
+    expect(await api.rides.chatMessages('ride1')).toEqual([line]);
+    expect((await api.rides.sendChat('ride1', 'Same')).mine).toBe(true);
+    await expect(api.rides.sendChat('ride1', 'Late')).rejects.toMatchObject({ code: 'conflict' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/rides/chats', 'GET'],
+      ['/api/rides/ride%201/chat', 'GET'],
+      ['/api/rides/ride1/chat/messages', 'GET'],
+      ['/api/rides/ride1/chat/messages', 'POST'],
+      ['/api/rides/ride1/chat/messages', 'POST'],
+    ]);
+    expect(fetchMock.mock.calls[3]![1]?.body).toBe(JSON.stringify({ text: 'Same' }));
+  });
+
+  it('rejects a group chat line it does not understand', async () => {
+    stubFetch(json(200, [{ id: 'm1', rideId: 'r', kind: 'kicked', from: 'Aarav', mine: false, text: null, sentAt: 'now' }]));
+    await expect(createHttpApi('/api').rides.chatMessages('r')).rejects.toMatchObject({ code: 'unavailable' });
   });
 
   it('rejects a ride that leaks more than a first name', async () => {

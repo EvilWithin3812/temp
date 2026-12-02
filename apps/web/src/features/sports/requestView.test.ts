@@ -66,4 +66,18 @@ describe('request banner: ride (leaving)', () => {
     expect(rideBanner('organizer', ride('open', 'left'))).toEqual({ tone: 'neutral', text: 'Aarav left the ride', actions: [] });
     expect(rideBanner('organizer', ride('open', 'accepted'))?.actions).toEqual([]);
   });
+
+  it('host left while I was waiting: ask the new host (while open)', () => {
+    const hostLeft = (status: RideSubject['status']): RideSubject => ({ ...ride(status, 'declined'), request: { id: 'sr1', status: 'declined', declinedBecauseHostLeft: true } });
+    expect(rideBanner('rider', hostLeft('open'))).toEqual({ tone: 'neutral', text: 'The host left this ride. Ask the new host for a seat.', actions: ['ask_new_host'] });
+    expect(rideBanner('rider', hostLeft('full'))?.actions).toEqual([]);
+    expect(rideBanner('organizer', hostLeft('open'))?.text).toBe('You left the ride before answering Aarav');
+  });
+
+  it('removed is final; promoted shows the new host', () => {
+    expect(rideBanner('rider', ride('open', 'removed'))).toEqual({ tone: 'neutral', text: 'The host removed you from this ride', actions: [] });
+    expect(rideBanner('organizer', ride('open', 'removed'))?.text).toBe('You removed Aarav from the ride');
+    expect(rideBanner('organizer', ride('open', 'promoted'))?.text).toBe('Aarav is now the host');
+    expect(rideBanner('rider', ride('open', 'promoted'))?.actions).toEqual([]);
+  });
 });

@@ -20,7 +20,8 @@ const COUNTER_FROM = DM_MAX_LENGTH - 100;
  * (rider ⇄ owner). Buy & Sell shows the other side's first name and enrollment number; Sports and
  * Rides show the first name only. Never the email. Match and ride DMs also carry the join / seat
  * request. A ride DM goes read-only (`canReply`) once the ride isn't open and the rider isn't in it.
- * Polls while open, so seats and requests update live. The only chat there is: no group chats.
+ * Polls while open, so seats and requests update live. A ride's group chat is a separate screen
+ * (`RideChatScreen`).
  */
 export function DmScreen() {
   const { conversationId = '' } = useParams();
@@ -90,7 +91,7 @@ export function DmScreen() {
         {rows.map((row) =>
           row.kind === 'day' ? (
             <div key={row.key} className={s.day}>{row.label}</div>
-          ) : row.message.mine ? (
+          ) : row.kind === 'event' ? null /* DMs have no event lines */ : row.message.mine ? (
             <div key={row.key} className={cx(s.bubble, s.mine, row.tight && s.tight)}>
               <span className="visually-hidden">You: </span>
               {row.message.text}

@@ -11,7 +11,11 @@ import type { Match } from './explore';
  * Accepting fills one spot; it's refused (conflict) when the match is no longer recruiting.
  * A player can request again after `declined` or `withdrawn`. Owned by the sports module.
  */
-export const joinRequestStatus = z.enum(['requested', 'accepted', 'declined', 'withdrawn', 'left']);
+/**
+ * `left`, `removed` and `promoted` are rides only: an accepted rider leaves, is removed by the host,
+ * or becomes the host when the host leaves.
+ */
+export const joinRequestStatus = z.enum(['requested', 'accepted', 'declined', 'withdrawn', 'left', 'removed', 'promoted']);
 export type JoinRequestStatus = z.infer<typeof joinRequestStatus>;
 
 export const joinRequest = z.object({
@@ -19,6 +23,8 @@ export const joinRequest = z.object({
   status: joinRequestStatus,
   /** True when it was declined automatically because the ride filled up (rides only). */
   declinedBecauseFull: z.boolean().optional(),
+  /** True when it was declined automatically because the host left the ride (rides only). Ask again: it goes to the new host. */
+  declinedBecauseHostLeft: z.boolean().optional(),
 });
 export type JoinRequest = z.infer<typeof joinRequest>;
 

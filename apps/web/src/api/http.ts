@@ -1,6 +1,6 @@
 import {
   adminActivity, adminOverview, adminPeople, adminSystem, authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, notificationSettings, post, reply,
-  ride, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
+  ride, rideChat, rideChatMessage, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
   type CreateReplyInput, type CreateRideInput,
 } from '@circle/shared';
@@ -209,8 +209,13 @@ export function createHttpApi(baseUrl: string): CircleApi {
       requestSeat: (rideId) => request('POST', `/rides/${id(rideId)}/requests`, stringFields('conversationId')),
       decideRequest: (requestId, decision) => request('POST', `/rides/requests/${id(requestId)}/${decision}`, ignored),
       withdrawRequest: (requestId) => request('POST', `/rides/requests/${id(requestId)}/withdraw`, ignored),
+      removeRider: (requestId) => request('POST', `/rides/requests/${id(requestId)}/remove`, ignored),
       leave: (rideId) => request('POST', `/rides/${id(rideId)}/leave`, ignored),
       mine: () => request('GET', '/rides/mine', arrayOf(ride)),
+      chats: () => request('GET', '/rides/chats', arrayOf(rideChat)),
+      chat: (rideId) => request('GET', `/rides/${id(rideId)}/chat`, rideChat),
+      chatMessages: (rideId) => request('GET', `/rides/${id(rideId)}/chat/messages`, arrayOf(rideChatMessage)),
+      sendChat: (rideId, text) => request('POST', `/rides/${id(rideId)}/chat/messages`, rideChatMessage, { text }),
     },
     market: {
       list: () => request('GET', '/market/listings', arrayOf(listing)),

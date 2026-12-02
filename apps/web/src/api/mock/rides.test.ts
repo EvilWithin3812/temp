@@ -20,7 +20,7 @@ describe('mock Rides: list and detail', () => {
   it('lists upcoming rides soonest first, full ones included', async () => {
     const api = createMockApi({ signedIn: true });
     const list = await api.rides.list();
-    expect(list.map((r) => r.id)).toEqual(['ride2', 'ride4', 'ride1', 'ride3']);
+    expect(list.map((r) => r.id)).toEqual(['ride2', 'ride4', 'ride1', 'ride3', 'ride5', 'ride6']);
     expect(list.find((r) => r.id === 'ride4')).toMatchObject({ status: 'full', seatsTotal: 2 });
   });
 
@@ -44,7 +44,7 @@ describe('mock Rides: list and detail', () => {
     const departAt = new Date(Date.now() + 3_600_000).toISOString();
     const r = await api.rides.create({ direction: 'leaving', destination: 'Pari Chowk', departAt, seatsTotal: 3 });
     expect(r).toMatchObject({ status: 'open', isMine: true, members: [{ name: 'Kabir', isOrganizer: true }], conversationId: null });
-    expect((await api.rides.mine()).map((x) => x.id)).toEqual([r.id, 'ride3']);
+    expect((await api.rides.mine()).map((x) => x.id)).toEqual([r.id, 'ride3', 'ride5', 'ride6']);
   });
 });
 
@@ -112,7 +112,7 @@ describe('mock Rides: seat requests (rider)', () => {
       conversations: (rows) => [...rows, rideConversation('dm_me', 'ride1', 'a_me', 'a_451')],
     });
     const mine = await api.rides.mine();
-    expect(mine.map((r) => r.id)).toEqual(['ride1', 'ride3']);
+    expect(mine.map((r) => r.id)).toEqual(['ride1', 'ride3', 'ride5', 'ride6']);
     expect(mine[0]).toMatchObject({ isMine: false, myRequest: 'accepted', conversationId: 'dm_me' });
     expect(await api.rides.requestSeat('ride1')).toEqual({ conversationId: 'dm_me' });
   });
@@ -134,7 +134,10 @@ describe('mock Rides: deciding (owner)', () => {
     const api = createMockApi({ signedIn: true });
     await api.rides.decideRequest('sr2', 'accept');
     expect((await rideDm(api, 'dm3')).subject).toMatchObject({ seatsTaken: 2, status: 'open', request: { status: 'accepted' } });
-    expect((await api.rides.get('ride3')).members).toEqual([{ name: 'Kabir', isOrganizer: true }, { name: 'Riya', isOrganizer: false }]);
+    expect((await api.rides.get('ride3')).members).toEqual([
+      { name: 'Kabir', isOrganizer: true, isMe: true },
+      { name: 'Riya', isOrganizer: false, isMe: false, requestId: 'sr2' },
+    ]);
     await expect(api.rides.decideRequest('sr2', 'decline')).rejects.toMatchObject({ code: 'conflict' });
   });
 
@@ -261,7 +264,6 @@ describe('mock Rides: leaving (rider)', () => {
     await expect(api.rides.leave('ride1')).rejects.toMatchObject({ code: 'conflict' }); // never asked
     await api.rides.requestSeat('ride1');
     await expect(api.rides.leave('ride1')).rejects.toMatchObject({ code: 'conflict' }); // only requested
-    await expect(api.rides.leave('ride3')).rejects.toMatchObject({ code: 'conflict' }); // my own ride
     await expect(api.rides.leave('nope')).rejects.toMatchObject({ code: 'not_found' });
 
     const twice = riding();

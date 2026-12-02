@@ -7,6 +7,7 @@ import { ExploreScreen } from '../screens/ExploreScreen';
 import { FeedScreen } from '../screens/FeedScreen';
 import { LostItemScreen } from '../screens/LostItemScreen';
 import { PlansScreen } from '../screens/PlansScreen';
+import { RideChatScreen } from '../screens/RideChatScreen';
 import { RideDetailScreen } from '../screens/RideDetailScreen';
 import { SharedPostRedirect } from '../screens/SharedPostRedirect';
 import { SignInScreen } from '../screens/SignInScreen';
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
       { path: '/compose', element: <ComposeScreen /> },
       { path: '/post/:postId', element: <ThreadScreen /> },
       { path: '/rides/:rideId', element: <RideDetailScreen /> },
+      { path: '/rides/:rideId/chat', element: <RideChatScreen /> },
       { path: '/lost/:itemId', element: <LostItemScreen /> },
       { path: '/messages/:conversationId', element: <DmScreen /> },
       { path: '/you/posts', element: <YourPostsScreen key="posts" list="posts" /> },

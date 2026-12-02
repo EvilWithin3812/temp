@@ -1,14 +1,20 @@
 import { z } from 'zod';
 import { enrollmentNumber, publicAuthor } from './authors';
 
-/** My side of a join request (ride seat or match spot). `none` = never asked (or withdrew). */
-export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined']);
+/**
+ * My side of a join request (ride seat or match spot). `none` = never asked (or withdrew / left).
+ * `removed`: the ride's host removed me (rides only); I can't ask for a seat in that ride again.
+ */
+export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined', 'removed']);
 export type MyJoinRequest = z.infer<typeof myJoinRequest>;
 
 /**
  * Ride: open ⇄ full, open/full ⇄ closed, → cancelled, → completed. Owned by the rides module.
- * Riders join by request in a DM with the owner (no group chat): an accepted request takes a seat;
- * the last seat makes it `full`, which auto-declines waiting requests and stops new contact.
+ * Riders ask for a seat in a private DM with the host (the owner): an accepted request takes a seat
+ * and joins the ride's group chat (`rideChat.ts`); the last seat makes it `full`, which
+ * auto-declines waiting requests and stops new contact. The host can remove a rider (frees the
+ * seat). If the host leaves, the rider accepted first becomes the host; if nobody is left, the ride
+ * is `cancelled` (hidden everywhere).
  */
 export const rideStatus = z.enum(['open', 'full', 'closed', 'cancelled', 'completed']);
 export type RideStatus = z.infer<typeof rideStatus>;
@@ -16,7 +22,15 @@ export type RideStatus = z.infer<typeof rideStatus>;
 /** A person in a ride, by first name only. Never an enrollment number or email. */
 export const rideMember = z.object({
   name: z.string().min(1).max(40),
+  /** The host (the ride's current owner). */
   isOrganizer: z.boolean(),
+  /** This member is me. */
+  isMe: z.boolean(),
+  /**
+   * The rider's seat request id, for "Remove" (`POST /api/rides/requests/:id/remove`). Only sent to
+   * the host, and only on riders (never on the host's own entry).
+   */
+  requestId: z.string().optional(),
 });
 export type RideMember = z.infer<typeof rideMember>;
 
@@ -29,7 +43,10 @@ export const ride = z.object({
   windowEnd: z.string().optional(),
   /** Counts the owner: a 4-seat ride with the owner and one rider has 2 seats left. */
   seatsTotal: z.number().int().min(1).max(6),
-  /** Who's going: the owner first, then accepted riders. First names only. */
+  /**
+   * Who's going: the host first, then accepted riders in the order they were accepted. First names
+   * only. `members[1]` is who becomes the host if the host leaves.
+   */
   members: z.array(rideMember),
   note: z.string().max(200).optional(),
   meetPoint: z.string().optional(),
@@ -37,8 +54,10 @@ export const ride = z.object({
   isMine: z.boolean(),
   /** My seat request (always `none` on my own ride). Withdrawn or left shows as `none`. */
   myRequest: myJoinRequest,
-  /** My DM with the owner about this ride, if one exists (never set on my own ride). */
+  /** My DM with the current host about this ride, if one exists (never set on my own ride). */
   conversationId: z.string().nullable(),
+  /** I'm the host or an accepted rider, so I can open the ride's group chat (`/rides/:id/chat`). */
+  inGroupChat: z.boolean(),
 });
 export type Ride = z.infer<typeof ride>;
 

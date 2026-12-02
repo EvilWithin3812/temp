@@ -13,6 +13,7 @@ const LABELS: Record<RequestAction, string> = {
   decline: 'Decline',
   withdraw: 'Withdraw',
   ask_again: 'Ask again',
+  ask_new_host: 'Ask the new host',
   request: "I'm in",
   leave: 'Leave ride',
 };
@@ -52,6 +53,8 @@ export function RequestBanner({ conversation: c, subject }: { conversation: Conv
         await withdraw.mutateAsync(requestId);
       } else if (action === 'ask_again' || action === 'request') {
         await ask.start(subject.id); // shows its own toast on failure
+      } else if (action === 'ask_new_host') {
+        await rides.ask.start(subject.id, { openDm: true }); // a new DM, with the new host
       } else if (action === 'leave') {
         setLeaving(true); // confirm first
       }
@@ -80,7 +83,7 @@ export function RequestBanner({ conversation: c, subject }: { conversation: Conv
       )}
       {subject.kind === 'ride' && (
         <LeaveRideSheet
-          target={leaving ? { rideId: subject.id, owner: c.other.name, conversationId: c.id } : null}
+          target={leaving ? { rideId: subject.id, role: 'rider', owner: c.other.name, conversationId: c.id } : null}
           onClose={() => setLeaving(false)}
         />
       )}

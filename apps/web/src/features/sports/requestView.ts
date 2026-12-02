@@ -9,8 +9,9 @@ export type RequestSubject = MatchSubject | RideSubject;
 /**
  * What the request banner in a match or ride DM offers. `request` = "I'm in" / "Ask for a seat"
  * from inside the DM. `leave` = an accepted rider leaves an upcoming ride (asks to confirm first).
+ * `ask_new_host` = the host left while I was waiting: ask the new host (opens a new DM with them).
  */
-export type RequestAction = 'accept' | 'decline' | 'withdraw' | 'ask_again' | 'request' | 'leave';
+export type RequestAction = 'accept' | 'decline' | 'withdraw' | 'ask_again' | 'ask_new_host' | 'request' | 'leave';
 
 export interface RequestBanner {
   tone: 'pending' | 'positive' | 'neutral';
@@ -30,8 +31,9 @@ const WORDS = {
 
 /**
  * The banner a match or ride DM shows, derived from the Join / Seat request state machine
- * (requested → accepted / declined / withdrawn; rides also accepted → left; declined / withdrawn /
- * left → requested) and the subject's status, from my side of the conversation. `null` = no banner.
+ * (requested → accepted / declined / withdrawn; rides also accepted → left / removed / promoted;
+ * declined / withdrawn / left / promoted → requested; removed is final) and the subject's status,
+ * from my side of the conversation. `null` = no banner.
  * `now` decides whether a ride has departed (no leaving after that).
  */
 export function requestBanner(
@@ -43,6 +45,7 @@ export function requestBanner(
   const open = takesRequests(c.subject);
   const words = WORDS[c.subject.kind];
   const filledUp = c.subject.kind === 'ride' && request?.declinedBecauseFull === true;
+  const hostLeft = c.subject.kind === 'ride' && request?.declinedBecauseHostLeft === true;
 
   if (c.role === 'organizer') {
     switch (request?.status) {
@@ -55,11 +58,16 @@ export function requestBanner(
       case 'accepted':
         return { tone: 'positive', text: `You accepted ${name}`, actions: [] };
       case 'declined':
+        if (hostLeft) return { tone: 'neutral', text: `You left the ride before answering ${name}`, actions: [] };
         return { tone: 'neutral', text: filledUp ? `The ride filled up before you answered ${name}` : `You declined ${name}`, actions: [] };
       case 'withdrawn':
         return { tone: 'neutral', text: `${name} withdrew their request`, actions: [] };
       case 'left':
         return { tone: 'neutral', text: `${name} left the ride`, actions: [] };
+      case 'removed':
+        return { tone: 'neutral', text: `You removed ${name} from the ride`, actions: [] };
+      case 'promoted':
+        return { tone: 'neutral', text: `${name} is now the host`, actions: [] };
     }
   }
 
@@ -71,10 +79,13 @@ export function requestBanner(
       return { tone: 'pending', text: `Request sent · waiting for ${name}`, actions: ['withdraw'] };
     case 'accepted': {
       const s = c.subject;
-      const leavable = s.kind === 'ride' && canLeaveRide({ status: s.status, departAt: s.departAt, accepted: true }, now);
+      const leavable = s.kind === 'ride' && canLeaveRide({ status: s.status, departAt: s.departAt, inRide: true }, now);
       return { tone: 'positive', text: "You're in", actions: leavable ? ['leave'] : [] };
     }
     case 'declined':
+      if (hostLeft) {
+        return { tone: 'neutral', text: 'The host left this ride. Ask the new host for a seat.', actions: open ? ['ask_new_host'] : [] };
+      }
       return filledUp
         ? { tone: 'neutral', text: `This ride filled up before ${name} could reply.`, actions: again }
         : { tone: 'neutral', text: `${name} couldn't take you this time`, actions: again };
@@ -82,5 +93,9 @@ export function requestBanner(
       return { tone: 'neutral', text: 'You withdrew your request', actions: again };
     case 'left':
       return { tone: 'neutral', text: 'You left this ride', actions: again };
+    case 'removed':
+      return { tone: 'neutral', text: 'The host removed you from this ride', actions: [] };
+    case 'promoted':
+      return { tone: 'positive', text: "You're the host of this ride now", actions: [] };
   }
 }

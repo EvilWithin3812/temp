@@ -1,19 +1,21 @@
 import {
-  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, DEFAULT_NOTIFICATION_SETTINGS, NOTIFICATION_GROUPS, NOTIFICATION_TTL_DAYS, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, VIDEO_MAX_BYTES, VIDEO_MAX_SEC, VIDEOS_PER_DAY, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, DEFAULT_NOTIFICATION_SETTINGS, NOTIFICATION_GROUPS, NOTIFICATION_TTL_DAYS, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, sendRideChatInput, VIDEO_MAX_BYTES, VIDEO_MAX_SEC, VIDEOS_PER_DAY, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
   type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type MediaPurpose, type Me, type Notification, type NotificationGroup, type NotificationKind, type NotificationSettings, type PollView, type Post, type PublicAuthor, type Reply,
-  type ReplySort, type Ride,
+  type ReplySort, type Ride, type RideChat, type RideChatMessage, type RideMember,
 } from '@circle/shared';
 import { createMockAdmin } from './admin';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
   IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedJoinRequests, seedListings, seedLostItems, seedMatches,
-  seedNotificationSamples, seedPosts, seedReplies, seedRides, seedSeatRequests,
+  seedNotificationSamples, seedPosts, seedReplies, seedRideChat, seedRideChatReads, seedRides, seedSeatRequests,
   type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type NotificationRow, type NotificationSubject, type PostRow, type ReplyRow,
-  type RideRow, type SeatRequestRow,
+  type RideChatRow, type RideRow, type SeatRequestRow,
 } from './seed';
 
-/** Rides more than this long past departure drop out of the list (same as matches). */
+/** Rides more than this long past departure drop out of the list (same as matches); their group chat goes read-only. */
 const RIDE_LIST_GRACE_MS = 2 * 60 * 60 * 1000;
+/** A ride's group chat stays in Messages this long after departure. */
+const RIDE_CHAT_LISTED_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SESSION_KEY = 'circle.mock.session';
 
@@ -34,6 +36,8 @@ interface MockOptions {
   rides?: (seeded: RideRow[]) => RideRow[];
   /** Tests: adjust the seeded seat requests (e.g. one of mine that was accepted). */
   seatRequests?: (seeded: SeatRequestRow[]) => SeatRequestRow[];
+  /** Tests: adjust the seeded ride group chat lines. */
+  rideChat?: (seeded: RideChatRow[]) => RideChatRow[];
   /** Tests: adjust the seeded DMs (e.g. another rider's DM about my ride). */
   conversations?: (seeded: ConversationRow[]) => ConversationRow[];
   /** Tests: adjust the seeded feed posts (e.g. add enough to fill two pages without the post limit). */
@@ -70,6 +74,7 @@ const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
   ride_request: 'Someone asked for a seat',
   ride_accepted: 'You got a seat',
   ride_declined: 'Your seat request was declined',
+  ride_removed: 'You were removed from a ride',
   match_request: 'Someone wants to join your game',
   match_accepted: "You're in the game",
   match_declined: 'Your request to join was declined',
@@ -98,6 +103,10 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     replies: options.replies ? options.replies(seedReplies()) : seedReplies(),
     rides: options.rides ? options.rides(seedRides()) : seedRides(),
     seatRequests: options.seatRequests ? options.seatRequests(seedSeatRequests()) : seedSeatRequests(),
+    /** Ride group chats: messages and events, in order. */
+    rideChat: options.rideChat ? options.rideChat(seedRideChat()) : seedRideChat(),
+    /** Group chat read cursors: newest line seen, by `${rideId}:${authorId}`. */
+    rideChatReads: seedRideChatReads(),
     listings: seedListings(),
     matches: options.matches ? options.matches(seedMatches()) : seedMatches(),
     joinRequests: options.joinRequests ? options.joinRequests(seedJoinRequests()) : seedJoinRequests(),
@@ -414,12 +423,13 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     };
   };
   /**
-   * Ride DMs: once the ride isn't open, only the DMs with accepted riders stay writable (both sides).
-   * Every other DM is always writable.
+   * Ride DMs: once the ride isn't open, only the DMs with accepted riders stay writable (both sides);
+   * a DM with a former host is read-only for both. Every other DM is always writable.
    */
   const canReply = (row: ConversationRow): boolean => {
     if (row.subject.kind !== 'ride') return true;
     const ride = findRideRow(row.subject.rideId);
+    if (row.ownerId !== ride.ownerId) return false;
     return ride.status === 'open' || seatRequestOf(ride.id, row.starterId)?.status === 'accepted';
   };
   /** I start a DM (as buyer / player / rider) with the owner (seller / organizer / ride owner). */
@@ -445,7 +455,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       // Display name only: never an enrollment number or email.
       organizer: { name: identityOf(organizerId).firstName },
       isMine,
-      myRequest: status === undefined || status === 'withdrawn' || status === 'left' ? 'none' : status,
+      myRequest: status === undefined || status === 'withdrawn' || status === 'left' || status === 'promoted' ? 'none' : status,
       conversationId: isMine ? null : matchConversationOf(row.id, ME_AUTHOR_ID)?.id ?? null,
     };
   };
@@ -461,29 +471,60 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   // ---- Rides (same rules as the backend's rides module) ----
   const seatRequestOf = (rideId: string, riderId: string) => db.seatRequests.find((r) => r.rideId === rideId && r.riderId === riderId);
   const toJoinRequest = (r: SeatRequestRow | undefined): JoinRequest | null =>
-    r ? { id: r.id, status: r.status, ...(r.declinedBecauseFull ? { declinedBecauseFull: true } : {}) } : null;
-  const acceptedRiders = (rideId: string) => db.seatRequests.filter((r) => r.rideId === rideId && r.status === 'accepted');
+    r
+      ? {
+          id: r.id,
+          status: r.status,
+          ...(r.declinedBecauseFull ? { declinedBecauseFull: true } : {}),
+          ...(r.declinedBecauseHostLeft ? { declinedBecauseHostLeft: true } : {}),
+        }
+      : null;
+  /** Accepted riders in the order they were accepted (the first one becomes the host if the host leaves). */
+  const acceptedRiders = (rideId: string) =>
+    db.seatRequests
+      .filter((r) => r.rideId === rideId && r.status === 'accepted')
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => (a.r.decidedAt ?? '').localeCompare(b.r.decidedAt ?? '') || a.i - b.i)
+      .map(({ r }) => r);
   /** The owner plus accepted riders. */
   const seatsTakenOf = (ride: RideRow) => 1 + acceptedRiders(ride.id).length;
-  const rideConversationOf = (rideId: string, riderId: string) =>
-    db.conversations.find((c) => c.subject.kind === 'ride' && c.subject.rideId === rideId && c.starterId === riderId);
+  /** My DM with the ride's current host (one per ride, rider and host). */
+  const rideConversationOf = (ride: RideRow, riderId: string) =>
+    db.conversations.find((c) => c.subject.kind === 'ride' && c.subject.rideId === ride.id && c.starterId === riderId && c.ownerId === ride.ownerId);
   /** Open, full or closed, and not more than 2 h past departure. */
   const isUpcomingRide = (r: RideRow) =>
     r.status !== 'cancelled' && r.status !== 'completed' && new Date(r.departAt).getTime() + RIDE_LIST_GRACE_MS > now().getTime();
+  /** Still on and not departed yet: riders can be removed and anyone in it can leave. */
+  const isLeavable = (r: RideRow) =>
+    (r.status === 'open' || r.status === 'full' || r.status === 'closed') && new Date(r.departAt).getTime() > now().getTime();
+  /** The host and accepted riders: the group chat's members. Derived, never stored. */
+  const isRideMember = (ride: RideRow, authorId: string) =>
+    ride.ownerId === authorId || seatRequestOf(ride.id, authorId)?.status === 'accepted';
+  /** Host first, then riders in the order they were accepted. First names only; `requestId` for the host's eyes only. */
+  const rideMembers = (ride: RideRow): RideMember[] => {
+    const iHost = ride.ownerId === ME_AUTHOR_ID;
+    return [
+      { name: identityOf(ride.ownerId).firstName, isOrganizer: true, isMe: iHost },
+      ...acceptedRiders(ride.id).map((r) => ({
+        name: identityOf(r.riderId).firstName,
+        isOrganizer: false,
+        isMe: r.riderId === ME_AUTHOR_ID,
+        ...(iHost ? { requestId: r.id } : {}),
+      })),
+    ];
+  };
   const toRide = (row: RideRow): Ride => {
-    const { ownerId, ...rest } = row;
+    const { ownerId, createdAt: _createdAt, ...rest } = row;
     const isMine = ownerId === ME_AUTHOR_ID;
     const status = isMine ? undefined : seatRequestOf(row.id, ME_AUTHOR_ID)?.status;
     return {
       ...rest,
       // First names only: never an enrollment number, course, year or email.
-      members: [
-        { name: identityOf(ownerId).firstName, isOrganizer: true },
-        ...acceptedRiders(row.id).map((r) => ({ name: identityOf(r.riderId).firstName, isOrganizer: false })),
-      ],
+      members: rideMembers(row),
       isMine,
-      myRequest: status === undefined || status === 'withdrawn' || status === 'left' ? 'none' : status,
-      conversationId: isMine ? null : rideConversationOf(row.id, ME_AUTHOR_ID)?.id ?? null,
+      myRequest: status === undefined || status === 'withdrawn' || status === 'left' || status === 'promoted' ? 'none' : status,
+      conversationId: isMine ? null : rideConversationOf(row, ME_AUTHOR_ID)?.id ?? null,
+      inGroupChat: isRideMember(row, ME_AUTHOR_ID),
     };
   };
   function findRideRow(rideId: string): RideRow {
@@ -491,6 +532,41 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     if (!row) throw new ApiError('not_found', 'This ride is gone.');
     return row;
   }
+
+  // ---- Ride group chats (rides module): members = host + accepted riders, derived from the ride ----
+  const addRideEvent = (rideId: string, authorId: string, kind: Exclude<RideChatRow['kind'], 'text'>) =>
+    db.rideChat.push({ id: id('rc'), rideId, authorId, kind, text: null, sentAt: now().toISOString() });
+  const chatLinesOf = (rideId: string) => db.rideChat.filter((m) => m.rideId === rideId);
+  const toRideChatMessage = (m: RideChatRow): RideChatMessage => ({
+    id: m.id, rideId: m.rideId, kind: m.kind, from: identityOf(m.authorId).firstName, mine: m.authorId === ME_AUTHOR_ID, text: m.text, sentAt: m.sentAt,
+  });
+  /** Writable while the ride is on and not more than 2 h past departure. */
+  const canSendInChat = (ride: RideRow) =>
+    (ride.status === 'open' || ride.status === 'full' || ride.status === 'closed') && new Date(ride.departAt).getTime() + RIDE_LIST_GRACE_MS > now().getTime();
+  /** Members only; anyone else (and a cancelled ride) gets the same answer as a missing chat. */
+  const findChatRide = (rideId: string): RideRow => {
+    const ride = db.rides.find((r) => r.id === rideId);
+    if (!ride || ride.status === 'cancelled' || !isRideMember(ride, ME_AUTHOR_ID)) throw new ApiError('not_found', 'This chat is gone.');
+    return ride;
+  };
+  const toRideChat = (ride: RideRow): RideChat => {
+    const lines = chatLinesOf(ride.id);
+    const last = lines.at(-1);
+    const cursor = db.rideChatReads[`${ride.id}:${ME_AUTHOR_ID}`];
+    return {
+      rideId: ride.id,
+      ride: {
+        direction: ride.direction, destination: ride.destination, departAt: ride.departAt,
+        seatsTotal: ride.seatsTotal, seatsTaken: seatsTakenOf(ride), status: ride.status,
+      },
+      members: rideMembers(ride),
+      amHost: ride.ownerId === ME_AUTHOR_ID,
+      lastMessage: last ? toRideChatMessage(last) : null,
+      unread: lines.filter((m) => m.authorId !== ME_AUTHOR_ID && (cursor === undefined || m.sentAt > cursor)).length,
+      updatedAt: last?.sentAt ?? ride.createdAt,
+      canSend: canSendInChat(ride),
+    };
+  };
 
   const signInOk = (fullName: string | null): SignInResult => {
     db.pending = { kind: 'student', fullName, enrollment: self.enrollment, course: self.course, year: self.year };
@@ -697,30 +773,36 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       get: async (rideId) => wait(toRide(findRideRow(rideId))),
       create: async (input) => {
         requireMe();
-        const row: RideRow = { id: id('ride'), ...input, status: input.seatsTotal <= 1 ? 'full' : 'open', ownerId: ME_AUTHOR_ID };
+        const row: RideRow = {
+          id: id('ride'), ...input, status: input.seatsTotal <= 1 ? 'full' : 'open', ownerId: ME_AUTHOR_ID, createdAt: now().toISOString(),
+        };
         db.rides.push(row);
         return wait(toRide(row));
       },
-      // Seat request: (none) / declined / withdrawn / left → requested while open. Idempotent while requested or accepted.
+      // Seat request: (none) / declined / withdrawn / left / promoted → requested while open. Idempotent
+      // while requested or accepted. Removed is final. The DM is with the current host.
       requestSeat: async (rideId) => {
         requireMe();
         const ride = findRideRow(rideId);
         if (ride.ownerId === ME_AUTHOR_ID) return fail('forbidden', "You can't ask for a seat on your own ride.");
         const existing = seatRequestOf(ride.id, ME_AUTHOR_ID);
-        const convo = rideConversationOf(ride.id, ME_AUTHOR_ID);
+        if (existing?.status === 'removed') return fail('forbidden', 'The host removed you from this ride');
+        const convo = rideConversationOf(ride, ME_AUTHOR_ID);
         if (convo && (existing?.status === 'requested' || existing?.status === 'accepted')) return wait({ conversationId: convo.id });
         if (ride.status !== 'open' || !isUpcomingRide(ride)) return fail('conflict', 'This ride is no longer taking requests.');
         const row = convo ?? startConversation({ kind: 'ride', rideId: ride.id }, ride.ownerId);
         if (existing) {
           existing.status = 'requested';
+          delete existing.decidedAt;
           delete existing.declinedBecauseFull;
+          delete existing.declinedBecauseHostLeft;
         } else {
           db.seatRequests.push({ id: id('sr'), rideId: ride.id, riderId: ME_AUTHOR_ID, status: 'requested' });
         }
         return wait({ conversationId: row.id });
       },
-      // Owner only: requested → accepted (takes a seat; the last one makes the ride full and
-      // auto-declines every other waiting request) or → declined.
+      // Host only: requested → accepted (takes a seat and joins the group chat; the last one makes the
+      // ride full and auto-declines every other waiting request) or → declined.
       decideRequest: async (requestId, decision) => {
         requireMe();
         const request = db.seatRequests.find((r) => r.id === requestId);
@@ -729,10 +811,13 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         if (request.status !== 'requested') return fail('conflict', 'This request was already answered or withdrawn.');
         if (decision === 'decline') {
           request.status = 'declined';
+          request.decidedAt = now().toISOString();
           return wait(undefined);
         }
         if (ride.status !== 'open') return fail('conflict', 'All seats are already taken.');
         request.status = 'accepted';
+        request.decidedAt = now().toISOString();
+        addRideEvent(ride.id, request.riderId, 'joined');
         if (seatsTakenOf(ride) >= ride.seatsTotal) {
           ride.status = 'full';
           for (const other of db.seatRequests) {
@@ -753,26 +838,95 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         request.status = 'withdrawn';
         return wait(undefined);
       },
-      // Rider only: accepted → left before departure. Frees the seat; a full ride goes back to open.
-      // Requests auto-declined when it filled up stay declined (those riders may ask again).
+      // Host only: accepted → removed (final). Frees the seat (full → open; closed stays closed), and
+      // the rider leaves the group chat at once. Their bell links their DM with me.
+      removeRider: async (requestId) => {
+        requireMe();
+        const request = db.seatRequests.find((r) => r.id === requestId);
+        const ride = request && db.rides.find((r) => r.id === request.rideId);
+        if (!request || !ride || ride.ownerId !== ME_AUTHOR_ID) return fail('not_found', 'This rider is gone.');
+        if (request.status !== 'accepted') return fail('conflict', "They're not in this ride.");
+        if (!isLeavable(ride)) return fail('conflict', 'This ride has already left.');
+        request.status = 'removed';
+        if (ride.status === 'full') ride.status = 'open';
+        addRideEvent(ride.id, request.riderId, 'removed');
+        const dm = rideConversationOf(ride, request.riderId);
+        notify(request.riderId, 'ride_removed', { kind: 'other', body: ride.destination, href: dm ? `/messages/${dm.id}` : `/rides/${ride.id}` }, now().toISOString());
+        return wait(undefined);
+      },
+      // Before departure. A rider: accepted → left (frees the seat; full → open). The host: the rider
+      // accepted first becomes the host (accepted → promoted, so full → open), or with nobody else the
+      // ride is cancelled; either way every waiting request is declined (declinedBecauseHostLeft).
       leave: async (rideId) => {
         requireMe();
         const ride = findRideRow(rideId);
+        if (ride.ownerId === ME_AUTHOR_ID) {
+          if (!isLeavable(ride)) return fail('conflict', 'This ride has already left.');
+          const oldHostDm = (riderId: string) =>
+            db.conversations.find((c) => c.subject.kind === 'ride' && c.subject.rideId === ride.id && c.starterId === riderId && c.ownerId === ME_AUTHOR_ID);
+          for (const waiting of db.seatRequests) {
+            if (waiting.rideId !== ride.id || waiting.status !== 'requested') continue;
+            waiting.status = 'declined';
+            waiting.declinedBecauseHostLeft = true;
+            waiting.decidedAt = now().toISOString();
+            const dm = oldHostDm(waiting.riderId);
+            notify(waiting.riderId, 'ride_declined', { kind: 'other', body: ride.destination, href: dm ? `/messages/${dm.id}` : `/rides/${ride.id}` }, now().toISOString());
+          }
+          const [next] = acceptedRiders(ride.id);
+          if (!next) {
+            ride.status = 'cancelled';
+            return wait(undefined);
+          }
+          next.status = 'promoted';
+          ride.ownerId = next.riderId;
+          if (ride.status === 'full') ride.status = 'open';
+          addRideEvent(ride.id, ME_AUTHOR_ID, 'left');
+          addRideEvent(ride.id, next.riderId, 'host');
+          return wait(undefined);
+        }
         const request = seatRequestOf(ride.id, ME_AUTHOR_ID);
         if (!request || request.status !== 'accepted') return fail('conflict', "You're not in this ride.");
-        if (ride.status === 'cancelled' || ride.status === 'completed' || new Date(ride.departAt).getTime() <= now().getTime()) {
-          return fail('conflict', 'This ride has already left.');
-        }
+        if (!isLeavable(ride)) return fail('conflict', 'This ride has already left.');
         request.status = 'left';
         if (ride.status === 'full') ride.status = 'open';
+        addRideEvent(ride.id, ME_AUTHOR_ID, 'left');
         return wait(undefined);
       },
       mine: async () => {
         requireMe();
-        const mine = db.rides.filter(
-          (r) => isUpcomingRide(r) && (r.ownerId === ME_AUTHOR_ID || seatRequestOf(r.id, ME_AUTHOR_ID)?.status === 'accepted'),
-        );
+        const mine = db.rides.filter((r) => isUpcomingRide(r) && isRideMember(r, ME_AUTHOR_ID));
         return wait(mine.sort((a, b) => a.departAt.localeCompare(b.departAt)).map(toRide));
+      },
+      chats: async () => {
+        requireMe();
+        const cutoff = now().getTime() - RIDE_CHAT_LISTED_MS;
+        const mine = db.rides
+          .filter((r) => r.status !== 'cancelled' && isRideMember(r, ME_AUTHOR_ID) && new Date(r.departAt).getTime() > cutoff)
+          .map(toRideChat);
+        return wait(mine.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+      },
+      chat: async (rideId) => {
+        requireMe();
+        return wait(toRideChat(findChatRide(rideId)));
+      },
+      chatMessages: async (rideId) => {
+        requireMe();
+        const ride = findChatRide(rideId);
+        const lines = chatLinesOf(ride.id);
+        const newest = lines.at(-1);
+        if (newest) db.rideChatReads[`${ride.id}:${ME_AUTHOR_ID}`] = newest.sentAt; // reading moves my cursor to the newest
+        return wait(lines.map(toRideChatMessage));
+      },
+      sendChat: async (rideId, text) => {
+        requireMe();
+        const ride = findChatRide(rideId);
+        if (!canSendInChat(ride)) return fail('conflict', 'This ride has left. The chat is read-only now.');
+        const parsed = sendRideChatInput.safeParse({ text });
+        if (!parsed.success) return fail('invalid', 'Write a message first.');
+        const line: RideChatRow = { id: id('rc'), rideId: ride.id, authorId: ME_AUTHOR_ID, kind: 'text', text: parsed.data.text, sentAt: now().toISOString() };
+        db.rideChat.push(line);
+        db.rideChatReads[`${ride.id}:${ME_AUTHOR_ID}`] = line.sentAt;
+        return wait(toRideChatMessage(line));
       },
     },
 

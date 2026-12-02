@@ -95,7 +95,7 @@ describe('mock Buy & Sell: DMs', () => {
     const { conversationId } = await api.market.messageSeller('s2');
     c.advance(1000);
     await api.messages.send(conversationId, 'Hi! Still have the books?');
-    expect((await api.messages.list()).map((x) => x.id)).toEqual([conversationId, 'dm3', 'dm1', 'dm2']);
+    expect((await api.messages.list()).map((x) => x.id)).toEqual([conversationId, 'dm3', 'dm1', 'dm2', 'dm4']);
   });
 
   it('rejects empty and too-long messages, and unknown conversations', async () => {

@@ -14,8 +14,12 @@ export const qk = {
   newPosts: (flair: FeedQuery['flair'], since: string) => ['newPosts', flair, since] as const,
   rides: ['rides'] as const,
   ride: (id: string) => ['ride', id] as const,
-  /** Upcoming rides I own or was accepted into (Plans). */
+  /** Upcoming rides I host or was accepted into (Plans). */
   myRides: ['myRides'] as const,
+  /** Ride group chats I'm in (Plans → Messages, with the DMs). */
+  rideChats: ['rideChats'] as const,
+  rideChat: (rideId: string) => ['rideChat', rideId] as const,
+  rideChatMessages: (rideId: string) => ['rideChatMessages', rideId] as const,
   listings: ['listings'] as const,
   matches: ['matches'] as const,
   /** Upcoming matches I organize or was accepted into (Plans). */
@@ -27,7 +31,7 @@ export const qk = {
   notificationSettings: ['notificationSettings'] as const,
   /** Posts I saved (You → Saved). */
   savedPosts: ['savedPosts'] as const,
-  /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages). There are no group chats. */
+  /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages, with ride group chats). */
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,
   dmMessages: (id: string) => ['dmMessages', id] as const,

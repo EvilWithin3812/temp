@@ -19,12 +19,14 @@ import type { ConversationSubject, NotificationSender } from '../notifications';
 /**
  * DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
  * - One-to-one, about one subject: a listing (one per listing and buyer), a match (one per
- *   match and player) or a ride (one per ride and rider). Opened get-or-create through
- *   `DmDirectory` (see `./directory`) by the subject's own module, which decides whether a new
- *   one may be opened.
- * - `canReply`: listing and match DMs always; a ride DM only while the ride is `open` or the rider
- *   was accepted (rule owned by rides, read through `RideSubjects`). Applies to both sides, and
- *   `send` refuses with 409 when it's false.
+ *   match and player), a Lost & Found item (one per item and replier) or a ride (one per ride,
+ *   rider and host: after the host leaves, asking the new host opens a new DM). Opened
+ *   get-or-create through `DmDirectory` (see `./directory`) by the subject's own module, which
+ *   decides whether a new one may be opened. A ride's group chat is not a DM: the rides module
+ *   owns it (`rides/groupChat.ts`).
+ * - `canReply`: listing, match and Lost & Found DMs always; a ride DM only while its owner is still
+ *   the ride's host and the ride is `open` or the rider was accepted (rule owned by rides, read
+ *   through `RideSubjects`). Applies to both sides, and `send` refuses with 409 when it's false.
  * - Per participant `unread ⇄ read`, kept as a read cursor (`dm_reads.last_read_at`).
  * - People are author ids; names and enrollment numbers come from accounts' public profiles.
  * - Each message rings the other participant's bell ("New message", naming the subject, never the
@@ -166,9 +168,19 @@ export function createChatService({
     };
   }
 
-  /** Listing and match DMs: always. Ride DMs: as the rides module says (both sides alike). */
+  /** Listing, match and Lost & Found DMs: always. Ride DMs: as the rides module says (both sides alike). */
   function canReplyIn(c: ConversationRecord): Promise<boolean> {
-    return c.subject.kind === 'ride' ? rides.canReply(c.subject.id, c.starterAuthorId) : Promise.resolve(true);
+    return c.subject.kind === 'ride'
+      ? rides.canReply(c.subject.id, c.starterAuthorId, c.ownerAuthorId)
+      : Promise.resolve(true);
+  }
+
+  /** Why a ride DM is read-only: the host changed, or the ride stopped taking riders. */
+  async function cantReplyMessage(c: ConversationRecord): Promise<string> {
+    const ride = await rides.getSummary(c.subject.id);
+    return ride && ride.ownerAuthorId !== c.ownerAuthorId
+      ? 'This ride has a new host. This chat is read-only now.'
+      : 'This ride is full. Only riders in it can still message.';
   }
 
   async function toConversation(viewer: Viewer, o: ConversationOverview): Promise<Conversation> {
@@ -243,9 +255,7 @@ export function createChatService({
       const c = await participantConversation(viewer, conversationId);
       const body = text.trim();
       if (body.length === 0) throw new AppError('invalid', 'Message is empty');
-      if (!(await canReplyIn(c))) {
-        throw new AppError('conflict', 'This ride is full. Only riders in it can still message.');
-      }
+      if (!(await canReplyIn(c))) throw new AppError('conflict', await cantReplyMessage(c));
       const m = await repo.insertMessage({ conversationId, senderAuthorId: viewer.authorId, text: body, sentAt: now() });
       await stats.count('dm.message');
       await notifications.conversationEvent({

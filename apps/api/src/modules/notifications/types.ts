@@ -27,7 +27,7 @@ export type NewNotification = Omit<NotificationRecord, 'id' | 'readAt'>;
 /** Kinds about a DM: they link to `/messages/:conversationId`. */
 export type ConversationNotificationKind = Extract<
   NotificationKind,
-  'dm_message' | 'ride_request' | 'ride_accepted' | 'ride_declined' | 'match_request' | 'match_accepted' | 'match_declined' | 'lost_claim'
+  'dm_message' | 'ride_request' | 'ride_accepted' | 'ride_declined' | 'ride_removed' | 'match_request' | 'match_accepted' | 'match_declined' | 'lost_claim'
 >;
 
 // Ports. Notifications imports no other content module: the feed's `PostLookup`, threads'
@@ -93,7 +93,7 @@ export type ConversationEvent = {
   actorAuthorId: string;
 } & (
   | { kind: 'dm_message'; about: () => Promise<About<ConversationSubject> | null> }
-  | { kind: 'ride_request' | 'ride_accepted' | 'ride_declined'; about: () => Promise<About<RideSubject> | null> }
+  | { kind: 'ride_request' | 'ride_accepted' | 'ride_declined' | 'ride_removed'; about: () => Promise<About<RideSubject> | null> }
   | { kind: 'match_request' | 'match_accepted' | 'match_declined'; about: () => Promise<About<MatchSubject> | null> }
   | { kind: 'lost_claim'; about: () => Promise<About<LostSubject> | null> }
 );

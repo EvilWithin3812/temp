@@ -5,7 +5,7 @@ import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 describe('Plans', () => {
-  it('merges my rides and matches by start time; no group chats', async () => {
+  it('merges my rides and matches by start time; a ride opens its group chat', async () => {
     renderApp({ path: '/plans' });
     // My Cricket (in 3 days, 4 PM) comes before my DLF ride (in 3 days, 6 PM).
     const next = await screen.findByRole('region', { name: 'Next up' });
@@ -16,7 +16,7 @@ describe('Plans', () => {
     expect(within(next).getByRole('link', { name: 'See requests' })).toHaveAttribute('href', '/plans?tab=messages');
 
     const ride = screen.getByRole('link', { name: /DLF Mall of India/ });
-    expect(ride).toHaveAttribute('href', '/plans?tab=messages');
+    expect(ride).toHaveAttribute('href', '/rides/ride3/chat');
     expect(ride).toHaveTextContent('1 of 4 seats');
     expect(ride).toHaveTextContent('Yours');
     expect(screen.queryByText(/Badminton|IGI Airport/)).not.toBeInTheDocument(); // not in them
@@ -37,7 +37,7 @@ describe('Plans', () => {
     expect(row).not.toHaveTextContent('Yours');
   });
 
-  it("shows a ride I'm riding in, opening the DM with its owner", async () => {
+  it("shows a ride I'm riding in, opening its group chat", async () => {
     const api = createMockApi({
       signedIn: true,
       seatRequests: (rows) => [...rows, { id: 'sr_me', rideId: 'ride1', riderId: 'a_me', status: 'accepted' }],
@@ -49,7 +49,7 @@ describe('Plans', () => {
     expect(within(next).getByRole('heading', { name: 'IGI Airport, T3' })).toBeInTheDocument();
     expect(next).toHaveTextContent('3 of 4 seats');
     expect(within(next).queryByText('Yours')).not.toBeInTheDocument();
-    expect(within(next).getByRole('link', { name: 'Message Aarav' })).toHaveAttribute('href', '/messages/dm_igi');
+    expect(within(next).getByRole('link', { name: 'Open group chat' })).toHaveAttribute('href', '/rides/ride1/chat');
   });
 
   it('drops a ride I left', async () => {

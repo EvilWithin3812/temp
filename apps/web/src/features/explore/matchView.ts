@@ -27,6 +27,7 @@ export function matchAction(m: Pick<Match, 'status' | 'isMine' | 'myRequest'>): 
     case 'declined':
       return m.status === 'recruiting' ? 'ask_again' : 'message';
     case 'none':
+    case 'removed': // rides only: never on a match
       return m.status === 'recruiting' ? 'join' : 'message';
   }
 }

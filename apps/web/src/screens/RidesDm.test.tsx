@@ -209,7 +209,7 @@ describe('Messages list with a ride DM', () => {
   it('shows destination and time with the first name only', async () => {
     renderApp({ path: '/plans?tab=messages' });
     const list = await screen.findByRole('list', { name: 'Conversations' });
-    const ride = within(list).getByRole('link', { name: /DLF Mall of India/ });
+    const ride = within(list).getByRole('link', { name: /Riya.*DLF Mall of India/ });
     expect(ride).toHaveTextContent('Riya');
     expect(ride).toHaveTextContent(/DLF Mall of India · .* 6:00 PM/);
     expect(ride).toHaveTextContent("Hi! Can I take a seat? I'll split the fare.");
@@ -222,7 +222,30 @@ describe('Messages list with a ride DM', () => {
   it('tags a full ride with Full', async () => {
     const api = createMockApi({ signedIn: true, rides: withRide('ride3', { status: 'full', seatsTotal: 1 }) });
     renderApp({ path: '/plans?tab=messages', api });
-    const ride = within(await screen.findByRole('list', { name: 'Conversations' })).getByRole('link', { name: /DLF Mall of India/ });
+    const ride = within(await screen.findByRole('list', { name: 'Conversations' })).getByRole('link', { name: /Riya.*DLF Mall of India/ });
     expect(within(ride).getByText('Full')).toBeInTheDocument();
+  });
+});
+
+describe('Ride DM: the host left', () => {
+  /** I asked Aarav for a seat on ride2; he was its host, then left, so Meera is the host now. */
+  const afterHostLeft = () => createMockApi({
+    signedIn: true,
+    seatRequests: plusRequests({ id: 'sr_me', rideId: 'ride2', riderId: 'a_me', status: 'declined', declinedBecauseHostLeft: true }),
+    conversations: (rows) => [...rows, rideConversation('dm_old', 'ride2', 'a_me', 'a_451')],
+  });
+
+  it('says so, goes read-only, and asking the new host opens a new DM with them', async () => {
+    const { user, router } = renderApp({ path: '/messages/dm_old', api: afterHostLeft() });
+    expect(await screen.findByRole('heading', { name: 'Aarav' })).toBeInTheDocument();
+    expect(banner()).toHaveTextContent('The host left this ride. Ask the new host for a seat.');
+    expect(screen.getByText('The host left this ride, so this chat is read-only.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+
+    await user.click(within(banner()).getByRole('button', { name: 'Ask the new host' }));
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/messages/dm_old'));
+    expect(router.state.location.pathname).toMatch(/^\/messages\/dm_/);
+    expect(await screen.findByRole('heading', { name: 'Meera' })).toBeInTheDocument();
+    await waitFor(() => expect(banner()).toHaveTextContent('Request sent · waiting for Meera'));
   });
 });

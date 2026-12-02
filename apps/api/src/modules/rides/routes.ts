@@ -1,5 +1,5 @@
 import { Router, type RequestHandler } from 'express';
-import { createRideInput, type CreateRideInput } from '@circle/shared';
+import { createRideInput, sendRideChatInput, type CreateRideInput, type SendRideChatInput } from '@circle/shared';
 import { idOf, idParams } from '../../http/params';
 import { validate } from '../../http/validate';
 import { viewerOf } from '../auth';
@@ -21,9 +21,14 @@ export function ridesRouter(rides: RidesService, requireUser: RequestHandler): R
     res.status(201).json(await rides.create(viewerOf(req), req.body as CreateRideInput));
   });
 
-  // Before `/:id`, so "mine" isn't taken for an id.
+  // Before `/:id`, so "mine" and "chats" aren't taken for an id.
   router.get('/mine', async (req, res) => {
     res.json(await rides.mine(viewerOf(req)));
+  });
+
+  // The group chats I'm in (host or accepted rider), latest activity first.
+  router.get('/chats', async (req, res) => {
+    res.json(await rides.chats(viewerOf(req)));
   });
 
   router.get('/:id', validate({ params: idParams }), async (req, res) => {
@@ -35,10 +40,25 @@ export function ridesRouter(rides: RidesService, requireUser: RequestHandler): R
     res.json(await rides.requestSeat(viewerOf(req), idOf(req)));
   });
 
-  // "Leave this ride": an accepted rider gives the seat back before departure.
+  // "Leave this ride": an accepted rider gives the seat back before departure; the host hands the
+  // ride to the rider accepted first (or cancels it when nobody else is in it).
   router.post('/:id/leave', validate({ params: idParams }), async (req, res) => {
     await rides.leave(viewerOf(req), idOf(req));
     res.status(204).end();
+  });
+
+  // The ride's group chat: members only (404 for anyone else).
+  router.get('/:id/chat', validate({ params: idParams }), async (req, res) => {
+    res.json(await rides.chat(viewerOf(req), idOf(req)));
+  });
+
+  router.get('/:id/chat/messages', validate({ params: idParams }), async (req, res) => {
+    res.json(await rides.chatMessages(viewerOf(req), idOf(req)));
+  });
+
+  router.post('/:id/chat/messages', validate({ params: idParams, body: sendRideChatInput }), async (req, res) => {
+    const { text } = req.body as SendRideChatInput;
+    res.status(201).json(await rides.sendChat(viewerOf(req), idOf(req), text));
   });
 
   router.post('/requests/:id/accept', validate({ params: idParams }), async (req, res) => {
@@ -48,6 +68,12 @@ export function ridesRouter(rides: RidesService, requireUser: RequestHandler): R
 
   router.post('/requests/:id/decline', validate({ params: idParams }), async (req, res) => {
     await rides.decide(viewerOf(req), idOf(req), 'decline');
+    res.status(204).end();
+  });
+
+  // The host removes an accepted rider (frees the seat; they can't ask again).
+  router.post('/requests/:id/remove', validate({ params: idParams }), async (req, res) => {
+    await rides.remove(viewerOf(req), idOf(req));
     res.status(204).end();
   });
 

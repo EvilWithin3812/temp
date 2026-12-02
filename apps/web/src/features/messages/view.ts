@@ -63,15 +63,20 @@ export function dmIntro(c: Pick<Conversation, 'role' | 'other' | 'subject'>, now
 }
 
 /**
- * Why the composer is gone when `canReply` is false (only ride DMs, once the ride isn't open and
- * the rider wasn't accepted). Same words for both sides. `null` = I can write.
+ * Why the composer is gone when `canReply` is false (only ride DMs: once the ride isn't open and
+ * the rider wasn't accepted, or once the DM's host has left the ride). Same words for both sides.
+ * `null` = I can write.
  */
 export function readOnlyNotice(c: Pick<Conversation, 'canReply' | 'subject'>): string | null {
   if (c.canReply) return null;
-  if (c.subject.kind === 'ride' && !isRideFull(c.subject)) {
-    return c.subject.status === 'cancelled'
-      ? 'This ride was cancelled. You can no longer message here.'
-      : 'This ride is closed. Only riders in it can message.';
+  if (c.subject.kind === 'ride') {
+    if (c.subject.status === 'cancelled') return 'This ride was cancelled. You can no longer message here.';
+    // Still writable by the ride's rules, so the host must have changed (or this is the old host's side).
+    const request = c.subject.request;
+    if (c.subject.status === 'open' || request?.status === 'accepted' || request?.status === 'promoted' || request?.declinedBecauseHostLeft) {
+      return 'The host left this ride, so this chat is read-only.';
+    }
+    if (!isRideFull(c.subject)) return 'This ride is closed. Only riders in it can message.';
   }
   return 'This ride is full. Only riders in it can message.';
 }

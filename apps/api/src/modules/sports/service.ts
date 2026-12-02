@@ -72,10 +72,16 @@ export interface SportsServiceDeps {
 
 const playersIn = (m: MatchRecord) => m.playersAlreadyIn + m.acceptedCount;
 
-/** My side of a request as the Match card shows it: withdrawn reads as never asked (`left` is rides-only). */
+/** My side of a request as the Match card shows it: withdrawn reads as never asked (`left`, `removed`, `promoted` are rides-only). */
 function myRequestOf(r: RequestRecord | undefined): MyJoinRequest {
-  if (!r || r.status === 'withdrawn' || r.status === 'left') return 'none';
-  return r.status;
+  switch (r?.status) {
+    case 'requested':
+    case 'accepted':
+    case 'declined':
+      return r.status;
+    default:
+      return 'none';
+  }
 }
 
 const matchSubject = (m: MatchRecord): MatchSubject => ({ kind: 'match', sport: m.sport, startsAt: m.startsAt });
@@ -152,7 +158,11 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       recipientAuthorId: playerAuthorId,
       actorAuthorId: match.organizerAuthorId,
       about: async () => {
-        const conversationId = await dms.findFor(subjectOf(match.id), playerAuthorId);
+        const conversationId = await dms.findFor({
+          subject: subjectOf(match.id),
+          starterAuthorId: playerAuthorId,
+          ownerAuthorId: match.organizerAuthorId,
+        });
         return conversationId ? { conversationId, subject: matchSubject(match) } : null;
       },
     });
@@ -213,7 +223,11 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
 
     async messageOrganizer(viewer, matchId) {
       const match = await othersMatch(viewer, matchId, "You can't message yourself about your own game");
-      const existing = await dms.findFor(subjectOf(matchId), viewer.authorId);
+      const existing = await dms.findFor({
+        subject: subjectOf(matchId),
+        starterAuthorId: viewer.authorId,
+        ownerAuthorId: match.organizerAuthorId,
+      });
       if (existing) return { conversationId: existing };
       if (!isUpcoming(match)) throw new AppError('conflict', 'This game has already happened or was cancelled');
       return openDm(viewer, match);

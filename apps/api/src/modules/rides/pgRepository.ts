@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import type { LockedRideTx, RidesRepository } from './repository';
-import type { RideRecord, SeatRequestRecord } from './types';
+import type { RideChatMessageRecord, RideChatOverview, RideRecord, SeatRequestRecord } from './types';
 
 interface RideRow {
   id: string;
@@ -23,6 +23,7 @@ interface RequestRow {
   rider_author_id: string;
   status: SeatRequestRecord['status'];
   declined_because_full: boolean;
+  declined_because_host_left: boolean;
   created_at: Date;
   decided_at: Date | null;
 }
@@ -33,7 +34,31 @@ const ACCEPTED_COUNT =
   "(SELECT count(*) FROM content.ride_requests q WHERE q.ride_id = r.id AND q.status = 'accepted') AS accepted_count";
 const R_SELECT = `SELECT ${R_BASE}, ${ACCEPTED_COUNT} FROM content.rides r`;
 const UPCOMING = "r.status IN ('open', 'full', 'closed') AND r.depart_at > $1";
-const Q_COLUMNS = 'id, ride_id, rider_author_id, status, declined_because_full, created_at, decided_at';
+const Q_COLUMNS = 'id, ride_id, rider_author_id, status, declined_because_full, declined_because_host_left, created_at, decided_at';
+const M_COLUMNS = 'id, ride_id, author_id, kind, text, sent_at';
+/** The author owns the ride or holds an accepted seat in it (`$2`). */
+const MEMBER = `(r.owner_author_id = $2
+  OR EXISTS (SELECT 1 FROM content.ride_requests q
+             WHERE q.ride_id = r.id AND q.rider_author_id = $2 AND q.status = 'accepted'))`;
+
+interface ChatMessageRow {
+  id: string;
+  ride_id: string;
+  author_id: string;
+  kind: RideChatMessageRecord['kind'];
+  text: string | null;
+  sent_at: Date;
+}
+
+interface ChatOverviewRow {
+  ride_id: string;
+  lm_id: string | null;
+  lm_author_id: string | null;
+  lm_kind: RideChatMessageRecord['kind'] | null;
+  lm_text: string | null;
+  lm_sent_at: Date | null;
+  unread: string; // count() comes back as a bigint string
+}
 
 function toRide(r: RideRow): RideRecord {
   return {
@@ -59,19 +84,45 @@ function toRequest(r: RequestRow): SeatRequestRecord {
     riderAuthorId: r.rider_author_id,
     status: r.status,
     declinedBecauseFull: r.declined_because_full,
+    declinedBecauseHostLeft: r.declined_because_host_left,
     createdAt: r.created_at,
     decidedAt: r.decided_at,
   };
 }
 
+function toChatMessage(r: ChatMessageRow): RideChatMessageRecord {
+  return { id: r.id, rideId: r.ride_id, authorId: r.author_id, kind: r.kind, text: r.text, sentAt: r.sent_at };
+}
+
+function toChatOverview(r: ChatOverviewRow): RideChatOverview {
+  const lastMessage =
+    r.lm_id && r.lm_author_id && r.lm_kind && r.lm_sent_at
+      ? { id: r.lm_id, rideId: r.ride_id, authorId: r.lm_author_id, kind: r.lm_kind, text: r.lm_text, sentAt: r.lm_sent_at }
+      : null;
+  return { lastMessage, unread: Number(r.unread) };
+}
+
 type Queryable = Pool | PoolClient;
+
+/** Accepted requests on any of `rideIds`, in the order they were accepted. */
+async function listAccepted(db: Queryable, rideIds: readonly string[]): Promise<SeatRequestRecord[]> {
+  if (rideIds.length === 0) return [];
+  const { rows } = await db.query<RequestRow>(
+    `SELECT ${Q_COLUMNS} FROM content.ride_requests
+     WHERE ride_id = ANY($1::uuid[]) AND status = 'accepted'
+     ORDER BY decided_at, id`,
+    [rideIds],
+  );
+  return rows.map(toRequest);
+}
 
 async function updateRequestStatus(
   db: Queryable,
   ...[id, from, to, decidedAt]: Parameters<RidesRepository['updateRequestStatus']>
 ): Promise<SeatRequestRecord | null> {
   const { rows } = await db.query<RequestRow>(
-    `UPDATE content.ride_requests SET status = $3, decided_at = $4, declined_because_full = false
+    `UPDATE content.ride_requests
+     SET status = $3, decided_at = $4, declined_because_full = false, declined_because_host_left = false
      WHERE id = $1 AND status = $2
      RETURNING ${Q_COLUMNS}`,
     [id, from, to, decidedAt],
@@ -104,12 +155,7 @@ export function createPgRidesRepository(pool: Pool): RidesRepository {
     },
     async listUpcomingFor(authorId, since) {
       const { rows } = await pool.query<RideRow>(
-        `${R_SELECT}
-         WHERE ${UPCOMING}
-           AND (r.owner_author_id = $2
-                OR EXISTS (SELECT 1 FROM content.ride_requests q
-                           WHERE q.ride_id = r.id AND q.rider_author_id = $2 AND q.status = 'accepted'))
-         ORDER BY r.depart_at, r.id`,
+        `${R_SELECT} WHERE ${UPCOMING} AND ${MEMBER} ORDER BY r.depart_at, r.id`,
         [since, authorId],
       );
       return rows.map(toRide);
@@ -141,16 +187,7 @@ export function createPgRidesRepository(pool: Pool): RidesRepository {
       );
       return rows.map(toRequest);
     },
-    async listAccepted(rideIds) {
-      if (rideIds.length === 0) return [];
-      const { rows } = await pool.query<RequestRow>(
-        `SELECT ${Q_COLUMNS} FROM content.ride_requests
-         WHERE ride_id = ANY($1::uuid[]) AND status = 'accepted'
-         ORDER BY decided_at, id`,
-        [rideIds],
-      );
-      return rows.map(toRequest);
-    },
+    listAccepted: (rideIds) => listAccepted(pool, rideIds),
     async insertRequest(n) {
       const { rows } = await pool.query<RequestRow>(
         `INSERT INTO content.ride_requests (ride_id, rider_author_id, status, created_at)
@@ -162,6 +199,51 @@ export function createPgRidesRepository(pool: Pool): RidesRepository {
       return rows[0] ? toRequest(rows[0]) : null;
     },
     updateRequestStatus: (...args) => updateRequestStatus(pool, ...args),
+
+    async listChatRidesFor(authorId, since) {
+      const { rows } = await pool.query<RideRow>(
+        `${R_SELECT} WHERE r.status <> 'cancelled' AND r.depart_at > $1 AND ${MEMBER}`,
+        [since, authorId],
+      );
+      return rows.map(toRide);
+    },
+    async listChatMessages(rideId) {
+      const { rows } = await pool.query<ChatMessageRow>(
+        `SELECT ${M_COLUMNS} FROM content.ride_chat_messages WHERE ride_id = $1 ORDER BY sent_at, id`,
+        [rideId],
+      );
+      return rows.map(toChatMessage);
+    },
+    async chatOverviews(rideIds, authorId) {
+      if (rideIds.length === 0) return new Map();
+      const { rows } = await pool.query<ChatOverviewRow>(
+        `SELECT ids.ride_id,
+                lm.id AS lm_id, lm.author_id AS lm_author_id, lm.kind AS lm_kind, lm.text AS lm_text, lm.sent_at AS lm_sent_at,
+                (SELECT count(*) FROM content.ride_chat_messages m
+                   WHERE m.ride_id = ids.ride_id
+                     AND m.author_id <> $2
+                     AND m.sent_at > COALESCE(rd.last_read_at, '-infinity'::timestamptz)) AS unread
+         FROM unnest($1::uuid[]) AS ids (ride_id)
+         LEFT JOIN content.ride_chat_reads rd ON rd.ride_id = ids.ride_id AND rd.author_id = $2
+         LEFT JOIN LATERAL (
+           SELECT id, author_id, kind, text, sent_at FROM content.ride_chat_messages
+           WHERE ride_id = ids.ride_id
+           ORDER BY sent_at DESC, id DESC
+           LIMIT 1
+         ) lm ON true`,
+        [rideIds, authorId],
+      );
+      return new Map(rows.map((r) => [r.ride_id, toChatOverview(r)]));
+    },
+    async advanceChatRead(rideId, authorId, at) {
+      await pool.query(
+        `INSERT INTO content.ride_chat_reads AS r (ride_id, author_id, last_read_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (ride_id, author_id)
+         DO UPDATE SET last_read_at = GREATEST(r.last_read_at, EXCLUDED.last_read_at)`,
+        [rideId, authorId, at],
+      );
+    },
 
     async withLockedRide(rideId, work) {
       const client = await pool.connect();
@@ -177,19 +259,42 @@ export function createPgRidesRepository(pool: Pool): RidesRepository {
         const { rows } = await client.query<RideRow>(`${R_SELECT} WHERE r.id = $1`, [rideId]);
         const row = rows[0];
         if (!row) throw new Error('Locked ride vanished');
+        const declineWaiting = async (decidedAt: Date, because: 'full' | 'hostLeft') => {
+          const { rows: declined } = await client.query<{ rider_author_id: string }>(
+            `UPDATE content.ride_requests
+             SET status = 'declined', declined_because_full = $3, declined_because_host_left = $4, decided_at = $2
+             WHERE ride_id = $1 AND status = 'requested' RETURNING rider_author_id`,
+            [rideId, decidedAt, because === 'full', because === 'hostLeft'],
+          );
+          return declined.map((r) => r.rider_author_id);
+        };
         const tx: LockedRideTx = {
           updateRequestStatus: (...args) => updateRequestStatus(client, ...args),
           async updateRideStatus(from, to) {
             const res = await client.query('UPDATE content.rides SET status = $3 WHERE id = $1 AND status = $2', [rideId, from, to]);
             return res.rowCount === 1;
           },
-          async declineWaiting(decidedAt) {
-            const { rows } = await client.query<{ rider_author_id: string }>(
-              `UPDATE content.ride_requests SET status = 'declined', declined_because_full = true, decided_at = $2
-               WHERE ride_id = $1 AND status = 'requested' RETURNING rider_author_id`,
-              [rideId, decidedAt],
+          async setOwner(from, to) {
+            const res = await client.query('UPDATE content.rides SET owner_author_id = $3 WHERE id = $1 AND owner_author_id = $2', [
+              rideId,
+              from,
+              to,
+            ]);
+            return res.rowCount === 1;
+          },
+          listAccepted: () => listAccepted(client, [rideId]),
+          declineWaiting: (decidedAt) => declineWaiting(decidedAt, 'full'),
+          declineWaitingBecauseHostLeft: (decidedAt) => declineWaiting(decidedAt, 'hostLeft'),
+          async insertChatMessage(n) {
+            const { rows } = await client.query<ChatMessageRow>(
+              `INSERT INTO content.ride_chat_messages (ride_id, author_id, kind, text, sent_at)
+               VALUES ($1, $2, $3, $4, $5)
+               RETURNING ${M_COLUMNS}`,
+              [rideId, n.authorId, n.kind, n.text, n.sentAt],
             );
-            return rows.map((r) => r.rider_author_id);
+            const row = rows[0];
+            if (!row) throw new Error('Chat message insert returned no row');
+            return toChatMessage(row);
           },
         };
         const result = await work(toRide(row), tx);

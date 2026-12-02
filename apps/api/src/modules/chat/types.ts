@@ -1,6 +1,10 @@
 import type { JoinRequest, Listing, LostItem, Match, Ride } from '@circle/shared';
 
-/** What a DM is about. One conversation per (subject, starter). */
+/**
+ * What a DM is about. One conversation per (subject, starter, owner): listing, match and Lost & Found
+ * owners never change, so that is one per (subject, starter); a ride's owner (the host) can change,
+ * and asking the new host opens a new DM.
+ */
 export type SubjectKind = 'listing' | 'match' | 'ride' | 'lost';
 export interface SubjectRef {
   kind: SubjectKind;
@@ -8,8 +12,8 @@ export interface SubjectRef {
 }
 
 /**
- * One DM. The starter (buyer / player / rider) opened it with the owner (seller / organizer / ride owner).
- * Author ids never leave the server.
+ * One DM. The starter (buyer / player / rider) opened it with the owner (seller / organizer / ride
+ * host at the time). Author ids never leave the server.
  */
 export interface ConversationRecord {
   id: string;
@@ -36,10 +40,14 @@ export interface ConversationOverview {
   unread: number;
 }
 
-export interface NewConversation {
+/** What identifies a DM. */
+export interface ConversationKey {
   subject: SubjectRef;
   starterAuthorId: string;
   ownerAuthorId: string;
+}
+
+export interface NewConversation extends ConversationKey {
   createdAt: Date;
 }
 
@@ -90,10 +98,15 @@ export interface RideSubjects {
     seatsTotal: number;
     seatsTaken: number;
     status: Ride['status'];
+    /** The current host (never sent). */
+    ownerAuthorId: string;
   } | null>;
   getRequestOf(rideId: string, riderAuthorId: string): Promise<JoinRequest | null>;
-  /** Ride `open`, or this rider's request `accepted`. Applies to both sides of the DM. */
-  canReply(rideId: string, riderAuthorId: string): Promise<boolean>;
+  /**
+   * The DM's owner (`ownerAuthorId`) is still the ride's host, and the ride is `open` or this
+   * rider's request `accepted`. Applies to both sides of the DM: a DM with a former host is read-only.
+   */
+  canReply(rideId: string, riderAuthorId: string, ownerAuthorId: string): Promise<boolean>;
 }
 
 /**

@@ -177,7 +177,7 @@ export interface ExpiringStores {
  * subjects through its own ports (`ListingSubjects`, `MatchSubjects`, `RideSubjects`,
  * `LostItemSubjects`), which their
  * services satisfy. So chat imports none of them, and they import only chat's `DmDirectory`.
- * (Rides reuses sports' join-request state machine for seat requests.)
+ * Ride DMs are one per (ride, rider, host); a ride's group chat is not a DM: the rides module owns it.
  * Feed: threads reads posts through the feed's `PostLookup`; the feed gets reply counts and polls
  * through its `ReplyCounts` and `PostPolls` ports, which the threads and polls services satisfy.
  * Notifications: feed, threads, chat, rides, sports and lostfound send through its
