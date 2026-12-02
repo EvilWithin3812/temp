@@ -136,18 +136,21 @@ hosting config is added in the hosting step of the build order, not before.
   `010_auth_state.sql` (sessions, sign-in flows and rate limits in Postgres, decision 25),
   `011_drop_thread_labels.sql`, `012_media.sql` (photo uploads), `013_no_profile_photo.sql`,
   `014_media_video.sql`, `015_stats.sql` (admin counters, decision 29) and
-  `016_notifications_v2.sql` (13 bell kinds, DM-linked items, 7-day expiry, per-person switches).
-- **Photos (feed and Buy & Sell):** the `media` module (migration `012`). The phone shrinks each
+  `016_notifications_v2.sql` (13 bell kinds, DM-linked items, 7-day expiry, per-person switches) and
+  `017_lost_media.sql` (Lost & Found photos through `media`, decision 32).
+- **Photos (feed, Buy & Sell, Lost & Found):** the `media` module (migration `012`). The phone shrinks each
   photo (canvas, ≤ 1600 px, JPEG: drops EXIF/GPS); `POST /api/media/uploads` gives a one-time
   upload link (presigned S3 PUT on AWS, a dev route locally); `POST /api/media/:id/complete`
   strips every metadata segment again and stores `media/<id>.jpg`, served at `/media/<id>.jpg`
-  (CloudFront → private S3 bucket; the API itself locally). Posts and listings attach ready ids
-  (`photoIds`). URLs are unguessable ids, public like the rest of `/media`; cached 1 hour so a
+  (CloudFront → private S3 bucket; the API itself locally). Posts, listings and Lost & Found items
+  attach ready ids (`photoIds`), created together with them in one transaction. URLs are unguessable ids, public like the rest of `/media`; cached 1 hour so a
   deleted post's photos stop being served soon after. 15 photos per account per day.
-- **Photos (Lost & Found):** one JPEG per post, stored in Postgres (`content.lost_item_photos`,
-  max 600 kB) until hosting and object storage are decided. The web app re-encodes the picked image
-  on a canvas (max 1280 px), which drops EXIF/GPS; the API strips every APP1–APP15 and comment
-  segment again before storing (`media/jpeg.ts`). Served only to signed-in users.
+- **Photos (Lost & Found):** one per item (`LOST_MAX_PHOTOS`), uploaded with purpose `lost` and
+  linked in `content.lost_photos` (migration `017`, decision 32). Before that they were stored in
+  Postgres (`content.lost_item_photos`, migration `005`); `npm run lost:move-photos` copies those
+  into media once per database (idempotent, content role only, never prints who posted). The old
+  table is no longer read by the API and is dropped by a later migration once every database has
+  been moved.
   To move to S3 through the `media` module (Supabase free has 500 MB; see Hosting).
 
 ## State machines
@@ -161,7 +164,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | Reply | `published → removed` (author deletes, or an admin; shows "deleted", children stay; can still be answered, not upvoted). Anonymous repliers carry no label. Owner: `apps/api/src/modules/threads/replyState.ts` |
 | Post video (web) | Playback `paused ⇄ playing` (never autoplays: starts paused on its poster, tap or the play button plays, tap again pauses; pauses itself when scrolled off screen) and sound `off ⇄ on` (the pill). Owner: `apps/web/src/features/feed/PostMedia.tsx` |
 | Poll / vote | poll `open → closed` (1, 3 or 7 days after posting; derived from `ends_at`, never stored) · per student `not_voted → voted` (once, final; results shown after voting, to everyone once closed). Owner: `apps/api/src/modules/polls/pollState.ts` |
-| Media upload | `requested` (upload link issued) `→ ready` (cleaned copy stored) `→ attached` (to one post or listing). anything never attached (`requested` or `ready`) older than 24 h is swept on the next upload request; deleting a post deletes its media (files and rows). Videos share this lifecycle (`kind`); a video is attached with its cover photo to one post (`post_media` positions 0 and 1). Owner: `apps/api/src/modules/media/mediaState.ts` |
+| Media upload | `requested` (upload link issued) `→ ready` (cleaned copy stored) `→ attached` (to one post, listing or Lost & Found item). anything never attached (`requested` or `ready`) older than 24 h is swept on the next upload request; deleting a post deletes its media (files and rows). Videos share this lifecycle (`kind`); a video is attached with its cover photo to one post (`post_media` positions 0 and 1). Owner: `apps/api/src/modules/media/mediaState.ts` |
 | Photo upload (web) | Per picked photo: `shrinking → uploading → ready`; `shrinking → failed` (can't decode: remove only); `uploading → failed → uploading` (Retry keeps the shrunk copy); removed from any state. A post or listing submits only when every photo is `ready`. Owner: `apps/web/src/features/media/photoUploads.ts` |
 | Video upload (web) | One per post: `preparing → uploading → ready`; `preparing → failed` (too long, too big, unreadable, or the phone can't encode: remove only); `uploading → failed → uploading` (Retry keeps the prepared copy and cover, re-sends only what didn't upload); removed or replaced from any state. `uploading` sends the cover (a photo upload) and the video. Post submits only when `ready`. Owner: `apps/web/src/features/media/videoUpload.ts` |
 | Admin access (web) | `checking → allowed \| denied` from the first admin request; any failure, being signed out or an unknown sub-path is `denied` and renders the app's not-found screen, identical to a wrong URL. Owner: `apps/web/src/features/admin/hooks.ts` (`useAdminAccess`), rendered by `apps/web/src/app/AdminRoute.tsx` |
@@ -211,9 +214,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | `GET /api/rides/mine` | → `Ride[]`, soonest first | Upcoming rides I own or was accepted into (Plans) |
 | `GET /api/lost/items` | → `LostItem[]`, newest first | Open (≤ 30 days) and resolved for 3 days. `author` is `anonymous` or the enrollment number; anonymous posters are never looked up |
 | `GET /api/lost/items/:id` | → `LostItem` | 404 when hidden, unless it's mine or I have a DM about it |
-| `POST /api/lost/items` | `CreateLostItemInput` → 201 `LostItem` | Poster = me; staff always anonymous; `when` not in the future; check question kept for found items only |
-| `PUT /api/lost/items/:id/photo` | `image/jpeg` body (≤ 600 kB) → 204 | Poster only (403), open only (409); not a JPEG → 400; metadata stripped |
-| `GET /api/lost/items/:id/photo` | → `image/jpeg` | Signed in; 404 without a photo |
+| `POST /api/lost/items` | `CreateLostItemInput` → 201 `LostItem` | Poster = me; staff always anonymous; `when` not in the future; check question kept for found items only. Optional `photoIds` (1, a ready `lost` upload of mine, unused): item and photo are created together or not at all (400 and no item otherwise). `photoUrls` in every `LostItem` |
 | `POST /api/lost/items/:id/resolve` | → `LostItem` | Poster only (403); open → resolved (409 otherwise) |
 | `POST /api/lost/items/:id/conversation` | `{ answer? }` → `{ conversationId }` | "This is mine" / "I found it". Not my own (403); open only (409, unless the DM exists); a check question needs `answer` (400), sent as the first message "Check answer: …". Replier sees the poster as "Anonymous" or first name + enrollment; the poster sees the replier's first name |
 | `POST /api/messages/:id/messages` | `SendDmInput` → 201 | 409 when `canReply` is false (ride DM after the ride filled, rider not accepted) |
@@ -246,7 +247,7 @@ feed. Endpoints are added to this doc as each step is built.
   - `feed`: posts, flairs, Hot/New, upvotes, saves, delete, admin remove.
   - `threads`: replies, "replying to", OP, reply upvotes.
   - `polls`: options, one final vote, results after voting.
-  - `media`: upload links, media records, the video fallback. Shared with Lost & Found later.
+  - `media`: upload links, media records, the video fallback. Lost & Found uses it too (decision 32).
   - `notifications`: the bell, and its settings. Feed, threads, chat, rides, sports and Lost &
     Found send through it.
   - `http/rateLimit`: becomes **per account** (Postgres), reusable by every module.
@@ -265,7 +266,7 @@ feed. Endpoints are added to this doc as each step is built.
     when new posts arrive.
   - **Poll privacy:** the server sends no counts until the viewer has voted or the poll closed.
   - **Direct uploads:** the server issues a one-time S3 upload link (presigned PUT); files never
-    pass through the API. Photos are shrunk on the phone (canvas, as in Lost & Found).
+    pass through the API. Photos are shrunk on the phone (canvas).
   - **Phone-first video:** the web app checks the phone can encode (WebCodecs
     `VideoEncoder.isConfigSupported`), makes a 720p copy (~25 MB / 2 min) and uploads that. If not
     supported, or encoding fails, it uploads the original (max 1 GB, multipart, resumable) and the
@@ -415,7 +416,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 14 | Sold listings show as SOLD for 3 days, then are hidden (kept in the database) |
 | 15 | One API (`apps/api`): auth and accounts (Ansh) plus market and chat (Nitesh); content stores author ids in the `content` schema |
 | 16 | Sports has no group chat: joining is a request in a DM with the organizer, who accepts (Need −1) or declines; full matches sort last; Sports cards and DMs show the first name only |
-| 18 | Lost & Found replies are private DMs with the poster, never public threads. Anonymous posters stay anonymous in the DM. Photos live in Postgres for now (decide object storage with hosting) |
+| 18 | Lost & Found replies are private DMs with the poster, never public threads. Anonymous posters stay anonymous in the DM. Photos lived in Postgres at first (replaced by decision 32) |
 | 17 | Rides have no group chat: a seat is requested in a DM with the owner, who accepts (seats left −1) or declines; when full, waiting requests are auto-declined, nobody new can contact the owner, and only accepted riders keep chatting |
 | 19 | Feed: flairs replace topics; Hot (default) and New; up to 5 photos or 1 video or a poll per post; Instagram-style flat replies; upvotes only; Save is a bookmark on each post, ••• only on your own (Delete); no Report, Block or Show less for now |
 | 20 | Nobody can see who wrote an anonymous post, admins included: no author lookup tool. Harmful posts are removed by Ansh or Nitesh without seeing the author |
@@ -430,3 +431,4 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 29 | Private admin page `/admin` (2026-12-02): only accounts in `ADMIN_ACCOUNT_IDS` (SSM); everyone else gets the exact 404 of an unknown route, and nothing links to it. Read-only. Activity counters (`stats.counts`: metric, IST hour, optional flair, n) with no person columns; people numbers and the accounts list from `identity` only. Never who did what: content numbers are never split by kind, course or batch, "last seen" is a date. Every admin visit is recorded. Alerts by email (SNS `circle-alerts`): API errors, site down (5-minute health check), daily summary at 09:00 IST, milestones, database over 80%; AWS budget for cost |
 | 30 | Notifications v2 (2026-12-02): in-app bell only (no push yet). 13 kinds: replies, every upvote, poll ended, DM messages, ride and game requests and answers, Lost & Found claims. Never says who; never for your own action. Six switches on You, all on by default; a switched-off kind is never created. Every item is deleted 7 days after it was created (migration `016`) |
 | 31 | Nav pill (2026-12-02), following Apple's tab bar guidance: one-word labels under the icons, a capsule for the current tab, shrinks to icons while scrolling down and comes back on scroll up or at the top, never hides. Only the pill is fixed (no full-width bottom box), so mobile Safari doesn't paint a band. The + stays in the middle for now |
+| 32 | Lost & Found photos in S3 (2026-12-02): through the shared `media` module like feed posts and listings (purpose `lost`, one photo per item, `content.lost_photos`), never in Postgres. The item and its photo are created in one transaction, so a failed photo can't leave a half-made post. Photo URLs are unguessable `/media/<id>.jpg` links like every other photo (decision 22's trade-off: they load without sign-in). Existing photos are copied over once with `npm run lost:move-photos`; the old table is dropped later |

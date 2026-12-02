@@ -22,7 +22,6 @@ export const qk = {
   myMatches: ['myMatches'] as const,
   lost: ['lost'] as const,
   lostItem: (id: string) => ['lostItem', id] as const,
-  lostPhoto: (id: string) => ['lostPhoto', id] as const,
   myPosts: ['myPosts'] as const,
   /** You → Notifications switches. */
   notificationSettings: ['notificationSettings'] as const,

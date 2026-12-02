@@ -238,17 +238,7 @@ export function createHttpApi(baseUrl: string): CircleApi {
     lostFound: {
       list: () => request('GET', '/lost/items', arrayOf(lostItem)),
       get: (itemId) => request('GET', `/lost/items/${id(itemId)}`, lostItem),
-      create: async (input: CreateLostItemInput, photo?: Blob) => {
-        const item = await request('POST', '/lost/items', lostItem, input);
-        if (!photo) return item;
-        await send(`${root}/lost/items/${id(item.id)}/photo`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo });
-        return { ...item, hasPhoto: true };
-      },
-      // An <img> can't send X-Dev-User, so the photo is fetched here and handed over as an object URL.
-      photoUrl: async (itemId) => {
-        const res = await send(`${root}/lost/items/${id(itemId)}/photo`, { method: 'GET' });
-        return URL.createObjectURL(await res.blob());
-      },
+      create: (input: CreateLostItemInput) => request('POST', '/lost/items', lostItem, input),
       resolve: (itemId) => request('POST', `/lost/items/${id(itemId)}/resolve`, lostItem),
       contact: (itemId, answer) =>
         request('POST', `/lost/items/${id(itemId)}/conversation`, stringFields('conversationId'), answer ? { answer } : {}),

@@ -6,15 +6,19 @@ import s from './PhotoPicker.module.css';
 
 /**
  * The hidden file input behind an "Add photo" button: open it with `ref.current.click()`.
- * Any image the browser offers (JPEG, PNG, HEIC, WebP…); several at once.
+ * Any image the browser offers (JPEG, PNG, HEIC, WebP…); several at once unless `multiple` is off.
  */
-export function PhotoFileInput({ ref, onPick }: { ref: Ref<HTMLInputElement>; onPick: (files: File[]) => void }) {
+export function PhotoFileInput({ ref, onPick, multiple = true }: {
+  ref: Ref<HTMLInputElement>;
+  onPick: (files: File[]) => void;
+  multiple?: boolean;
+}) {
   return (
     <input
       ref={ref}
       type="file"
       accept="image/*"
-      multiple
+      multiple={multiple}
       hidden
       aria-hidden="true"
       tabIndex={-1}
@@ -38,13 +42,15 @@ interface PhotoStripProps {
   onRemoved?: (left: number) => void;
   /** Shown before the thumbnails (e.g. Sell's "Add photos" tile). */
   children?: ReactNode;
+  /** Extra class for the row, e.g. to sit inline instead of scrolling edge to edge. */
+  className?: string;
 }
 
 /** Thumbnails of picked photos, each with remove ✕, its upload progress, and retry after a failure. */
-export function PhotoStrip({ uploads, label, cover = false, onRemoved, children }: PhotoStripProps) {
+export function PhotoStrip({ uploads, label, cover = false, onRemoved, children, className }: PhotoStripProps) {
   if (!children && uploads.items.length === 0) return null;
   return (
-    <div className={s.strip} role="group" aria-label={label}>
+    <div className={cx(s.strip, className)} role="group" aria-label={label}>
       {children}
       {uploads.items.map((item, i) => (
         <Thumb

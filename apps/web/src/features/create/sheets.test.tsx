@@ -166,6 +166,66 @@ describe('create sheets', () => {
       expect(screen.getByText('FOUND')).toBeInTheDocument();
       expect(screen.getByText('Anonymous')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Returned to owner' })).toBeInTheDocument();
+      // No photo: the detail screen shows none.
+      expect(screen.queryByRole('img', { name: /^Photo of/ })).not.toBeInTheDocument();
+    });
+
+    it('uploads the photo first and posts it with the item as photoIds', async () => {
+      const api = createMockApi({ signedIn: true });
+      const upload = vi.spyOn(api.media, 'upload');
+      const create = vi.spyOn(api.lostFound, 'create');
+      const { user } = renderApp({ path: '/explore/lost', api });
+      await user.click(await screen.findByRole('button', { name: 'Post item' }));
+      const sheet = screen.getByRole('dialog', { name: 'Lost or found' });
+      expect(within(sheet).getByText('Optional. An old photo helps people recognise it.')).toBeInTheDocument();
+      await user.type(within(sheet).getByRole('textbox', { name: 'What did you lose?' }), 'Blue bottle');
+      await user.type(within(sheet).getByRole('textbox', { name: 'Where did you last have it?' }), 'Block C');
+
+      await user.upload(within(sheet).getByTestId('photo-input'), png('bottle'));
+      expect(await within(sheet).findByRole('group', { name: 'Photo 1, ready' })).toBeInTheDocument();
+      expect(within(sheet).getByText('Photo added')).toBeInTheDocument();
+      expect(within(sheet).getByText('Location and camera details are removed.')).toBeInTheDocument();
+      expect(within(sheet).queryByRole('button', { name: 'Add a photo' })).not.toBeInTheDocument();
+      expect(upload).toHaveBeenCalledWith(expect.any(Blob), 'lost', expect.any(Function));
+
+      await user.click(within(sheet).getByRole('button', { name: 'Post lost item' }));
+      expect(await screen.findByRole('heading', { name: 'Blue bottle' })).toBeInTheDocument();
+      const { mediaId } = await upload.mock.results[0]!.value;
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ kind: 'lost', photoIds: [mediaId] }));
+      expect(screen.getByRole('img', { name: 'Photo of blue bottle' })).toHaveAttribute('src', expect.stringMatching(/^(blob:|\/media\/)/));
+    });
+
+    it("can't post while the photo is uploading, and can after removing it", async () => {
+      const api = createMockApi({ signedIn: true });
+      api.media.upload = () => new Promise(() => {}); // never finishes
+      const { user } = renderApp({ path: '/explore/lost', api });
+      await user.click(await screen.findByRole('button', { name: 'Post item' }));
+      const sheet = screen.getByRole('dialog', { name: 'Lost or found' });
+      await user.type(within(sheet).getByRole('textbox', { name: 'What did you lose?' }), 'Blue bottle');
+      await user.type(within(sheet).getByRole('textbox', { name: 'Where did you last have it?' }), 'Block C');
+      await user.upload(within(sheet).getByTestId('photo-input'), png('bottle'));
+      expect(await within(sheet).findByRole('group', { name: 'Photo 1, uploading' })).toBeInTheDocument();
+      expect(within(sheet).getByText('Adding photo…')).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Uploading…' })).toBeDisabled();
+
+      await user.click(within(sheet).getByRole('button', { name: 'Remove photo 1' }));
+      expect(within(sheet).getByRole('button', { name: 'Add a photo' })).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Post lost item' })).toBeEnabled();
+    });
+
+    it('names a failed photo upload and offers a retry', async () => {
+      const api = createMockApi({ signedIn: true });
+      api.media.upload = () => Promise.reject(new ApiError('unavailable', 'Uploads are down.'));
+      const { user } = renderApp({ path: '/explore/lost', api });
+      await user.click(await screen.findByRole('button', { name: 'Post item' }));
+      const sheet = screen.getByRole('dialog', { name: 'Lost or found' });
+      await user.type(within(sheet).getByRole('textbox', { name: 'What did you lose?' }), 'Blue bottle');
+      await user.type(within(sheet).getByRole('textbox', { name: 'Where did you last have it?' }), 'Block C');
+      await user.upload(within(sheet).getByTestId('photo-input'), png('bottle'));
+      expect(await within(sheet).findByRole('group', { name: 'Photo 1, failed' })).toBeInTheDocument();
+      expect(within(sheet).getByText("Photo didn't upload")).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Retry photo 1' })).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Retry or remove photo' })).toBeDisabled();
     });
   });
 

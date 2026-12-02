@@ -105,7 +105,8 @@ export interface LostItemSubjects {
     id: string;
     kind: LostItem['kind'];
     what: string;
-    hasPhoto: boolean;
+    /** The item's photo (`/media/<id>.jpg`), or null. */
+    photoUrl: string | null;
     status: LostItem['status'];
     anonymous: boolean;
   } | null>;

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seedDevAccounts } from '../src/db/devSeed';
 import { gpsJpeg } from '../src/testing/jpeg';
 import { mp4, udtaWithXyz } from '../src/testing/mp4';
-import { createHarness, PUBLIC_ORIGIN, type Harness } from './harness';
+import { createHarness, NOW, PUBLIC_ORIGIN, type Harness } from './harness';
 
 /** Photo uploads end to end on Postgres (circle_content) with files in a temp folder. */
 let h: Harness;
@@ -75,7 +75,7 @@ describe('media on Postgres', () => {
     expect(existsSync(file(`media/${ready.mediaId}.jpg`))).toBe(false);
   });
 
-  it('a photo that can’t be used rolls the post or listing back', async () => {
+  it('a photo that can’t be used rolls the post, listing or Lost & Found item back', async () => {
     const theirs = await uploadPhoto(AARAV);
     const mine = await uploadPhoto(KABIR);
     const bad = await post('/api/feed/posts', KABIR).send(postInput({ photoIds: [mine.mediaId, theirs.mediaId] }));
@@ -92,6 +92,22 @@ describe('media on Postgres', () => {
     expect(badListing.status).toBe(400);
     expect(await count('listings')).toBe(0);
     expect(await count('listing_photos')).toBe(0);
+
+    const forLost = await uploadPhoto(AARAV, 'lost');
+    const badLost = await post('/api/lost/items', AARAV).send({
+      kind: 'lost',
+      what: 'Keys',
+      where: 'Mess',
+      when: NOW.toISOString(),
+      anonymous: true,
+      photoIds: [forListing.mediaId],
+    });
+    expect(badLost.status).toBe(400);
+    expect(badLost.body.error.message).toBe('photoIds: this photo was uploaded for a listing');
+    expect(await count('lost_items')).toBe(0);
+    expect(await count('lost_photos')).toBe(0);
+    const { rows: lostRow } = await h.ownerPool.query('SELECT status FROM content.media WHERE id = $1', [forLost.mediaId]);
+    expect(lostRow[0].status).toBe('ready');
   });
 
   it('one photo can go on one post only, even when two posts race for it', async () => {

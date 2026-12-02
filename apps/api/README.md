@@ -129,6 +129,20 @@ npm run admin:remove -- reply <postId> <replyId>
 Uses the `.env` database URLs (the app roles). `published → removed` through the feed and threads
 services; it never looks up or prints who wrote it, only "Removed post <id>." or why not.
 
+### Moving Lost & Found photos into media (once, after migration 017)
+
+```bash
+npm run db:migrate
+npm run lost:move-photos
+```
+
+Lost & Found photos used to live in Postgres (`content.lost_item_photos`). This copies each one
+into the media storage the API uses (S3 with `MEDIA_BUCKET`, else the local `MEDIA_DIR` folder),
+cleaned like any upload and attached to its item, as the content role only. Safe to re-run: items
+that already have a photo are skipped. Prints counts ("Moved 3, already moved 1, failed 0.") and
+the ids of items that failed, never who posted them. The old rows stay until a later migration
+drops the table.
+
 ### Resetting an existing local database
 
 Nothing is deployed, so the migrations were rewritten into one fresh set. If your `circle`

@@ -271,12 +271,11 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   const lostConversationOf = (itemId: string, starterId: string) =>
     db.conversations.find((c) => c.subject.kind === 'lost' && c.subject.itemId === itemId && c.starterId === starterId);
   const toLost = (row: LostRow): LostItem => {
-    const { authorId, anonymous, photo, status, ...rest } = row;
+    const { authorId, anonymous, status, ...rest } = row;
     const isMine = authorId === ME_AUTHOR_ID;
     return {
       ...rest,
       status: lostItemStatusAt({ status, createdAt: row.createdAt }, now()),
-      hasPhoto: photo !== undefined,
       author: anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(authorId) },
       isMine,
       conversationId: isMine ? null : lostConversationOf(row.id, ME_AUTHOR_ID)?.id ?? null,
@@ -287,13 +286,6 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     if (!row) throw new ApiError('not_found', 'This post is gone.');
     return row;
   };
-  const readAsDataUrl = (blob: Blob) =>
-    new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new ApiError('invalid', "Couldn't read the photo."));
-      reader.readAsDataURL(blob);
-    });
 
   // ---- Feed order and paging: Hot or New, 20 per page, cursor = the last post's (key, id) ----
   type Keyed = { row: PostRow; key: number };
@@ -377,7 +369,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       // The replier sees "Anonymous" for an anonymous post, else first name + enrollment number.
       if (!iOwn) shown = poster.anonymous ? { name: 'Anonymous', anonymous: true } : { name: other.firstName, enrollment: other.enrollment };
       return {
-        subject: { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, hasPhoto: item.hasPhoto, status: item.status },
+        subject: { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, photoUrl: item.photoUrls[0] ?? null, status: item.status },
         role: iOwn ? 'poster' : 'replier',
         other: shown,
       };
@@ -930,11 +922,14 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         if (!isLostItemVisible(item, now()) && !item.isMine && !item.conversationId) throw new ApiError('not_found', 'This post is gone.');
         return wait(item);
       },
-      create: async ({ anonymous, checkQuestion, ...input }, photo) => {
+      create: async ({ anonymous, checkQuestion, photoIds, ...input }) => {
         const me = requireMe();
+        // All or nothing: a photo that isn't a ready, unused `lost` upload fails the whole post.
+        const photoUrls = attachMedia(readyMedia(photoIds, 'lost'));
         const row: LostRow = {
           id: id('l'),
           ...input,
+          photoUrls,
           ...(input.kind === 'found' && checkQuestion ? { checkQuestion } : {}),
           createdAt: now().toISOString(),
           authorId: ME_AUTHOR_ID,
@@ -942,14 +937,8 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
           anonymous: anonymous || me.kind === 'staff',
           status: 'open',
         };
-        if (photo) row.photo = await readAsDataUrl(photo);
         db.lost.unshift(row);
         return wait(toLost(row));
-      },
-      photoUrl: async (itemId) => {
-        const photo = findLost(itemId).photo;
-        if (!photo) throw new ApiError('not_found', 'No photo.');
-        return wait(photo);
       },
       resolve: async (itemId) => {
         requireMe();

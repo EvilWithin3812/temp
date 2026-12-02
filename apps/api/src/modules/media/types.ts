@@ -40,10 +40,10 @@ export interface LinkedMedia {
   durationSec: number | null;
 }
 
-/** What photos and videos belong to: a feed post or a Buy & Sell listing (the purpose they were uploaded for). */
+/** What photos and videos belong to: a feed post, a Buy & Sell listing or a Lost & Found item (the purpose they were uploaded for). */
 export interface MediaOwner {
   purpose: MediaPurpose;
-  /** The post or listing id. */
+  /** The post, listing or item id. */
   id: string;
 }
 
@@ -53,8 +53,9 @@ export type AttachedMedia =
   | { kind: 'video'; url: string; posterUrl: string; durationSec: number };
 
 /**
- * Port for the modules whose posts or listings carry photos or a video (feed, market); the media
- * service satisfies it. Media owns the media tables and the link tables (`post_media`, `listing_photos`).
+ * Port for the modules whose posts, listings or items carry photos or a video (feed, market,
+ * lostfound); the media service satisfies it. Media owns the media tables and the link tables
+ * (`post_media`, `listing_photos`, `lost_photos`).
  */
 export interface MediaAttacher {
   /**

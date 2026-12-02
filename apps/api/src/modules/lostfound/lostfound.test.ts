@@ -1,25 +1,21 @@
 import {
   conversation,
   LOST_ITEM_MAX_AGE_MS,
-  LOST_PHOTO_MAX_BYTES,
   lostItem,
+  mediaReady,
   RESOLVED_LOST_ITEM_VISIBLE_MS,
+  uploadTicket,
   type LostItem,
+  type MediaPurpose,
+  type MediaReady,
 } from '@circle/shared';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AARAV, createHarness, KABIR, MEERA, PUBLIC_ORIGIN, RIYA, type Harness } from '../../testing/harness';
+import { gpsJpeg } from '../../testing/jpeg';
 
 const HOUR = 60 * 60 * 1000;
-
-/** A tiny well-formed JPEG carrying an EXIF segment with a GPS position. */
-const EXIF_JPEG = Buffer.from([
-  0xff, 0xd8,
-  0xff, 0xe1, 0x00, 0x0f, ...Buffer.from('Exif\0\0GPS 28N', 'latin1'),
-  0xff, 0xdb, 0x00, 0x04, 0x01, 0x02,
-  0xff, 0xda, 0x00, 0x04, 0x01, 0x00, 0x12, 0x34,
-  0xff, 0xd9,
-]);
+const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 
 describe('lost & found API', () => {
   let h: Harness;
@@ -41,13 +37,18 @@ describe('lost & found API', () => {
     expect(res.status).toBe(201);
     return lostItem.parse(res.body);
   };
-  const putPhoto = (id: string, as: string, body: Buffer, type = 'image/jpeg') =>
-    request(h.app)
-      .put(`/api/lost/items/${id}/photo`)
-      .set('Origin', PUBLIC_ORIGIN)
-      .set('X-Dev-User', as)
-      .set('Content-Type', type)
-      .send(body);
+  /** The phone flow through the media module: ticket → PUT → complete (a JPEG with GPS in it). */
+  const uploadPhoto = async (as: string, purpose: MediaPurpose = 'lost'): Promise<MediaReady> => {
+    const jpeg = gpsJpeg();
+    const t = await h.post('/api/media/uploads', as, { kind: 'photo', contentType: 'image/jpeg', bytes: jpeg.length, purpose });
+    expect(t.status).toBe(201);
+    const ticket = uploadTicket.parse(t.body);
+    const put = await request(h.app).put(ticket.uploadUrl).set('Origin', PUBLIC_ORIGIN).set(ticket.headers).send(jpeg);
+    expect(put.status).toBe(200);
+    const done = await h.post(`/api/media/${ticket.mediaId}/complete`, as);
+    expect(done.status).toBe(200);
+    return mediaReady.parse(done.body);
+  };
 
   it('posts an anonymous found item with free-text place and a check question', async () => {
     const item = await create(KABIR);
@@ -56,7 +57,7 @@ describe('lost & found API', () => {
       where: 'Library, 2nd floor stairs',
       author: { kind: 'anonymous' },
       status: 'open',
-      hasPhoto: false,
+      photoUrls: [],
       isMine: true,
       conversationId: null,
       checkQuestion: 'What sticker is on the back?',
@@ -86,22 +87,61 @@ describe('lost & found API', () => {
     expect((await h.post('/api/lost/items', KABIR, lostInput({ when: future }))).status).toBe(400);
   });
 
-  it('stores the photo without its metadata, for the poster only', async () => {
-    const item = await create(KABIR);
-    expect((await putPhoto(item.id, AARAV, EXIF_JPEG)).status).toBe(403);
-    expect((await putPhoto(item.id, KABIR, Buffer.from('not a jpeg'))).status).toBe(400);
-    expect((await putPhoto(item.id, KABIR, Buffer.from('{}'), 'application/json')).status).toBe(400);
-    expect((await putPhoto(item.id, KABIR, Buffer.alloc(LOST_PHOTO_MAX_BYTES + 1, 0xff))).status).toBe(413);
-    expect((await putPhoto(item.id, KABIR, EXIF_JPEG)).status).toBe(204);
+  it('posts with a ready lost photo: shown on the item, the list and the DM subject', async () => {
+    const photo = await uploadPhoto(KABIR);
+    const item = await create(KABIR, { photoIds: [photo.mediaId] });
+    expect(item.photoUrls).toEqual([photo.url]);
+    expect(photo.url).toBe(`/media/${photo.mediaId}.jpg`);
+    expect(await h.repos.media.findById(photo.mediaId)).toMatchObject({ status: 'attached', purpose: 'lost' });
+    // Stored clean: no EXIF, no GPS, no camera name.
+    const stored = await h.objects.get(`media/${photo.mediaId}.jpg`);
+    expect(stored?.toString('latin1')).not.toMatch(/Exif|Kabir/);
 
-    const photo = await request(h.app).get(`/api/lost/items/${item.id}/photo`).set('X-Dev-User', AARAV).buffer(true);
-    expect(photo.status).toBe(200);
-    expect(photo.headers['content-type']).toBe('image/jpeg');
-    const bytes = photo.body as Buffer;
-    expect(bytes.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
-    expect(bytes.toString('latin1')).not.toMatch(/Exif|GPS/);
-    expect((await h.get(`/api/lost/items/${item.id}`, AARAV)).body.hasPhoto).toBe(true);
-    expect((await request(h.app).get(`/api/lost/items/${item.id}/photo`)).status).toBe(401);
+    expect((await h.get(`/api/lost/items/${item.id}`, AARAV)).body.photoUrls).toEqual([photo.url]);
+    const list = (await h.get('/api/lost/items', AARAV)).body as LostItem[];
+    expect(list.find((i) => i.id === item.id)?.photoUrls).toEqual([photo.url]);
+
+    const { conversationId } = (await h.post(`/api/lost/items/${item.id}/conversation`, AARAV, { answer: 'Whale' })).body;
+    const asReplier = conversation.parse((await h.get(`/api/messages/${conversationId}`, AARAV)).body);
+    expect(asReplier.subject).toMatchObject({ kind: 'lost', photoUrl: photo.url });
+  });
+
+  // That no item is left behind is checked on Postgres (test/lostfound.pg.test.ts): memory has no rollback.
+  it('refuses a photo that isn’t mine, ready, unused and uploaded for Lost & Found', async () => {
+    const theirs = await uploadPhoto(AARAV);
+    const forListing = await uploadPhoto(KABIR, 'listing');
+    const used = await uploadPhoto(KABIR);
+    await create(KABIR, { photoIds: [used.mediaId] });
+    const pending = await h.post('/api/media/uploads', KABIR, { kind: 'photo', contentType: 'image/jpeg', bytes: 100, purpose: 'lost' });
+
+    const cases: [string[], RegExp][] = [
+      [[theirs.mediaId], /^photoIds: unknown photo$/],
+      [[UNKNOWN], /^photoIds: unknown photo$/],
+      [[forListing.mediaId], /^photoIds: this photo was uploaded for a listing$/],
+      [[used.mediaId], /^photoIds: this photo is already used$/],
+      [[pending.body.mediaId as string], /^photoIds: this photo has not finished uploading$/],
+    ];
+    for (const [photoIds, message] of cases) {
+      h.clock.advance(HOUR); // in case posting is rate limited
+      const res = await h.post('/api/lost/items', KABIR, lostInput({ photoIds }));
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toMatch(message);
+    }
+    // At most one photo per item (LOST_MAX_PHOTOS).
+    expect((await h.post('/api/lost/items', KABIR, lostInput({ photoIds: [theirs.mediaId, forListing.mediaId] }))).status).toBe(400);
+    expect(await h.repos.media.findById(theirs.mediaId)).toMatchObject({ status: 'ready' });
+  });
+
+  it('the old photo routes are gone', async () => {
+    const item = await create(KABIR);
+    const put = await request(h.app)
+      .put(`/api/lost/items/${item.id}/photo`)
+      .set('Origin', PUBLIC_ORIGIN)
+      .set('X-Dev-User', KABIR)
+      .set('Content-Type', 'image/jpeg')
+      .send(gpsJpeg());
+    expect(put.status).toBe(404);
+    expect((await h.get(`/api/lost/items/${item.id}/photo`, AARAV)).status).toBe(404);
   });
 
   it('"This is mine" needs the check answer, which becomes the first DM message', async () => {
@@ -132,7 +172,7 @@ describe('lost & found API', () => {
 
     const asReplier = conversation.parse((await h.get(`/api/messages/${conversationId}`, AARAV)).body);
     expect(asReplier).toMatchObject({ role: 'replier', other: { name: 'Anonymous', anonymous: true }, canReply: true });
-    expect(asReplier.subject).toEqual({ kind: 'lost', id: item.id, itemKind: 'found', what: 'Black earbuds case', hasPhoto: false, status: 'open' });
+    expect(asReplier.subject).toEqual({ kind: 'lost', id: item.id, itemKind: 'found', what: 'Black earbuds case', photoUrl: null, status: 'open' });
     const inbox = JSON.stringify((await h.get('/api/messages', AARAV)).body);
     expect(inbox).not.toMatch(/Kabir|E23BBAU0107/);
 
@@ -184,8 +224,8 @@ describe('lost & found API', () => {
   });
 
   it('no response ever links an anonymous post to its poster', async () => {
-    const item = await create(KABIR);
-    await putPhoto(item.id, KABIR, EXIF_JPEG);
+    const photo = await uploadPhoto(KABIR);
+    const item = await create(KABIR, { photoIds: [photo.mediaId] });
     const { conversationId } = (await h.post(`/api/lost/items/${item.id}/conversation`, AARAV, { answer: 'Whale' })).body;
     await h.post(`/api/messages/${conversationId}/messages`, KABIR, { text: 'Yes, that is it. Come to the library.' });
     await h.get('/api/lost/items', AARAV);

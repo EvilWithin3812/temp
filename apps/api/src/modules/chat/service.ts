@@ -124,7 +124,7 @@ export function createChatService({
   async function subjectOf(c: ConversationRecord): Promise<DmSubject> {
     if (c.subject.kind === 'lost') {
       const item = await lostItemOf(c);
-      return { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, hasPhoto: item.hasPhoto, status: item.status };
+      return { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, photoUrl: item.photoUrl, status: item.status };
     }
     if (c.subject.kind === 'listing') {
       const l = await listings.getSummary(c.subject.id);

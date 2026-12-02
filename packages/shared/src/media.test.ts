@@ -7,9 +7,10 @@ const ID = '3f1c2a4e-8b7d-4c6e-9a1b-2d3e4f5a6b7c';
 describe('createUploadInput', () => {
   const ok = { kind: 'photo', contentType: 'image/jpeg', bytes: 1000, purpose: 'post' };
 
-  it('accepts a JPEG photo up to PHOTO_MAX_BYTES, for a post or a listing', () => {
+  it('accepts a JPEG photo up to PHOTO_MAX_BYTES, for a post, a listing or a Lost & Found item', () => {
     expect(createUploadInput.parse(ok)).toEqual(ok);
     expect(createUploadInput.parse({ ...ok, bytes: PHOTO_MAX_BYTES, purpose: 'listing' }).purpose).toBe('listing');
+    expect(createUploadInput.parse({ ...ok, purpose: 'lost' }).purpose).toBe('lost');
   });
 
   it('rejects other kinds, types, sizes and purposes', () => {
@@ -20,7 +21,7 @@ describe('createUploadInput', () => {
       { ...ok, bytes: 0 },
       { ...ok, bytes: 1.5 },
       { ...ok, bytes: PHOTO_MAX_BYTES + 1 },
-      { ...ok, purpose: 'lost' },
+      { ...ok, purpose: 'profile' },
     ]) {
       expect(createUploadInput.safeParse(bad).success).toBe(false);
     }
@@ -35,9 +36,10 @@ describe('createUploadInput for videos', () => {
     expect(createUploadInput.parse({ ...ok, bytes: VIDEO_MAX_BYTES }).bytes).toBe(VIDEO_MAX_BYTES);
   });
 
-  it('rejects listings, other types, a photo type, and anything over VIDEO_MAX_BYTES', () => {
+  it('rejects listings and Lost & Found, other types, a photo type, and anything over VIDEO_MAX_BYTES', () => {
     for (const bad of [
       { ...ok, purpose: 'listing' },
+      { ...ok, purpose: 'lost' },
       { ...ok, contentType: 'video/quicktime' },
       { ...ok, contentType: 'image/jpeg' },
       { ...ok, bytes: VIDEO_MAX_BYTES + 1 },

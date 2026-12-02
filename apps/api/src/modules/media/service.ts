@@ -40,7 +40,8 @@ export const VIDEO_DURATION_SLACK_SEC = 0.5;
  * - `complete`: photos: checks the JPEG, strips every metadata segment and stores the clean copy
  *   at `media/<id>.jpg`. Videos: checks the MP4 has no location atoms, reads its duration and size
  *   (`mp4.ts`) and copies it to `media/<id>.mp4` as is. Then deletes the raw upload: `requested → ready`.
- * - As the feed's and market's `MediaAttacher`: `ready → attached` with the new post or listing
+ * - As the feed's, market's and lostfound's `MediaAttacher`: `ready → attached` with the new post,
+ *   listing or Lost & Found item
  *   (photos, or a video and its cover at positions 0 and 1), what to show, and deleting it all.
  * Rate limits are per account and kind, in the routes.
  */
@@ -53,6 +54,12 @@ export interface MediaService extends MediaAttacher {
    * Idempotent once ready.
    */
   complete(viewer: Viewer, mediaId: string): Promise<MediaReady>;
+  /**
+   * One-off moves of photos stored elsewhere (`npm run lost:move-photos`): checks and cleans
+   * `jpeg` exactly like `complete` (400 `invalid` otherwise, nothing stored), stores it, and
+   * attaches it to `owner` as the next photo, as if `authorId` had uploaded it at `at`.
+   */
+  importPhoto(authorId: string, owner: MediaOwner, jpeg: Buffer, at: Date): Promise<void>;
 }
 
 export interface MediaServiceDeps {
@@ -219,6 +226,27 @@ export function createMediaService({ repo, objects, now }: MediaServiceDeps): Me
       const ready = await repo.markReady(mediaId, checked.facts, now());
       await objects.delete(raw);
       return ready ? toReady(ready) : alreadyDone(mediaId, row.kind);
+    },
+
+    async importPhoto(authorId, owner, jpeg, at) {
+      const { facts, cleaned } = checkPhoto(jpeg);
+      if (!cleaned) throw new Error('A checked photo always has a cleaned copy');
+      const row = await repo.insert({
+        id: randomUUID(),
+        authorId,
+        kind: 'photo',
+        purpose: owner.purpose,
+        bytes: cleaned.length,
+        createdAt: at,
+      });
+      await objects.put(finalKey(row.id, 'photo'), cleaned, {
+        contentType: CONTENT_TYPES.photo,
+        cacheControl: MEDIA_CACHE_CONTROL,
+      });
+      transitionMedia(row.status, 'ready');
+      if (!(await repo.markReady(row.id, facts, at))) throw new Error('Imported photo was changed meanwhile');
+      // A failure from here leaves a ready, unattached photo: swept (row and file) after a day.
+      await attachChecked(authorId, owner, 'photo', [{ id: row.id, kind: 'photo', noun: 'photo', label: 'the photo' }]);
     },
 
     async attach(authorId, owner, mediaIds) {

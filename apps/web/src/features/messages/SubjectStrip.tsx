@@ -34,7 +34,7 @@ export function SubjectStrip({ conversation: c }: { conversation: Conversation }
     return (
       <section className={s.strip} aria-label="Lost and found post">
         <span className={s.photo} aria-hidden="true">
-          <LostPhoto item={subject} className={s.photoImg} />
+          <LostPhoto photoUrl={subject.photoUrl} what={subject.what} className={s.photoImg} />
         </span>
         <span className={s.text}>
           <span className={s.title}>{subject.what}</span>

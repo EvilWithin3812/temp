@@ -136,7 +136,7 @@ export interface Repositories {
   people: PeopleRepository;
   /** Admin visits and the database size (identity). */
   admin: AdminRepository;
-  /** Writes across content repositories as one unit (a post and its poll or photos, a listing and its photos). */
+  /** Writes across content repositories as one unit (a post and its poll or photos, a listing or Lost & Found item and its photos). */
   transaction: UnitOfWork;
 }
 
@@ -184,8 +184,9 @@ export interface ExpiringStores {
  * `NotificationSender` (after their action commits; it never throws); it reads posts through the
  * same `PostLookup`, replies through threads' `ReplyLookup` and ended polls through its
  * `EndedPolls` port (the polls service). It imports none of them, so it is built first.
- * Photos: the feed and market attach, show and delete them through media's `MediaAttacher` (the
- * media service), inside their own unit of work; media stores files in `objects` (S3 or local).
+ * Photos: the feed, market and lostfound attach, show and delete them through media's
+ * `MediaAttacher` (the media service), inside their own unit of work; media stores files in
+ * `objects` (S3 or local).
  * Admin page counters: every module that counts gets the one `StatsCounter` (stats module), and
  * counts after its action succeeds; a failed count never fails the action.
  */
@@ -225,7 +226,16 @@ export function createModuleServices(
   });
   const sports = createSportsService({ repo: repos.sports, accounts, dms, stats, notifications, now: opts.now });
   const rides = createRidesService({ repo: repos.rides, accounts, dms, stats, notifications, now: opts.now });
-  const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, stats, notifications, now: opts.now });
+  const lostFound = createLostFoundService({
+    repo: repos.lostFound,
+    accounts,
+    dms,
+    media,
+    transaction: repos.transaction,
+    stats,
+    notifications,
+    now: opts.now,
+  });
   const threads = createThreadsService({ repo: repos.threads, posts, accounts, notifications, stats, now: opts.now });
   const feed = createFeedService({
     repo: repos.feed,
@@ -305,11 +315,11 @@ export function createPgRepositories(pools: { identity: Pool; content: Pool }): 
     admin: createPgAdminRepository(pools.identity),
     // The plain content pool, never the unit of work: a count can't join (or abort) a transaction.
     stats: createPgStatsRepository(pools.content),
-    // On the shared `Db`, so a listing and its photos are one transaction.
+    // On the shared `Db`, so a listing (or Lost & Found item) and its photos are one transaction.
     market: createPgMarketRepository(content),
     sports: createPgSportsRepository(pools.content),
     rides: createPgRidesRepository(pools.content),
-    lostFound: createPgLostFoundRepository(pools.content),
+    lostFound: createPgLostFoundRepository(content),
     feed: createPgFeedRepository(content),
     threads: createPgThreadsRepository(content),
     polls: createPgPollsRepository(content),

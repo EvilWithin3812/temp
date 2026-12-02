@@ -7,12 +7,13 @@ import {
   type PublicAuthor,
 } from '@circle/shared';
 import type { Clock } from '../../clock';
+import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { DmDirectory, LostItemSubjects } from '../chat';
 import { statusAt, transitionLostItem } from './itemState';
-import { stripJpegMetadata } from '../media';
+import type { MediaAttacher } from '../media';
 import type { NotificationSender } from '../notifications';
 import type { LostFoundRepository } from './repository';
 import type { LostItemRecord } from './types';
@@ -24,7 +25,8 @@ const FUTURE_SLACK_MS = 10 * 60 * 1000;
 /**
  * Lost & Found (docs/TECH.md → Lost & Found API). Owned by the lostfound module.
  * - Anyone signed in can post a lost or found item, anonymously or with their enrollment number
- *   (staff and faculty: always anonymous). Optional photo, stripped of metadata.
+ *   (staff and faculty: always anonymous). Optional photo: uploaded through the media module
+ *   (purpose `lost`, metadata stripped there) and attached with the new item, all or nothing.
  * - "This is mine" / "I found it" opens a private DM with the poster (one per item and replier).
  *   A found item's check question must be answered; the answer is the DM's first message.
  * - A new DM rings the poster's bell (`lost_claim`: "Someone says this is theirs" / "Someone found
@@ -37,11 +39,11 @@ export interface LostFoundService extends LostItemSubjects {
   list(viewer: Viewer): Promise<LostItem[]>;
   /** 404 if unknown, or hidden and neither mine nor one I've messaged about. */
   get(viewer: Viewer, itemId: string): Promise<LostItem>;
+  /**
+   * With `photoIds`, the item and its photo are created together: a photo that can't be used
+   * (see MediaAttacher.attach) is a 400 and no item is created.
+   */
   create(viewer: Viewer, input: CreateLostItemInput): Promise<LostItem>;
-  /** Poster only (403), while open (409). Stores the JPEG without metadata. */
-  putPhoto(viewer: Viewer, itemId: string, jpeg: Buffer): Promise<void>;
-  /** 404 when the item or its photo doesn't exist. */
-  getPhoto(viewer: Viewer, itemId: string): Promise<Buffer>;
   /** Poster only (403); `open → resolved` (409 otherwise). */
   resolve(viewer: Viewer, itemId: string): Promise<LostItem>;
   /**
@@ -55,6 +57,10 @@ export interface LostFoundServiceDeps {
   repo: LostFoundRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   dms: DmDirectory;
+  /** Attaches and shows item photos (`lost` purpose). */
+  media: MediaAttacher;
+  /** Makes an item and its photo one all-or-nothing write. */
+  transaction: UnitOfWork;
   /** Admin page counters: posts, returned to owner, Lost & Found opened. */
   stats: StatsCounter;
   /** The bell: someone claims or found my item. */
@@ -64,14 +70,24 @@ export interface LostFoundServiceDeps {
 
 const ANONYMOUS: PublicAuthor = { kind: 'anonymous' };
 
-export function createLostFoundService({ repo, accounts, dms, stats, notifications, now }: LostFoundServiceDeps): LostFoundService {
+export function createLostFoundService({
+  repo,
+  accounts,
+  dms,
+  media,
+  transaction,
+  stats,
+  notifications,
+  now,
+}: LostFoundServiceDeps): LostFoundService {
   async function toItems(viewer: Viewer, rows: LostItemRecord[]): Promise<LostItem[]> {
     const at = now();
     // Anonymous posters are never looked up, so nothing about them can leak into a response.
     const named = rows.filter((r) => !r.anonymous).map((r) => r.posterAuthorId);
-    const [profiles, myDms] = await Promise.all([
+    const [profiles, myDms, photoUrls] = await Promise.all([
       named.length > 0 ? accounts.getPublicProfiles(named) : Promise.resolve(new Map()),
       dms.idsStartedBy(viewer.authorId, 'lost'),
+      media.urlsFor('lost', rows.map((r) => r.id)),
     ]);
     return rows.map((r) => {
       const enrollment = r.anonymous ? null : profiles.get(r.posterAuthorId)?.enrollment;
@@ -81,7 +97,7 @@ export function createLostFoundService({ repo, accounts, dms, stats, notificatio
         what: r.what,
         where: r.place,
         when: r.happenedAt.toISOString(),
-        hasPhoto: r.hasPhoto,
+        photoUrls: photoUrls.get(r.id) ?? [],
         author: enrollment ? { kind: 'enrollment', enrollment } : ANONYMOUS,
         status: statusAt(r, at),
         createdAt: r.createdAt.toISOString(),
@@ -133,32 +149,25 @@ export function createLostFoundService({ repo, accounts, dms, stats, notificatio
         throw new AppError('invalid', "when: can't be in the future");
       }
       const question = input.kind === 'found' ? input.checkQuestion?.trim() : undefined;
-      const row = await repo.insert({
-        posterAuthorId: viewer.authorId,
-        kind: input.kind,
-        what: input.what,
-        place: input.where,
-        happenedAt,
-        checkQuestion: question ? question : null,
-        // Staff and faculty have no enrollment number to show, so they always post anonymously.
-        anonymous: input.anonymous || viewer.enrollment === null,
-        createdAt: at,
+      const { photoIds } = input;
+      // All or nothing: a photo that can't be used rolls the item back too (no half-made post to retry into a duplicate).
+      const row = await transaction.run(async () => {
+        const inserted = await repo.insert({
+          posterAuthorId: viewer.authorId,
+          kind: input.kind,
+          what: input.what,
+          place: input.where,
+          happenedAt,
+          checkQuestion: question ? question : null,
+          // Staff and faculty have no enrollment number to show, so they always post anonymously.
+          anonymous: input.anonymous || viewer.enrollment === null,
+          createdAt: at,
+        });
+        if (photoIds?.length) await media.attach(viewer.authorId, { purpose: 'lost', id: inserted.id }, photoIds);
+        return inserted;
       });
       await stats.count('lost.created');
       return toItem(viewer, row);
-    },
-
-    async putPhoto(viewer, itemId, jpeg) {
-      const row = await mustFind(itemId);
-      if (row.posterAuthorId !== viewer.authorId) throw new AppError('forbidden', 'Only the poster can add a photo');
-      if (statusAt(row, now()) !== 'open') throw new AppError('conflict', 'This post is closed');
-      await repo.putPhoto(itemId, stripJpegMetadata(jpeg), now());
-    },
-
-    async getPhoto(_viewer, itemId) {
-      const photo = await repo.getPhoto(itemId);
-      if (!photo) throw new AppError('not_found', 'No photo');
-      return photo;
     },
 
     async resolve(viewer, itemId) {
@@ -197,9 +206,9 @@ export function createLostFoundService({ repo, accounts, dms, stats, notificatio
 
     async getSummary(itemId) {
       const r = await repo.findById(itemId);
-      return r
-        ? { id: r.id, kind: r.kind, what: r.what, hasPhoto: r.hasPhoto, status: statusAt(r, now()), anonymous: r.anonymous }
-        : null;
+      if (!r) return null;
+      const photoUrl = (await media.urlsFor('lost', [r.id])).get(r.id)?.[0] ?? null;
+      return { id: r.id, kind: r.kind, what: r.what, photoUrl, status: statusAt(r, now()), anonymous: r.anonymous };
     },
   };
 }

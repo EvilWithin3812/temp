@@ -1,7 +1,8 @@
 import type { LostItemRecord, NewLostItem } from './types';
 
+/** Lost & Found items only; their photos belong to the media module. */
 export interface LostFoundRepository {
-  /** Inserts an `open` item. */
+  /** Inserts an `open` item. On a pg `Db`, joins the caller's unit of work (an item and its photo). */
   insert(item: NewLostItem): Promise<LostItemRecord>;
   findById(id: string): Promise<LostItemRecord | null>;
   /**
@@ -12,7 +13,4 @@ export interface LostFoundRepository {
   listByPoster(posterAuthorId: string): Promise<LostItemRecord[]>;
   /** `open → resolved` only if still open (no lost updates); null when missing or not open. */
   resolve(id: string, at: Date): Promise<LostItemRecord | null>;
-  /** Stores (or replaces) the item's photo. */
-  putPhoto(itemId: string, jpeg: Buffer, at: Date): Promise<void>;
-  getPhoto(itemId: string): Promise<Buffer | null>;
 }

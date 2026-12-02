@@ -139,8 +139,8 @@ export const LOST_WHAT_MAX = 80;
 export const LOST_WHERE_MAX = 80;
 export const LOST_CHECK_MAX = 120;
 export const LOST_ANSWER_MAX = 200;
-/** One JPEG per item, re-encoded on the device (which also drops EXIF such as GPS). */
-export const LOST_PHOTO_MAX_BYTES = 600_000;
+/** Photos per item (uploaded through the shared media flow, `media.ts`). */
+export const LOST_MAX_PHOTOS = 1;
 export const LOST_ITEM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const RESOLVED_LOST_ITEM_VISIBLE_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -152,8 +152,8 @@ export const lostItem = z.object({
   where: z.string().max(LOST_WHERE_MAX),
   /** When it was lost or found. */
   when: z.string(),
-  /** Whether a photo can be fetched (`GET /api/lost/items/:id/photo`). */
-  hasPhoto: z.boolean(),
+  /** The item's photo (`/media/<id>.jpg`), or none. At most `LOST_MAX_PHOTOS`. */
+  photoUrls: z.array(z.string().min(1)).max(LOST_MAX_PHOTOS),
   /** Found items only: people who say it's theirs answer it privately in the DM. */
   checkQuestion: z.string().max(LOST_CHECK_MAX).optional(),
   /** "Anonymous", or the enrollment number. Never a name or email. */
@@ -176,6 +176,8 @@ export const createLostItemInput = z.object({
   checkQuestion: z.string().trim().max(LOST_CHECK_MAX).optional(),
   /** Staff and faculty always post anonymously (they have no enrollment number to show). */
   anonymous: z.boolean(),
+  /** Ready photo uploads (purpose `lost`), attached with the item in one go. */
+  photoIds: z.array(z.uuid()).max(LOST_MAX_PHOTOS).optional(),
 });
 export type CreateLostItemInput = z.infer<typeof createLostItemInput>;
 

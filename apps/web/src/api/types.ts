@@ -162,10 +162,11 @@ export interface CircleApi {
     /** Open items (30 days), plus resolved ones for 3 days (`isLostItemVisible`). Newest first. */
     list(): Promise<LostItem[]>;
     get(itemId: string): Promise<LostItem>;
-    /** Posts the item, then uploads `photo` (a JPEG from `preparePhoto`) if given. */
-    create(input: CreateLostItemInput, photo?: Blob): Promise<LostItem>;
-    /** A URL for `<img src>` (an object or data URL). `not_found` when the item has no photo. */
-    photoUrl(itemId: string): Promise<string>;
+    /**
+     * Posts the item. Its photo is uploaded first through `media` (purpose `lost`) and attached as
+     * `photoIds`, all or nothing with the item.
+     */
+    create(input: CreateLostItemInput): Promise<LostItem>;
     /** Poster only: open → resolved. `forbidden` if not mine, `conflict` if not open. */
     resolve(itemId: string): Promise<LostItem>;
     /**
@@ -177,7 +178,7 @@ export interface CircleApi {
   };
   /**
    * Photo and video uploads (backend `media` module, `@circle/shared` → media). Attach ready
-   * photos as `photoIds` (posts, listings), or a video and its cover photo as `video` (posts).
+   * photos as `photoIds` (posts, listings, Lost & Found), or a video and its cover photo as `video` (posts).
    */
   media: {
     /**

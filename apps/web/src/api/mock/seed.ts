@@ -2,7 +2,9 @@ import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Rid
 import { at, hoursAgo, minutesAgo } from './clock';
 // Sample media for the preview (local files, mock only).
 import academicBlock from './media/academic-block.svg';
+import blueBottle from './media/blue-bottle.svg';
 import campusWalk from './media/campus-walk.svg';
+import earbudsCase from './media/earbuds-case.svg';
 import middaySun from './media/midday-sun.svg';
 import notesPage from './media/notes-page.svg';
 import clipPoster from './media/sample-clip-poster.jpg';
@@ -295,20 +297,18 @@ export function seedJoinRequests(): JoinRequestRow[] {
   return [{ id: 'jr1', matchId: 'm3', playerId: 'a_332', status: 'requested' }];
 }
 
-export interface LostRow extends Omit<LostItem, 'author' | 'isMine' | 'conversationId' | 'hasPhoto' | 'status'> {
+export interface LostRow extends Omit<LostItem, 'author' | 'isMine' | 'conversationId' | 'status'> {
   authorId: string;
   anonymous: boolean;
   status: 'open' | 'resolved';
-  /** A data URL, when a photo was added. */
-  photo?: string;
 }
 
 export function seedLostItems(): LostRow[] {
   return [
-    { id: 'l1', kind: 'found', what: 'Black earbuds case', where: 'Library stairs', when: hoursAgo(2), createdAt: hoursAgo(2), checkQuestion: 'What sticker is on the back?', authorId: 'a_907', anonymous: true, status: 'open' },
-    { id: 'l2', kind: 'lost', what: 'Blue steel bottle', where: 'Block C', when: hoursAgo(26), createdAt: hoursAgo(25), authorId: 'a_332', anonymous: true, status: 'open' },
-    { id: 'l3', kind: 'found', what: 'Student ID, CSE 2026', where: 'Mess counter', when: hoursAgo(5), createdAt: hoursAgo(5), checkQuestion: 'What is the enrollment number?', authorId: 'a_213', anonymous: false, status: 'open' },
-    { id: 'l4', kind: 'lost', what: 'Grey hoodie', where: 'Cricket nets', when: hoursAgo(50), createdAt: hoursAgo(48), authorId: 'a_118', anonymous: true, status: 'open' },
+    { id: 'l1', kind: 'found', what: 'Black earbuds case', where: 'Library stairs', when: hoursAgo(2), createdAt: hoursAgo(2), photoUrls: [earbudsCase], checkQuestion: 'What sticker is on the back?', authorId: 'a_907', anonymous: true, status: 'open' },
+    { id: 'l2', kind: 'lost', what: 'Blue steel bottle', where: 'Block C', when: hoursAgo(26), createdAt: hoursAgo(25), photoUrls: [blueBottle], authorId: 'a_332', anonymous: true, status: 'open' },
+    { id: 'l3', kind: 'found', what: 'Student ID, CSE 2026', where: 'Mess counter', when: hoursAgo(5), createdAt: hoursAgo(5), photoUrls: [], checkQuestion: 'What is the enrollment number?', authorId: 'a_213', anonymous: false, status: 'open' },
+    { id: 'l4', kind: 'lost', what: 'Grey hoodie', where: 'Cricket nets', when: hoursAgo(50), createdAt: hoursAgo(48), photoUrls: [], authorId: 'a_118', anonymous: true, status: 'open' },
   ];
 }
 

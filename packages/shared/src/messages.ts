@@ -61,7 +61,8 @@ export const dmSubject = z.discriminatedUnion('kind', [
     id: z.string(),
     itemKind: z.enum(['lost', 'found']),
     what: z.string(),
-    hasPhoto: z.boolean(),
+    /** The item's photo (`/media/<id>.jpg`), or null. */
+    photoUrl: z.string().min(1).nullable(),
     status: lostItemStatus,
   }),
 ]);

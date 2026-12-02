@@ -330,23 +330,25 @@ describe('HTTP client · Rides', () => {
 
 describe('HTTP client · lost & found', () => {
   const item = {
-    id: 'l1', kind: 'found', what: 'Ring', where: 'Gym', when: '2026-11-29T10:00:00.000Z', hasPhoto: false,
+    id: 'l1', kind: 'found', what: 'Ring', where: 'Gym', when: '2026-11-29T10:00:00.000Z', photoUrls: [],
     author: { kind: 'anonymous' }, status: 'open', createdAt: '2026-11-29T10:00:00.000Z', isMine: true, conversationId: null,
   };
 
-  it('posts the item, then PUTs the photo as image/jpeg with the dev user', async () => {
+  it('posts the item with its photo ids in one request (no separate photo upload)', async () => {
     setDevUser('E23BBAU0107');
     const api = createHttpApi(BASE);
-    const fetchMock = stubFetch(json(201, item), new Response(null, { status: 204 }));
-    const photo = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
-    const input = { kind: 'found', what: 'Ring', where: 'Gym', when: item.when, anonymous: true } as const;
-    expect(await api.lostFound.create(input, photo)).toMatchObject({ id: 'l1', hasPhoto: true });
+    const photoUrl = '/media/0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60.jpg';
+    const fetchMock = stubFetch(json(201, { ...item, photoUrls: [photoUrl] }));
+    const photoIds = ['0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60'];
+    const input = { kind: 'found', what: 'Ring', where: 'Gym', when: item.when, anonymous: true, photoIds } as const;
+    expect(await api.lostFound.create(input)).toMatchObject({ id: 'l1', photoUrls: [photoUrl] });
 
-    expect(fetchMock.mock.calls[0]![0]).toBe(`${BASE}/lost/items`);
-    const [url, init] = fetchMock.mock.calls[1]!;
-    expect(url).toBe(`${BASE}/lost/items/l1/photo`);
-    expect(init).toMatchObject({ method: 'PUT', credentials: 'include', body: photo });
-    expect(init?.headers).toMatchObject({ 'Content-Type': 'image/jpeg', 'X-Dev-User': 'E23BBAU0107' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${BASE}/lost/items`);
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', body: JSON.stringify(input) });
+    expect(init?.headers).toMatchObject({ 'X-Dev-User': 'E23BBAU0107' });
+    expect('photoUrl' in api.lostFound).toBe(false);
   });
 
   it('sends the check answer when replying, and maps errors', async () => {
