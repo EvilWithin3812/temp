@@ -4,6 +4,20 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-03 (notifications, profile pages, nav pill; built, not pushed)**
+- Done: the bell has 13 kinds (TECH.md decision 30, migration `016`): replies, every upvote, poll
+  ended, DM messages, ride and game requests/answers, Lost & Found claims. Never says who, never for
+  your own action, deleted after 7 days. Six switches on You (`/api/me/notification-settings`).
+  "Plan members see" now saves (`PUT /api/me/visibility`). Your posts and Saved open as full pages
+  (`/you/posts`, `/you/saved`). Live mode uses no mock at all. Start page: "Every student is
+  verified"; no student-facing text mentions staff or faculty (a test blocks it). Nav pill
+  (decision 31): labels, shrinks on scroll, capsule highlight, no Safari bottom band.
+- Left as is: a faint line under the pill in iOS 26 Safari (Safari's own toolbar edge, probably
+  triggered by the fixed pill; parked).
+- Notes for Nitesh: run `npm run db:migrate` (016). To notify someone from your module, call
+  `notifications.conversationEvent(...)` after the action commits (see chat and rides); add a
+  kind to `NOTIFICATION_KINDS` and one group in `NOTIFICATION_GROUPS` (a test checks).
+
 **2026-12-03 (private admin page and metrics; built, not pushed)**
 - Done: `/admin` for Ansh and Nitesh (TECH.md decision 29): Overview, People, Activity, System tabs,
   mobile-first. Activity counters (`stats.counts`, migration `015`, history backfilled), active-user
@@ -27,7 +41,7 @@ Each developer's Claude updates **only its own section** at the end of a session
   photos still live in Postgres (moving them to `media` is a follow-up). Videos need a recent
   Chrome/Safari to convert on the phone; others get a friendly message.
 - Not yet: Lost & Found photos to S3; the video fallback Lambda for phones that can't convert;
-  sharing rides, listings and games; `me.updateVisibility` backend.
+  sharing rides, listings and games. (`me.updateVisibility` backend: done 2026-12-03.)
 
 **2026-12-02 (one-time AWS + Supabase setup; Redis removed)**
 - Done in AWS (ap-south-1): CDK bootstrap, `CircleSetup` (role `circle-github-deploy`, no new

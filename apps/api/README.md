@@ -109,9 +109,12 @@ db:seed` (the seed adds a thread under the library question and a mess-day poll)
 ### Notifications and New posts ↑
 
 The bell (`GET /api/notifications` → newest 50, `POST /api/notifications/read` → 204 marks all
-mine read) needs migration `009_notifications.sql`. A reply to your post or to your reply
-notifies you (never says who); "Your poll ended" is created when you open the bell, once per
-poll (no scheduled jobs yet). `GET /api/feed/posts/new-count?since=<ISO>&flair=` → `{ count }`
+mine read) needs migrations `009_notifications.sql` and `016_notifications_v2.sql`. 13 kinds:
+replies to your post or reply, upvotes on them, DM messages, ride and game requests and answers,
+Lost & Found claims, and "Your poll ended" (created when you open the bell, once per poll). Never
+says who, never for your own action, deleted 7 days after creation. Switches:
+`GET` / `PUT /api/me/notification-settings` (`{ "upvotes": false }` turns one group off).
+"Plan members see": `PUT /api/me/visibility` with any of `course`, `year`, `interests`. `GET /api/feed/posts/new-count?since=<ISO>&flair=` → `{ count }`
 of newer published posts; every feed page carries `asOf` to use as `since`. After `npm run
 db:migrate && npm run db:seed`, Kabir has two: `curl -H "X-Dev-User: E23BBAU0107"
 http://localhost:3000/api/notifications`.

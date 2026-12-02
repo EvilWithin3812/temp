@@ -50,15 +50,17 @@ hosting config is added in the hosting step of the build order, not before.
   - `modules/market` and `modules/chat`: `routes`, `service`, `repository` (Nitesh: Buy & Sell
     listings and DMs). Each repository has a Postgres and an in-memory version.
   - `modules/feed`: `routes`, `service`, `repository`, `postState` (Ansh: community feed posts).
-- **Frontend and the real API:** `createApi` uses HTTP (`api/http.ts`) for `auth`, `market`,
-  `messages`, `sports`, `rides`, `lostFound` and `feed` (posts, replies, polls) when `VITE_API_URL`
-  is set, and the mock for everything else.
+- **Frontend and the real API:** with `VITE_API_URL` set, `createApi` uses HTTP (`api/http.ts`)
+  for **every** module: nothing in live mode comes from the mock (a test in `api/createApi.test.ts`
+  checks it). Without it (or with `VITE_USE_MOCKS=true`) the whole app runs on the mock.
 - TypeScript in strict mode. Tests for every service and state machine, plus privacy tests.
 
 ## Auth
 
 - **Only method:** Continue with Microsoft, locked to Bennett's Microsoft directory
   (tenant ID `2c5bdaf4-8ff2-4bd9-bd54-7c50ab219590`). Students, staff and faculty can join.
+  - Student-facing text never says staff or faculty can join (the welcome says "Every student is
+    verified"); `apps/web/src/app/userFacingCopy.test.ts` enforces it. Sign-in itself is unchanged.
   - Reject everything else (personal Microsoft accounts, other tenants, other domains).
 - **No other sign-in method.** No email codes, no passwords.
 - **Flow:** server-side authorization-code flow with PKCE (confidential client) against Bennett's
@@ -130,7 +132,11 @@ hosting config is added in the hosting step of the build order, not before.
   requests; DMs get a subject), `004_rides.sql` (rides, seat requests, ride DMs) and
   `005_lost_found.sql` (Lost & Found posts, their photos, Lost & Found DMs) and `006_feed.sql`
   (feed posts, upvotes, saves), `007_threads.sql` (replies, reply upvotes; its thread labels are dropped by `011`),
-  `008_polls.sql` (polls, options, votes) and `009_notifications.sql` (the bell).
+  `008_polls.sql` (polls, options, votes), `009_notifications.sql` (the bell),
+  `010_auth_state.sql` (sessions, sign-in flows and rate limits in Postgres, decision 25),
+  `011_drop_thread_labels.sql`, `012_media.sql` (photo uploads), `013_no_profile_photo.sql`,
+  `014_media_video.sql`, `015_stats.sql` (admin counters, decision 29) and
+  `016_notifications_v2.sql` (13 bell kinds, DM-linked items, 7-day expiry, per-person switches).
 - **Photos (feed and Buy & Sell):** the `media` module (migration `012`). The phone shrinks each
   photo (canvas, ≤ 1600 px, JPEG: drops EXIF/GPS); `POST /api/media/uploads` gives a one-time
   upload link (presigned S3 PUT on AWS, a dev route locally); `POST /api/media/:id/complete`
@@ -159,7 +165,8 @@ Each one changes only through its owning module. Store the state as a single `st
 | Photo upload (web) | Per picked photo: `shrinking → uploading → ready`; `shrinking → failed` (can't decode: remove only); `uploading → failed → uploading` (Retry keeps the shrunk copy); removed from any state. A post or listing submits only when every photo is `ready`. Owner: `apps/web/src/features/media/photoUploads.ts` |
 | Video upload (web) | One per post: `preparing → uploading → ready`; `preparing → failed` (too long, too big, unreadable, or the phone can't encode: remove only); `uploading → failed → uploading` (Retry keeps the prepared copy and cover, re-sends only what didn't upload); removed or replaced from any state. `uploading` sends the cover (a photo upload) and the video. Post submits only when `ready`. Owner: `apps/web/src/features/media/videoUpload.ts` |
 | Admin access (web) | `checking → allowed \| denied` from the first admin request; any failure, being signed out or an unknown sub-path is `denied` and renders the app's not-found screen, identical to a wrong URL. Owner: `apps/web/src/features/admin/hooks.ts` (`useAdminAccess`), rendered by `apps/web/src/app/AdminRoute.tsx` |
-| Notification | `unread → read` (bell opened; stored as `read_at`). Created for a reply to my post or my reply (one per reply, never for my own) and, once, when my poll ends (lazily, when I open the bell). Owner: `apps/api/src/modules/notifications/notificationState.ts` |
+| Notification | `unread → read` (bell opened; stored as `read_at`) → deleted 7 days after `created_at`, read or not (`NOTIFICATION_TTL_DAYS`). Created for 13 kinds (`NOTIFICATION_KINDS`): a reply to my post or reply, each upvote turned on for my post or reply, my poll ending (lazily, once, when I open the bell), a DM message to me, a seat or game spot asked for / accepted / declined (auto-declines too), a Lost & Found claim on my item. Never for my own action, never when my switch for that kind's group is off (not created at all). Deleted: mine when I open the bell, everyone's at most once an hour per server when one is created (no scheduled job). Owner: `apps/api/src/modules/notifications` (`notificationState.ts`, `service.ts`) |
+| Notification settings | Six switches (`NOTIFICATION_GROUPS`: replies, upvotes, polls, messages, plans, lostFound), each `on ⇄ off`, all on by default. Stored per author id in `content.notification_settings`, only the switches someone changed. Owner: `apps/api/src/modules/notifications/settings.ts`; UI on You (`apps/web/src/features/me/notificationSettings.ts`) |
 | Ride | `open ⇄ full`, `open/full ⇄ closed`, → `cancelled` (owner), → `completed` (time passed). `full` when the owner + accepted riders fill `seatsTotal` (which counts the owner). Taking the last seat auto-declines every waiting request (`declinedBecauseFull`). Rides more than 2 h past departure drop out of the list. Owner: `apps/api/src/modules/rides` |
 | Seat request | One per (ride, rider): `requested → accepted / declined / withdrawn`; `accepted → left` (the rider leaves before departure; frees the seat, a `full` ride goes back to `open`); `declined / withdrawn / left → requested` while the ride is `open`. Owner accepts or declines; rider withdraws or leaves. Accept and leave run under a row lock on the ride. Owner: `apps/api/src/modules/rides` |
 | Listing | `active → sold / withdrawn / expired`; `expired → active` (relist). Only the seller marks it sold (sets `soldAt`). Shown while `isListingVisible()`: active, or sold for 3 days after `soldAt`; hidden after that, never deleted. Owner: `apps/api/src/modules/market` |
@@ -173,6 +180,7 @@ Each one changes only through its owning module. Store the state as a single `st
 | Create flow (UI) | `closed → menu_open → sheet_open → submitting → done / error`; error → sheet_open (retry); can't close while submitting. Owner: `apps/web/src/app/create/createFlow.ts` |
 | Sign-in (UI) | `welcome(notice?) → ms_picking → ms_checking → personal_rejected / confirm_details` (simulated picker, mock only) · `welcome → confirm_details` (RESUME: account pending after the redirect back) · `confirm_details → entering → done`. Owner: `apps/web/src/features/auth/signInMachine.ts` |
 | Session (UI) | `loading → signed_out ⇄ signed_in`, derived from GET me. Owner: `apps/web/src/features/session/hooks.ts` |
+| Nav pill size (UI) | `expanded ⇄ compact`: `expanded` at rest, within 24 px of the top, or when scrolling up; `compact` (icons only, smaller) when scrolling down; scroll moves under 6 px are ignored. Always `expanded` while the Create menu is open. Never hidden. Owner: `apps/web/src/app/nav/useCompactOnScroll.ts`, used by `NavPill.tsx` |
 | Ride / Match (UI view) | Derived, never stored: `rideAction()` maps status + joined to `join / open_chat / full / closed / cancelled / completed`; `matchAction()` likewise. Owner: `apps/web/src/features/explore/{rideView,matchView}.ts` |
 
 ## Buy & Sell API
@@ -226,7 +234,7 @@ Each one changes only through its owning module. Store the state as a single `st
   first name and enrollment number.
 - **Real-time:** the web app polls an open DM every few seconds for now; Socket.IO comes later.
 - **Web app wiring:** with `VITE_API_URL` set (e.g. `/api`, proxied by Vite to `localhost:3000`),
-  `market` and `messages` use the real API and the other modules stay on the mock. A dev-only
+  every module uses the real API (none stay on the mock). A dev-only
   "Testing as" picker on You sets `X-Dev-User` per browser tab (sessionStorage).
 
 ## Community feed
@@ -239,11 +247,12 @@ feed. Endpoints are added to this doc as each step is built.
   - `threads`: replies, "replying to", OP, reply upvotes.
   - `polls`: options, one final vote, results after voting.
   - `media`: upload links, media records, the video fallback. Shared with Lost & Found later.
-  - `notifications`: the bell. Other modules (rides, sports) can send through it later.
+  - `notifications`: the bell, and its settings. Feed, threads, chat, rides, sports and Lost &
+    Found send through it.
   - `http/rateLimit`: becomes **per account** (Postgres), reusable by every module.
 - **Tables** (schema `content`, author ids only, migrations `006` and up):
   `posts`, `post_media`, `post_upvotes`, `post_saves`, `replies`, `reply_upvotes`,
-  `polls`, `poll_options`, `poll_votes`, `notifications`, `media_uploads`.
+  `polls`, `poll_options`, `poll_votes`, `notifications`, `notification_settings`, `media_uploads`.
 - **Techniques:**
   - **Anonymity by database role:** feed code runs as `circle_content`, which can't read
     `identity`. Enrollment numbers (non-anonymous posts) come only from `accounts.getPublicProfiles`.
@@ -281,8 +290,11 @@ feed. Endpoints are added to this doc as each step is built.
 | `GET /api/feed/mine` | → `Post[]` | My posts, newest first, published only, max 50 |
 | `POST /api/feed/posts/:id/vote` | `{ optionId }` → `Post` | One final vote (409 "You already voted."); 409 after `ends_at`; 400 no poll / unknown option |
 | `GET /api/feed/posts/new-count?since&flair` | → `{ count }` | "New posts ↑": published posts newer than `since` (the first page's `asOf`); the web app asks every 30 s |
-| `GET /api/notifications` | → `Notification[]` | Mine, newest first, max 50. Never says who replied: a title by kind, the start of my post, a link. Posts removed since are left out |
+| `GET /api/notifications` | → `Notification[]` | Mine from the last 7 days, newest first, max 50 (deletes my expired ones first). Never says who: a title by kind, then the start of my post or reply or the subject's name (listing, ride, game, item), and a link (`/post/:id` or the DM). Posts or replies removed since are left out |
 | `POST /api/notifications/read` | → 204 | All mine `unread → read` |
+| `GET /api/me/notification-settings` | → `NotificationSettings` | My six switches; all `true` until I change one |
+| `PUT /api/me/notification-settings` | `NotificationSettingsPatch` (any of the six) → `NotificationSettings` | Changes only the given switches, returns all six. 60 per hour per account |
+| `PUT /api/me/visibility` | `VisibilityPatch` (any of `course`, `year`, `interests`) → `Me` | "Plan members see" on You. Changes only the given fields of my account's `visibility`, under a row lock; 404 unless active. 60 per hour per account. Owner: `accounts` (`meRouter`) |
 | `GET /api/feed/posts/:id/replies?sort=top\|newest` | → `Reply[]` | Flat: first-level replies in sort order (the web app always asks for `top`), each followed by its replies oldest first. Deleted ones included (`deleted`, empty text). 404 post removed |
 | `POST /api/feed/posts/:id/replies` | `CreateReplyInput` → 201 `Reply` | `replyToId` must be a reply of this post (400). Staff always anonymous. 60 per hour per account |
 | `DELETE /api/feed/posts/:id/replies/:replyId` | → 204 | Author only (403); `published → removed`, children stay |
@@ -295,9 +307,15 @@ feed. Endpoints are added to this doc as each step is built.
 - **Admin remove (step 7):** `npm run admin:remove -- post <postId>` or `-- reply <postId> <replyId>`.
   Runs as `circle_content` only (also for its identity repo), so the database itself stops it from
   ever reading who wrote something. Prints only the id.
-- **Notifications** are a module of their own (`notifications`): threads tell it about a new reply
-  (`NotificationSender`, never throws, so a failed notification never fails a reply); poll ends come
-  from polls through a port.
+- **Notifications** are a module of their own (`notifications`). Other modules tell it what
+  happened after their action commits, through `NotificationSender` (`replyCreated`, `upvoted`,
+  `conversationEvent`), which never throws, so a failed notification never fails the action. It
+  checks "not my own action" and "switch on" before building anything. Poll ends come from polls
+  through a port. Titles live in one file (`notifications/text.ts`) and never name a person.
+  - **Two item shapes** (a database check enforces them): about a post (only ids stored; the text
+    is built from my post or reply when I open the bell, so removed ones drop out) or about a DM
+    (the conversation id plus a title and subject written at creation: never a name, enrollment
+    or id).
 - **OP rule:** the post author's replies are marked OP; on an anonymous post, a reply with their
   name is never marked OP (it would show who wrote the post).
 - **Per-account limits:** `accountRateLimit` in `http/rateLimit.ts` (one atomic upsert on
@@ -410,3 +428,5 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 27 | No profile photos (2026-12-02): people appear as initials in a circle (a mask when anonymous); posts with a Bennett ID show the ✓ verified mark. The `photo` visibility switch is gone (migration `013`) |
 | 28 | Sharing (2026-12-02): a Share button on every feed post gives `/p/<id>`. Its link preview (WhatsApp etc.) shows the flair, the first ~100 characters and the first photo or video cover to anyone with the link, for every flair. Never the author, counts, poll results or replies; removed or unknown posts show "This post is no longer available."; `noindex`. Opening the post itself still needs a Bennett sign-in |
 | 29 | Private admin page `/admin` (2026-12-02): only accounts in `ADMIN_ACCOUNT_IDS` (SSM); everyone else gets the exact 404 of an unknown route, and nothing links to it. Read-only. Activity counters (`stats.counts`: metric, IST hour, optional flair, n) with no person columns; people numbers and the accounts list from `identity` only. Never who did what: content numbers are never split by kind, course or batch, "last seen" is a date. Every admin visit is recorded. Alerts by email (SNS `circle-alerts`): API errors, site down (5-minute health check), daily summary at 09:00 IST, milestones, database over 80%; AWS budget for cost |
+| 30 | Notifications v2 (2026-12-02): in-app bell only (no push yet). 13 kinds: replies, every upvote, poll ended, DM messages, ride and game requests and answers, Lost & Found claims. Never says who; never for your own action. Six switches on You, all on by default; a switched-off kind is never created. Every item is deleted 7 days after it was created (migration `016`) |
+| 31 | Nav pill (2026-12-02), following Apple's tab bar guidance: one-word labels under the icons, a capsule for the current tab, shrinks to icons while scrolling down and comes back on scroll up or at the top, never hides. Only the pill is fixed (no full-width bottom box), so mobile Safari doesn't paint a band. The + stays in the middle for now |
