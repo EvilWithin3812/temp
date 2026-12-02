@@ -1,5 +1,17 @@
 # For Ansh: what to do so Nitesh's features work
 
+> **⚠️ Ansh: one manual step after the deploy (you do this; you have the production access).**
+> Merging into `main` deploys to the live site. Once that deploy has finished, run this **once**
+> against production, with the production content database URL and `MEDIA_BUCKET` set:
+>
+> ```bash
+> npm run lost:move-photos
+> ```
+>
+> Until it runs, Lost & Found posts made **before** the deploy show no photo (new posts are fine).
+> It's safe to run more than once: items that already have their photo are skipped. It prints
+> "Moved N, already moved N, failed N."
+
 Branch: `nitesh`. Four features are on it, all tested (`npm run check` passes):
 
 1. **Lost & Found photos in S3** (decision 32, migration `017`)
@@ -40,7 +52,7 @@ What to click:
 - [ ] **Merge.** Conflicts are possible in shared files (`packages/shared`, `apps/web/src/api`,
       the mock). Keep both sides where both changed.
 - [ ] **Migrations run on their own.** `deploy.yml` runs them before `cdk deploy`. No manual step.
-- [ ] **Run the photo move once on production, after the deploy.** This is the only manual step.
+- [ ] **Ansh: run the photo move once on production, after the deploy** (see the box at the top). This is the only manual step.
       With the production content database URL and `MEDIA_BUCKET` set:
       ```bash
       npm run lost:move-photos
