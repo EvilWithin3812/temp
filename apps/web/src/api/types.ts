@@ -68,7 +68,7 @@ export interface CircleApi {
     reply(postId: string, input: CreateReplyInput): Promise<Reply>;
     /** Upvote on or off (idempotent). Shares the 300-an-hour upvote budget with posts. */
     setReplyUpvote(postId: string, replyId: string, upvoted: boolean): Promise<Reply>;
-    /** Author only (`forbidden` otherwise): the reply shows "deleted"; replies under it stay. */
+    /** Author only (`forbidden` otherwise): the reply disappears from the thread; replies under it stay. */
     removeReply(postId: string, replyId: string): Promise<void>;
   };
   /**

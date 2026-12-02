@@ -228,14 +228,20 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       isMine: r.authorId === ME_AUTHOR_ID,
     };
   };
-  /** First-level replies in `sort` order (top: upvotes, then oldest; newest: latest first), each followed by its children oldest first. */
+  /**
+   * First-level replies in `sort` order (top: upvotes, then oldest; newest: latest first), each
+   * followed by its children oldest first. Removed replies are left out; their children keep the place.
+   */
   const threadOf = (postId: string, sort: ReplySort): Reply[] => {
     const rows = db.replies.filter((r) => r.postId === postId);
     const oldestFirst = (a: ReplyRow, b: ReplyRow) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
     const firstLevel = rows
       .filter((r) => r.parentId === null)
       .sort(sort === 'top' ? (a, b) => b.upvotes - a.upvotes || oldestFirst(a, b) : (a, b) => oldestFirst(b, a));
-    return firstLevel.flatMap((top) => [top, ...rows.filter((r) => r.parentId === top.id).sort(oldestFirst)]).map(toReply);
+    return firstLevel
+      .flatMap((top) => [top, ...rows.filter((r) => r.parentId === top.id).sort(oldestFirst)])
+      .filter((r) => r.status === 'published')
+      .map(toReply);
   };
   /** A published reply in this thread. */
   const findReply = (postId: string, replyId: string): ReplyRow => {
@@ -816,7 +822,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         }
         return wait(toReply(row));
       },
-      // Reply: published → removed, author only. It shows "deleted"; replies under it stay.
+      // Reply: published → removed, author only. It leaves the thread; replies under it stay.
       removeReply: async (postId, replyId) => {
         requireMe();
         findPost(postId);

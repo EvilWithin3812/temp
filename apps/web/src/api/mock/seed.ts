@@ -54,7 +54,7 @@ export interface PostRow {
   upvotedByMe: boolean;
 }
 
-/** Reply state machine (docs/TECH.md → State machines): published → removed (shows "deleted"; replies under it stay). */
+/** Reply state machine (docs/TECH.md → State machines): published → removed (left out of the thread; replies under it stay). */
 export type ReplyStatus = 'published' | 'removed';
 
 export interface ReplyRow {
