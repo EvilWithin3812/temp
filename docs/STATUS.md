@@ -229,6 +229,24 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-12-02 (Lost & Found photos in S3)**
+- Done: Lost & Found photos go through the shared `media` module like feed posts and Buy & Sell
+  (TECH.md decision 32, migration `017`): purpose `lost`, one photo per item, `content.lost_photos`,
+  served at `/media/<id>.jpg`. The item and its photo are created in one transaction, which fixes the
+  review bug where a failed photo upload left the post created and a retry duplicated it. The old
+  `PUT`/`GET /api/lost/items/:id/photo` routes are gone. Web: the Lost sheet uses the shared photo
+  picker (`usePhotoUploads('lost', 1)`); `LostItem.hasPhoto` → `photoUrls`, the DM subject's
+  `hasPhoto` → `photoUrl`.
+- Before it's complete live: after the merge deploys, run `npm run lost:move-photos` once against
+  production (content role, S3). It copies old photos from `content.lost_item_photos` into media,
+  is safe to re-run, and prints only counts. Then a later migration drops the old table.
+- Note: like every other photo, Lost & Found photo URLs now load without sign-in (unguessable ids,
+  decision 22's trade-off). Before, they were served to signed-in users only.
+- Notes for Ansh: run `npm install && npm run db:migrate` (017). `MediaService.importPhoto` is new
+  (used by the move script). `MEDIA_PURPOSES` now includes `lost` (photos only, no video).
+- Next: the ride seat request that can stay `requested` on a ride that just filled (from the #10
+  review), then the design pass on the screens Ansh listed.
+
 **2026-12-01 (Lost & Found)**
 - Done: Lost & Found on the real API. Post lost or found with a typed place (the place chips are
   gone), when, one photo, a check question (found items) and anonymous on by default (staff always
