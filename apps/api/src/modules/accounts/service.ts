@@ -1,4 +1,4 @@
-import type { ConfirmDetailsInput, Me, PendingDetails } from '@circle/shared';
+import type { ConfirmDetailsInput, Me, PendingDetails, VisibilityPatch } from '@circle/shared';
 import { campusDay } from '../../campusTime';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
@@ -136,6 +136,18 @@ export function createAccountsService(deps: {
         await tx.updateStatus(to);
       });
       if (signInGate(to) !== 'allowed') await deps.onRevoked(accountId);
+    },
+
+    /**
+     * You → "Plan members see": changes the given switches (course, year, interests) of an active
+     * account and returns the updated `Me` (what `/api/auth/session` returns from then on).
+     */
+    async updateVisibility(accountId: string, patch: VisibilityPatch): Promise<Me> {
+      const account = await repo.withLockedAccount(accountId, async (current, tx) => {
+        if (!current || current.status !== 'active') throw new AppError('not_found', 'Account not found.');
+        return tx.updateVisibility({ ...current.visibility, ...patch });
+      });
+      return toMe(account);
     },
 
     /**

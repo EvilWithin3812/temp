@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type { NotificationSettings } from '@circle/shared';
 import type { NotificationsRepository } from './repository';
 import type { NotificationRecord } from './types';
 
 export function createMemoryNotificationsRepository(): NotificationsRepository {
-  const rows: NotificationRecord[] = [];
+  let rows: NotificationRecord[] = [];
+  const settings = new Map<string, Partial<NotificationSettings>>();
   const copy = (r: NotificationRecord): NotificationRecord => ({ ...r });
 
   return {
@@ -16,13 +18,24 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
           (r) => r.recipientAuthorId === recipientAuthorId && r.kind === 'poll_ended' && r.postId === postId,
         );
         if (!exists) {
-          rows.push({ id: randomUUID(), recipientAuthorId, kind: 'poll_ended', postId, replyId: null, createdAt: endedAt, readAt: null });
+          rows.push({
+            id: randomUUID(),
+            recipientAuthorId,
+            kind: 'poll_ended',
+            postId,
+            replyId: null,
+            conversationId: null,
+            title: null,
+            body: null,
+            createdAt: endedAt,
+            readAt: null,
+          });
         }
       }
     },
-    async listFor(recipientAuthorId, limit) {
+    async listFor(recipientAuthorId, since, limit) {
       return rows
-        .filter((r) => r.recipientAuthorId === recipientAuthorId)
+        .filter((r) => r.recipientAuthorId === recipientAuthorId && r.createdAt > since)
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
         .slice(0, limit)
         .map(copy);
@@ -31,6 +44,19 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
       for (const r of rows) {
         if (r.recipientAuthorId === recipientAuthorId && r.readAt === null) r.readAt = at;
       }
+    },
+    async deleteExpiredFor(recipientAuthorId, cutoff) {
+      rows = rows.filter((r) => r.recipientAuthorId !== recipientAuthorId || r.createdAt > cutoff);
+    },
+    async deleteExpired(cutoff) {
+      rows = rows.filter((r) => r.createdAt > cutoff);
+    },
+    async findSettings(authorId) {
+      const s = settings.get(authorId);
+      return s ? { ...s } : null;
+    },
+    async mergeSettings(authorId, patch) {
+      settings.set(authorId, { ...settings.get(authorId), ...patch });
     },
   };
 }

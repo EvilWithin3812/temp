@@ -98,6 +98,14 @@ export function createPgThreadsRepository(db: Db): ThreadsRepository {
       );
       return new Set(rows.map((r) => r.reply_id));
     },
+    async publishedTexts(replyIds) {
+      if (replyIds.length === 0) return new Map();
+      const { rows } = await db.query<{ id: string; text: string }>(
+        `SELECT id, text FROM content.replies WHERE id = ANY($1::uuid[]) AND status = 'published'`,
+        [replyIds],
+      );
+      return new Map(rows.map((r) => [r.id, r.text]));
+    },
     async countPublished(postIds) {
       if (postIds.length === 0) return new Map();
       const { rows } = await db.query<{ post_id: string; n: number }>(

@@ -7,6 +7,7 @@ export type { PeopleReport } from './peopleReport';
 export type { AccountStatus } from './accountMachine';
 export { EnrollmentTaken } from './types';
 export { createAccountsService } from './service';
+export { meRouter } from './routes';
 export { createMemoryAccountsRepository } from './memoryRepository';
 export { createPgAccountsRepository } from './pgRepository';
 export { createPgPeopleRepository } from './pgPeopleRepository';

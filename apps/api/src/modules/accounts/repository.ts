@@ -1,3 +1,4 @@
+import type { Visibility } from '@circle/shared';
 import type { AccountStatus } from './accountMachine';
 import type { Account, NewAccount } from './types';
 
@@ -7,6 +8,8 @@ export interface AccountWriter {
   /** Creates the account's random author id. */
   insertAuthorLink(): Promise<void>;
   updateStatus(status: AccountStatus): Promise<void>;
+  /** Replaces the "Plan members see" switches. */
+  updateVisibility(visibility: Visibility): Promise<Account>;
 }
 
 /**

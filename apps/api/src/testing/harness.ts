@@ -97,7 +97,7 @@ export async function createHarness(
     bodies,
     get: (path: string, as?: string) => call('get', path, as),
     post: (path: string, as?: string, body?: unknown) => call('post', path, as, body),
-    put: (path: string, as?: string) => call('put', path, as),
+    put: (path: string, as?: string, body?: unknown) => call('put', path, as, body),
     delete: (path: string, as?: string) => call('delete', path, as),
     /** Nothing to release: everything is in memory. Kept so every test can tear down the same way. */
     close() {},

@@ -112,6 +112,7 @@ import {
 import {
   createMemoryThreadsRepository,
   createPgThreadsRepository,
+  createReplyLookup,
   createThreadsService,
   type ThreadsRepository,
   type ThreadsService,
@@ -179,8 +180,10 @@ export interface ExpiringStores {
  * (Rides reuses sports' join-request state machine for seat requests.)
  * Feed: threads reads posts through the feed's `PostLookup`; the feed gets reply counts and polls
  * through its `ReplyCounts` and `PostPolls` ports, which the threads and polls services satisfy.
- * Notifications: threads sends through its `NotificationSender`; it reads posts through the same
- * `PostLookup` and ended polls through its `EndedPolls` port (the polls service). It imports none of them.
+ * Notifications: feed, threads, chat, rides, sports and lostfound send through its
+ * `NotificationSender` (after their action commits; it never throws); it reads posts through the
+ * same `PostLookup`, replies through threads' `ReplyLookup` and ended polls through its
+ * `EndedPolls` port (the polls service). It imports none of them, so it is built first.
  * Photos: the feed and market attach, show and delete them through media's `MediaAttacher` (the
  * media service), inside their own unit of work; media stores files in `objects` (S3 or local).
  * Admin page counters: every module that counts gets the one `StatsCounter` (stats module), and
@@ -199,6 +202,16 @@ export function createModuleServices(
 ): ModuleServices {
   const stats = createStatsCounter({ repo: repos.stats, now: opts.now, log: opts.log, strict: opts.strictStats ?? true });
   const accounts = createAccountsService({ repo: repos.accounts, now: opts.now, onRevoked: opts.onRevoked, stats });
+  const posts = createPostLookup(repos.feed);
+  const polls = createPollsService({ repo: repos.polls, stats, now: opts.now });
+  const notifications = createNotificationsService({
+    repo: repos.notifications,
+    posts,
+    replies: createReplyLookup(repos.threads),
+    polls,
+    log: opts.log,
+    now: opts.now,
+  });
   const dms = createDmDirectory({ repo: repos.chat, stats, now: opts.now });
   const media = createMediaService({ repo: repos.media, objects: opts.objects, now: opts.now });
   const market = createMarketService({
@@ -210,12 +223,9 @@ export function createModuleServices(
     stats,
     now: opts.now,
   });
-  const sports = createSportsService({ repo: repos.sports, accounts, dms, stats, now: opts.now });
-  const rides = createRidesService({ repo: repos.rides, accounts, dms, stats, now: opts.now });
-  const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, stats, now: opts.now });
-  const posts = createPostLookup(repos.feed);
-  const polls = createPollsService({ repo: repos.polls, stats, now: opts.now });
-  const notifications = createNotificationsService({ repo: repos.notifications, posts, polls, log: opts.log, now: opts.now });
+  const sports = createSportsService({ repo: repos.sports, accounts, dms, stats, notifications, now: opts.now });
+  const rides = createRidesService({ repo: repos.rides, accounts, dms, stats, notifications, now: opts.now });
+  const lostFound = createLostFoundService({ repo: repos.lostFound, accounts, dms, stats, notifications, now: opts.now });
   const threads = createThreadsService({ repo: repos.threads, posts, accounts, notifications, stats, now: opts.now });
   const feed = createFeedService({
     repo: repos.feed,
@@ -225,6 +235,7 @@ export function createModuleServices(
     media,
     transaction: repos.transaction,
     stats,
+    notifications,
     now: opts.now,
   });
   const chat = createChatService({
@@ -235,6 +246,7 @@ export function createModuleServices(
     lostItems: lostFound,
     accounts,
     stats,
+    notifications,
     now: opts.now,
   });
   return { accounts, market, sports, rides, lostFound, feed, threads, polls, notifications, media, chat };

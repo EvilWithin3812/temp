@@ -18,6 +18,7 @@ import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { AttachedMedia, MediaAttacher } from '../media';
+import type { NotificationSender } from '../notifications';
 import type { StatsCounter } from '../stats';
 import { transitionPost } from './postState';
 import type { FeedRepository } from './repository';
@@ -33,7 +34,8 @@ import type { FeedPosition, PostPolls, PostPreview, PostRecord, ReplyCounts } fr
  *   videos from the media module (ports, each one batched per page).
  * - Deleting a post (author or admin) deletes its photo and video files and rows (privacy).
  * - Hot and New orders, 20 per page, keyset cursors; flair and text filters.
- * - Upvotes and saves are idempotent on/off; the author deletes (published → removed).
+ * - Upvotes and saves are idempotent on/off; the author deletes (published → removed). An upvote
+ *   actually turned on notifies the author through the `NotificationSender` port (never throws).
  * - "New posts ↑" counts published posts newer than the client's newest (step 6).
  * - An admin removes any post without a viewer, never looking up who wrote it (step 7).
  * Rate limits are per account, in the routes (`accountRateLimit`).
@@ -85,6 +87,8 @@ export interface FeedServiceDeps {
   transaction: UnitOfWork;
   /** Admin page counters: posts (by flair), polls, photos, videos, upvotes, saves, share opens, feed opens. */
   stats: StatsCounter;
+  /** The bell: "Your post got an upvote". */
+  notifications: NotificationSender;
   now: Clock;
 }
 
@@ -131,7 +135,17 @@ function decodeCursor(sort: FeedSort, cursor: string): FeedPosition {
   return { sort, createdAt, id };
 }
 
-export function createFeedService({ repo, accounts, replies, polls, media, transaction, stats, now }: FeedServiceDeps): FeedService {
+export function createFeedService({
+  repo,
+  accounts,
+  replies,
+  polls,
+  media,
+  transaction,
+  stats,
+  notifications,
+  now,
+}: FeedServiceDeps): FeedService {
   async function toPosts(viewer: Viewer, rows: PostRecord[]): Promise<Post[]> {
     // Anonymous authors are never looked up, so nothing about them can leak into a response.
     const named = rows.filter((r) => !r.anonymous).map((r) => r.authorId);
@@ -272,7 +286,10 @@ export function createFeedService({ repo, accounts, replies, polls, media, trans
     async setUpvote(viewer, postId, on) {
       const result = await repo.setUpvote(postId, viewer.authorId, on, now(), hotScore);
       if (!result) throw notFound();
-      if (on && result.changed) await stats.count('post.upvoted');
+      if (on && result.changed) {
+        await stats.count('post.upvoted');
+        await notifications.upvoted({ target: 'post', postId, authorId: result.post.authorId, voterAuthorId: viewer.authorId });
+      }
       return toPost(viewer, result.post);
     },
 

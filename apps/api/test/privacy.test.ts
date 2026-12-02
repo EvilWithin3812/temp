@@ -163,6 +163,8 @@ describe('circle_content can use content tables, never identity', () => {
     'content.match_requests',
     'content.rides',
     'content.ride_requests',
+    'content.notifications',
+    'content.notification_settings',
   ])(
     'circle_identity cannot read %s',
     async (table) => {

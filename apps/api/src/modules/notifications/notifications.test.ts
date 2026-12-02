@@ -4,9 +4,10 @@ import { createLogger } from '../../log';
 import { AARAV, createHarness, KABIR, MEERA, RIYA, type Harness } from '../../testing/harness';
 import type { Viewer } from '../auth';
 import { createPostLookup } from '../feed';
-import { createThreadsService } from '../threads';
+import { createReplyLookup, createThreadsService } from '../threads';
 import { createMemoryNotificationsRepository } from './memoryRepository';
-import { bodyOf, createNotificationsService } from './service';
+import { createNotificationsService } from './service';
+import { bodyOf, campusWhen } from './text';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const postInput = (overrides: Partial<CreatePostInput> = {}): CreatePostInput => ({
@@ -137,6 +138,9 @@ describe('notifications service', () => {
         kind: 'reply_to_post',
         postId,
         replyId: postId,
+        conversationId: null,
+        title: null,
+        body: null,
         createdAt: new Date(h.clock.now().getTime() + i),
       });
     }
@@ -150,7 +154,14 @@ describe('notifications service', () => {
     const log = createLogger('info', { write: (l: string) => void lines.push(l) });
     const repo = createMemoryNotificationsRepository();
     repo.insert = vi.fn().mockRejectedValue(new Error(`insert failed for ${kabir.authorId}`));
-    const notifications = createNotificationsService({ repo, posts: createPostLookup(h.repos.feed), polls: h.services.polls, log, now: h.clock.now });
+    const notifications = createNotificationsService({
+      repo,
+      posts: createPostLookup(h.repos.feed),
+      replies: createReplyLookup(h.repos.threads),
+      polls: h.services.polls,
+      log,
+      now: h.clock.now,
+    });
     const threads = createThreadsService({
       repo: h.repos.threads,
       posts: createPostLookup(h.repos.feed),
@@ -211,6 +222,14 @@ describe('notifications API', () => {
   it('needs a signed-in user', async () => {
     expect((await h.get('/api/notifications')).status).toBe(401);
     expect((await h.post('/api/notifications/read')).status).toBe(401);
+  });
+});
+
+describe('campusWhen', () => {
+  it('reads in campus time (IST), 12-hour', () => {
+    expect(campusWhen(new Date('2026-11-02T10:00:00Z'))).toBe('Mon 2 Nov, 3:30 pm');
+    expect(campusWhen(new Date('2026-12-31T18:45:00Z'))).toBe('Fri 1 Jan, 12:15 am');
+    expect(campusWhen(new Date('2026-11-02T06:30:00Z'))).toBe('Mon 2 Nov, 12:00 pm');
   });
 });
 

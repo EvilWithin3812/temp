@@ -266,6 +266,7 @@ describe('feed privacy', () => {
       media: h.services.media,
       transaction: memoryUnitOfWork,
       stats: h.stats,
+      notifications: h.services.notifications,
       now: h.clock.now,
     });
     const [kabir, aarav] = [KABIR, AARAV].map((e) => h.seeded.find((r) => r.enrollment === e)!) as [Viewer, Viewer];
@@ -299,6 +300,7 @@ describe('feed privacy', () => {
       media: h.services.media,
       transaction: memoryUnitOfWork,
       stats: h.stats,
+      notifications: h.services.notifications,
       now: h.clock.now,
     });
     const kabir = h.seeded.find((r) => r.enrollment === KABIR)! as Viewer;

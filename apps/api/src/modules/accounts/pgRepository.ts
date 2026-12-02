@@ -114,6 +114,15 @@ export function createPgAccountsRepository(pool: Pool): AccountsRepository {
           async updateStatus(status) {
             await client.query(`UPDATE identity.accounts SET status = $2, updated_at = now() WHERE id = $1`, [id, status]);
           },
+          async updateVisibility(visibility) {
+            await client.query(`UPDATE identity.accounts SET visibility = $2::jsonb, updated_at = now() WHERE id = $1`, [
+              id,
+              JSON.stringify(visibility),
+            ]);
+            const updated = await findById(client, id);
+            if (!updated) throw new Error('Account vanished during update.');
+            return updated;
+          },
         };
         const result = await fn(await findById(client, id, true), writer);
         await client.query('COMMIT');

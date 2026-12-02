@@ -9,6 +9,7 @@ import { originCheck } from './http/originCheck';
 import type { RateLimitStore } from './http/rateLimit';
 import { requestLog } from './http/requestLog';
 import type { Logger } from './log';
+import { meRouter } from './modules/accounts';
 import { adminRouter, requireAdmin } from './modules/admin';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
@@ -16,7 +17,7 @@ import { feedRouter, SHARE_BASE_PATH, shareRouter } from './modules/feed';
 import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
 import { localMediaFiles, localUploadRouter, mediaRouter, type DevObjectStore } from './modules/media';
-import { notificationsRouter } from './modules/notifications';
+import { notificationSettingsRouter, notificationsRouter } from './modules/notifications';
 import { ridesRouter } from './modules/rides';
 import { sportsRouter } from './modules/sports';
 import { threadsRouter } from './modules/threads';
@@ -71,6 +72,9 @@ export function createApp({ config, services, rateLimits, localMedia, log }: App
   api.use('/feed', threadsRouter(services.threads, signedIn, rateLimits));
   api.use('/feed', feedRouter(services.feed, signedIn, rateLimits));
   api.use('/notifications', notificationsRouter(services.notifications, signedIn));
+  // My own settings: visibility (accounts) and bell switches (notifications); each router signs in only its own path.
+  api.use('/me', meRouter(services.accounts, signedIn, rateLimits));
+  api.use('/me', notificationSettingsRouter(services.notifications, signedIn, rateLimits));
   // The dev upload route first: `mediaRouter` signs in everything under `/media`.
   if (localMedia) api.use('/media/local-upload', localUploadRouter(localMedia));
   api.use('/media', mediaRouter(services.media, signedIn, rateLimits));

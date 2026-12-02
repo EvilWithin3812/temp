@@ -9,9 +9,9 @@ export interface LockedRideTx {
   updateRideStatus(from: RideStatus, to: RideStatus): Promise<boolean>;
   /**
    * Declines every still-`requested` request on the locked ride with `declinedBecauseFull`
-   * (the last seat was taken). Returns how many were declined.
+   * (the last seat was taken). Returns the declined riders' author ids.
    */
-  declineWaiting(decidedAt: Date): Promise<number>;
+  declineWaiting(decidedAt: Date): Promise<string[]>;
 }
 
 export interface RidesRepository {

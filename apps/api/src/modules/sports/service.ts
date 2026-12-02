@@ -11,6 +11,7 @@ import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { DmDirectory } from '../chat';
+import type { MatchSubject, NotificationSender } from '../notifications';
 import { transitionMatch } from './matchState';
 import { transitionRequest } from './requestState';
 import type { SportsRepository } from './repository';
@@ -30,6 +31,9 @@ export type JoinDecision = 'accept' | 'decline';
  * - "Upcoming" = recruiting or full, and started less than `MATCH_LIST_GRACE_MS` ago.
  * - Privacy: matches and match DMs show the organizer's first name only, never an enrollment
  *   number. People are author ids (`viewer.authorId`), never account ids.
+ * - The bell (through `NotificationSender`, after the change commits, never failing it): a new
+ *   join request rings the organizer; accepting or declining rings the player. Each links to the
+ *   DM and names the game (sport and time), never a person.
  * - Staff and faculty: unlike Buy & Sell, nothing in Sports shows an enrollment number, so staff
  *   (who have none) may organize and join matches like students. No `viewer.enrollment` check.
  */
@@ -61,6 +65,8 @@ export interface SportsServiceDeps {
   dms: DmDirectory;
   /** Admin page counters: games, players joined, Sports opened. */
   stats: StatsCounter;
+  /** The bell: join requests and decisions. */
+  notifications: NotificationSender;
   now: Clock;
 }
 
@@ -72,7 +78,9 @@ function myRequestOf(r: RequestRecord | undefined): MyJoinRequest {
   return r.status;
 }
 
-export function createSportsService({ repo, accounts, dms, stats, now }: SportsServiceDeps): SportsService {
+const matchSubject = (m: MatchRecord): MatchSubject => ({ kind: 'match', sport: m.sport, startsAt: m.startsAt });
+
+export function createSportsService({ repo, accounts, dms, stats, notifications, now }: SportsServiceDeps): SportsService {
   const listSince = () => new Date(now().getTime() - MATCH_LIST_GRACE_MS);
   const isUpcoming = (m: MatchRecord) =>
     (m.status === 'recruiting' || m.status === 'full') && m.startsAt > listSince();
@@ -137,6 +145,18 @@ export function createSportsService({ repo, accounts, dms, stats, now }: SportsS
 
   const changed = () => new AppError('conflict', 'This request changed meanwhile; refresh and try again');
 
+  /** Rings the player's bell about the organizer's decision, linking to their DM with the organizer. */
+  const tellPlayer = (kind: 'match_accepted' | 'match_declined', match: MatchRecord, playerAuthorId: string) =>
+    notifications.conversationEvent({
+      kind,
+      recipientAuthorId: playerAuthorId,
+      actorAuthorId: match.organizerAuthorId,
+      about: async () => {
+        const conversationId = await dms.findFor(subjectOf(match.id), playerAuthorId);
+        return conversationId ? { conversationId, subject: matchSubject(match) } : null;
+      },
+    });
+
   return {
     async list(viewer) {
       const rows = await repo.listUpcoming(listSince());
@@ -176,11 +196,19 @@ export function createSportsService({ repo, accounts, dms, stats, now }: SportsS
         const next = transitionRequest(existing.status, 'requested');
         if (!(await repo.updateRequestStatus(existing.id, existing.status, next, null))) throw changed();
       } else if (!(await repo.insertRequest({ matchId, playerAuthorId: viewer.authorId, createdAt: now() }))) {
-        // Lost a race with a parallel "I'm in" from the same player: theirs created it.
+        // Lost a race with a parallel "I'm in" from the same player: theirs created it (and rings the bell).
         const raced = await repo.findRequestFor(matchId, viewer.authorId);
         if (raced?.status !== 'requested') throw changed();
+        return openDm(viewer, match);
       }
-      return openDm(viewer, match);
+      const dm = await openDm(viewer, match);
+      await notifications.conversationEvent({
+        kind: 'match_request',
+        recipientAuthorId: match.organizerAuthorId,
+        actorAuthorId: viewer.authorId,
+        about: async () => ({ conversationId: dm.conversationId, subject: matchSubject(match) }),
+      });
+      return dm;
     },
 
     async messageOrganizer(viewer, matchId) {
@@ -196,6 +224,7 @@ export function createSportsService({ repo, accounts, dms, stats, now }: SportsS
       if (decision === 'decline') {
         const next = transitionRequest(request.status, 'declined');
         if (!(await repo.updateRequestStatus(request.id, request.status, next, now()))) throw changed();
+        await tellPlayer('match_declined', match, request.playerAuthorId);
         return;
       }
       transitionRequest(request.status, 'accepted'); // 409 unless requested
@@ -213,7 +242,9 @@ export function createSportsService({ repo, accounts, dms, stats, now }: SportsS
         return true;
       });
       // After the commit: one player in (null: the match is gone).
-      if (accepted) await stats.count('match.joined');
+      if (!accepted) return;
+      await stats.count('match.joined');
+      await tellPlayer('match_accepted', match, request.playerAuthorId);
     },
 
     async withdraw(viewer, requestId) {

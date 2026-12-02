@@ -102,6 +102,10 @@ export function createMemoryAccountsRepository(now: Clock = () => new Date()): A
         async updateStatus(status) {
           row().status = status;
         },
+        async updateVisibility(visibility) {
+          row().visibility = { ...visibility };
+          return copy(row());
+        },
       });
     },
 

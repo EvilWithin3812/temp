@@ -14,6 +14,7 @@ import type {
   RideSubjects,
 } from './types';
 import type { StatsCounter } from '../stats';
+import type { ConversationSubject, NotificationSender } from '../notifications';
 
 /**
  * DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
@@ -26,6 +27,9 @@ import type { StatsCounter } from '../stats';
  *   `send` refuses with 409 when it's false.
  * - Per participant `unread ⇄ read`, kept as a read cursor (`dm_reads.last_read_at`).
  * - People are author ids; names and enrollment numbers come from accounts' public profiles.
+ * - Each message rings the other participant's bell ("New message", naming the subject, never the
+ *   sender) through the `NotificationSender` port, after it is stored; it never throws. The first
+ *   message `DmDirectory` posts when a DM opens doesn't: the opening module sends its own.
  * - Privacy: listing DMs show the other side's first name + enrollment number; match and ride
  *   DMs the first name only (no `enrollment` key at all). Lost & Found: the poster sees the
  *   replier's first name; the replier sees "Anonymous" for an anonymous post (the poster's
@@ -53,6 +57,8 @@ export interface ChatServiceDeps {
   accounts: Pick<AccountsService, 'getPublicProfile'>;
   /** Admin page counters: DM messages, DMs opened. */
   stats: StatsCounter;
+  /** The bell: "New message" to the other participant. */
+  notifications: NotificationSender;
   now: Clock;
 }
 
@@ -68,7 +74,31 @@ const ROLES: Record<ConversationRecord['subject']['kind'], { starter: Conversati
 
 const ANONYMOUS: DmParticipant = { name: 'Anonymous', anonymous: true };
 
-export function createChatService({ repo, listings, matches, rides, lostItems, accounts, stats, now }: ChatServiceDeps): ChatService {
+/** What the bell says a DM is about: the subject's name and time, never a person. */
+function bellSubjectOf(s: DmSubject): ConversationSubject {
+  switch (s.kind) {
+    case 'listing':
+      return { kind: 'listing', title: s.title };
+    case 'ride':
+      return { kind: 'ride', destination: s.destination, departAt: new Date(s.departAt) };
+    case 'match':
+      return { kind: 'match', sport: s.sport, startsAt: new Date(s.startsAt) };
+    case 'lost':
+      return { kind: 'lost', itemKind: s.itemKind, what: s.what };
+  }
+}
+
+export function createChatService({
+  repo,
+  listings,
+  matches,
+  rides,
+  lostItems,
+  accounts,
+  stats,
+  notifications,
+  now,
+}: ChatServiceDeps): ChatService {
   async function participantConversation(viewer: Viewer, conversationId: string): Promise<ConversationRecord> {
     const c = await repo.findById(conversationId);
     if (!c || !isParticipant(c, viewer.authorId)) throw new AppError('not_found', 'Conversation not found');
@@ -218,6 +248,12 @@ export function createChatService({ repo, listings, matches, rides, lostItems, a
       }
       const m = await repo.insertMessage({ conversationId, senderAuthorId: viewer.authorId, text: body, sentAt: now() });
       await stats.count('dm.message');
+      await notifications.conversationEvent({
+        kind: 'dm_message',
+        recipientAuthorId: c.starterAuthorId === viewer.authorId ? c.ownerAuthorId : c.starterAuthorId,
+        actorAuthorId: viewer.authorId,
+        about: async () => ({ conversationId, subject: bellSubjectOf(await subjectOf(c)) }),
+      });
       return toMessage(viewer, m);
     },
   };

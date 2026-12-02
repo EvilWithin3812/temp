@@ -105,15 +105,15 @@ export function createMemoryRidesRepository(): RidesRepository {
             return true;
           },
           async declineWaiting(decidedAt) {
-            let n = 0;
+            const declined: string[] = [];
             for (const r of requests.values()) {
               if (r.rideId !== rideId || r.status !== 'requested') continue;
               r.status = 'declined';
               r.declinedBecauseFull = true;
               r.decidedAt = decidedAt;
-              n++;
+              declined.push(r.riderAuthorId);
             }
-            return n;
+            return declined;
           },
         };
         try {

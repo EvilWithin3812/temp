@@ -17,6 +17,8 @@ export interface ThreadsRepository {
   setUpvote(replyId: string, authorId: string, on: boolean, at: Date): Promise<{ reply: ReplyRecord; changed: boolean } | null>;
   /** Which of `replyIds` the person has upvoted. */
   upvotedBy(authorId: string, replyIds: readonly string[]): Promise<Set<string>>;
+  /** Text of the published ones among `replyIds` (others are absent). */
+  publishedTexts(replyIds: readonly string[]): Promise<Map<string, string>>;
   /** Published replies per post (posts with none are absent). */
   countPublished(postIds: readonly string[]): Promise<Map<string, number>>;
 }

@@ -44,6 +44,14 @@ export function createMemoryThreadsRepository(): ThreadsRepository {
     async upvotedBy(authorId, replyIds) {
       return new Set(replyIds.filter((id) => upvotes.has(`${id}:${authorId}`)));
     },
+    async publishedTexts(replyIds) {
+      const out = new Map<string, string>();
+      for (const id of replyIds) {
+        const r = replies.get(id);
+        if (r && r.status === 'published') out.set(id, r.text);
+      }
+      return out;
+    },
     async countPublished(postIds) {
       const wanted = new Set(postIds);
       const out = new Map<string, number>();
