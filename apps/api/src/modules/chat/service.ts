@@ -168,15 +168,19 @@ export function createChatService({
     };
   }
 
-  /** Listing, match and Lost & Found DMs: always. Ride DMs: as the rides module says (both sides alike). */
+  /**
+   * Listing and Lost & Found DMs: always. Ride and match DMs: as the rides / sports module says
+   * (both sides alike).
+   */
   function canReplyIn(c: ConversationRecord): Promise<boolean> {
-    return c.subject.kind === 'ride'
-      ? rides.canReply(c.subject.id, c.starterAuthorId, c.ownerAuthorId)
-      : Promise.resolve(true);
+    if (c.subject.kind === 'ride') return rides.canReply(c.subject.id, c.starterAuthorId, c.ownerAuthorId);
+    if (c.subject.kind === 'match') return matches.canReply(c.subject.id, c.starterAuthorId, c.ownerAuthorId);
+    return Promise.resolve(true);
   }
 
-  /** Why a ride DM is read-only: the host changed, or the ride stopped taking riders. */
+  /** Why a ride or match DM is read-only: the host (organizer) changed, or the ride stopped taking riders. */
   async function cantReplyMessage(c: ConversationRecord): Promise<string> {
+    if (c.subject.kind === 'match') return 'This game has a new organizer. This chat is read-only now.';
     const ride = await rides.getSummary(c.subject.id);
     return ride && ride.ownerAuthorId !== c.ownerAuthorId
       ? 'This ride has a new host. This chat is read-only now.'

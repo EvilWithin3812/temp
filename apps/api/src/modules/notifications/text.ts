@@ -28,6 +28,7 @@ const CONVERSATION_TITLES: Readonly<Record<Exclude<ConversationNotificationKind,
   match_request: 'Someone wants to join your game',
   match_accepted: 'Your spot in the game is confirmed',
   match_declined: 'Your request to join was declined',
+  match_removed: 'You were removed from a game',
 };
 
 export const isPostKind = (kind: NotificationKind): kind is PostNotificationKind => kind in POST_TITLES;

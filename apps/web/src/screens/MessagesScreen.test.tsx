@@ -39,6 +39,7 @@ describe('Plans → Messages', () => {
     const api = createMockApi({ signedIn: true });
     api.messages.list = async () => [];
     api.rides.chats = async () => [];
+    api.sports.chats = async () => [];
     renderApp({ path: '/plans?tab=messages', api });
     expect(await screen.findByText('No messages yet. Ask for a seat in Rides, message a seller in Buy & Sell, or join a match in Sports.')).toBeInTheDocument();
   });
@@ -64,11 +65,12 @@ describe('Plans → Messages: ride group chats', () => {
     const mine = groupRow(list, 'ride5');
     expect(mine).toHaveTextContent('You: Sure, works for me.');
     expect(within(mine).queryByLabelText(/unread/)).not.toBeInTheDocument();
-    // Newest first: the ride DM (15 min), the lamp DM (25 min), Cricket (40 min), the Cyber Hub chat (50 min), … my Noida chat (3 h).
+    // Newest first: the ride DM (15 min), the lamp DM (25 min), Cricket (40 min), the Cyber Hub chat (50 min), my Cricket game chat (2 h), my Noida chat (3 h).
     const hrefs = within(list).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs.slice(0, 4)).toEqual(['/messages/dm3', '/messages/dm1', '/messages/dm2', '/rides/ride6/chat']);
-    expect(hrefs.indexOf('/rides/ride5/chat')).toBeGreaterThan(hrefs.indexOf('/rides/ride6/chat'));
-    expect(screen.getByText('7 conversations · 4 unread messages')).toBeInTheDocument();
+    expect(hrefs.indexOf('/games/m3/chat')).toBeGreaterThan(hrefs.indexOf('/rides/ride6/chat'));
+    expect(hrefs.indexOf('/rides/ride5/chat')).toBeGreaterThan(hrefs.indexOf('/games/m3/chat'));
+    expect(screen.getByText('8 conversations · 4 unread messages')).toBeInTheDocument();
   });
 
   it('opening a group chat clears its unread badge', async () => {
@@ -155,5 +157,38 @@ describe('Buy & Sell privacy', () => {
     renderApp({ path: '/messages/dm1' });
     await within(await screen.findByRole('log', { name: 'Messages' })).findByText('Could I pick it up from B-block tonight?');
     noEmail();
+  });
+});
+
+describe('Plans → Messages: game group chats', () => {
+  it('lists my game chat with a Group label, the last line and unread; opening it clears the badge', async () => {
+    const api = createMockApi({
+      signedIn: true,
+      matchChat: (rows) => [...rows, { id: 'mc_new', matchId: 'm3', authorId: 'a_118', kind: 'text', text: 'Pads too?', sentAt: new Date().toISOString() }],
+    });
+    const { user, router } = renderApp({ path: '/plans?tab=messages', api });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const row = await waitFor(() => {
+      const el = list.querySelector<HTMLElement>('a[href="/games/m3/chat"]');
+      if (!el) throw new Error('no game row');
+      return el;
+    });
+    expect(row).toHaveTextContent('Cricket');
+    expect(row).toHaveTextContent('Group');
+    expect(row).toHaveTextContent('2 people');
+    expect(row).toHaveTextContent('Dev: Pads too?');
+    expect(within(row).getByLabelText('1 unread')).toBeInTheDocument();
+    // Newest activity: first in the list. The unread counts in the nav badge too.
+    expect(within(list).getAllByRole('link')[0]).toBe(row);
+    expect(await screen.findByRole('link', { name: 'Plans, 5 unread' })).toBeInTheDocument();
+
+    await user.click(row);
+    expect(router.state.location.pathname).toBe('/games/m3/chat');
+    await screen.findByText('Pads too?');
+    await act(() => router.navigate('/plans?tab=messages'));
+    await waitFor(() => {
+      const again = screen.getByRole('list', { name: 'Conversations' }).querySelector<HTMLElement>('a[href="/games/m3/chat"]');
+      expect(again && within(again).queryByLabelText(/unread/)).toBeNull();
+    });
   });
 });

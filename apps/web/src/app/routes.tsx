@@ -6,6 +6,8 @@ import { DmScreen } from '../screens/DmScreen';
 import { ExploreScreen } from '../screens/ExploreScreen';
 import { FeedScreen } from '../screens/FeedScreen';
 import { LostItemScreen } from '../screens/LostItemScreen';
+import { MatchChatScreen } from '../screens/MatchChatScreen';
+import { MatchDetailScreen } from '../screens/MatchDetailScreen';
 import { PlansScreen } from '../screens/PlansScreen';
 import { RideChatScreen } from '../screens/RideChatScreen';
 import { RideDetailScreen } from '../screens/RideDetailScreen';
@@ -35,6 +37,8 @@ export const routes: RouteObject[] = [
       { path: '/post/:postId', element: <ThreadScreen /> },
       { path: '/rides/:rideId', element: <RideDetailScreen /> },
       { path: '/rides/:rideId/chat', element: <RideChatScreen /> },
+      { path: '/games/:matchId', element: <MatchDetailScreen /> },
+      { path: '/games/:matchId/chat', element: <MatchChatScreen /> },
       { path: '/lost/:itemId', element: <LostItemScreen /> },
       { path: '/messages/:conversationId', element: <DmScreen /> },
       { path: '/you/posts', element: <YourPostsScreen key="posts" list="posts" /> },

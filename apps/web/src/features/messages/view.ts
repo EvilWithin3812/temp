@@ -63,12 +63,14 @@ export function dmIntro(c: Pick<Conversation, 'role' | 'other' | 'subject'>, now
 }
 
 /**
- * Why the composer is gone when `canReply` is false (only ride DMs: once the ride isn't open and
- * the rider wasn't accepted, or once the DM's host has left the ride). Same words for both sides.
+ * Why the composer is gone when `canReply` is false (ride DMs: once the ride isn't open and the
+ * rider wasn't accepted, or once the DM's host has left the ride; match DMs: once the DM's
+ * organizer has handed the game over). Same words for both sides.
  * `null` = I can write.
  */
 export function readOnlyNotice(c: Pick<Conversation, 'canReply' | 'subject'>): string | null {
   if (c.canReply) return null;
+  if (c.subject.kind === 'match') return 'This game has a new organizer. This chat is read-only now.';
   if (c.subject.kind === 'ride') {
     if (c.subject.status === 'cancelled') return 'This ride was cancelled. You can no longer message here.';
     // Still writable by the ride's rules, so the host must have changed (or this is the old host's side).

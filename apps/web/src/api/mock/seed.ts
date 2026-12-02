@@ -1,4 +1,4 @@
-import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Ride, RideChatMessageKind, FlairId, PostMedia } from '@circle/shared';
+import type { JoinRequestStatus, Listing, LostItem, Match, MatchChatMessageKind, NotificationKind, Ride, RideChatMessageKind, FlairId, PostMedia } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
 // Sample media for the preview (local files, mock only).
 import academicBlock from './media/academic-block.svg';
@@ -320,17 +320,31 @@ export function seedDms(): DmRow[] {
   ];
 }
 
-/** A match as stored: the organizer is an author id; `organizer`, `isMine` etc. are projected per viewer. */
-export interface MatchRow extends Pick<Match, 'id' | 'sport' | 'startsAt' | 'playersTotal' | 'playersIn' | 'venue' | 'level' | 'status'> {
+/**
+ * A match as stored: the organizer is an author id; `organizer`, `members`, `isMine` etc. are
+ * projected per viewer. `playersAlreadyIn` = the organizer plus the guests they bring (fixed when
+ * the game is posted); `playersIn` = that plus accepted players, like the backend. `createdAt`
+ * dates an empty group chat.
+ */
+export interface MatchRow extends Pick<Match, 'id' | 'sport' | 'startsAt' | 'playersTotal' | 'venue' | 'level' | 'status'> {
   organizerId: string;
+  playersAlreadyIn: number;
+  createdAt: string;
 }
 
-/** A join request: one per (match, player). See `@circle/shared` → sports. */
+/**
+ * A join request: one per (match, player). See `@circle/shared` → sports: requested → accepted /
+ * declined / withdrawn; accepted → left / removed (final) / promoted (became the organizer).
+ */
 export interface JoinRequestRow {
   id: string;
   matchId: string;
   playerId: string;
   status: JoinRequestStatus;
+  /** When the organizer answered it: the player accepted first becomes the organizer if the organizer leaves. */
+  decidedAt?: string;
+  /** Declined automatically because the organizer left the game. */
+  declinedBecauseHostLeft?: boolean;
 }
 
 /**
@@ -344,17 +358,49 @@ function laterToday(hours: number, now = new Date()): string {
 
 export function seedMatches(): MatchRow[] {
   return [
-    { id: 'm1', sport: 'Badminton', startsAt: laterToday(19), playersTotal: 4, playersIn: 3, venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', organizerId: 'a_451' },
-    { id: 'm2', sport: 'Football', startsAt: at(1, 18, 30), playersTotal: 10, playersIn: 7, venue: 'Main ground', level: 'Any level', status: 'recruiting', organizerId: 'a_213' },
-    // Mine (Kabir's): Riya asked to join, see seedJoinRequests + dm2.
-    { id: 'm3', sport: 'Cricket', startsAt: at(3, 16, 0), playersTotal: 8, playersIn: 5, venue: 'Nets', level: 'Casual', status: 'recruiting', organizerId: ME_AUTHOR_ID },
+    { id: 'm1', sport: 'Badminton', startsAt: laterToday(19), playersTotal: 4, playersAlreadyIn: 3, venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', organizerId: 'a_451', createdAt: hoursAgo(12) },
+    { id: 'm2', sport: 'Football', startsAt: at(1, 18, 30), playersTotal: 10, playersAlreadyIn: 7, venue: 'Main ground', level: 'Any level', status: 'recruiting', organizerId: 'a_213', createdAt: hoursAgo(20) },
+    // Mine (Kabir's): 3 friends with me, Dev is in (group chat going), and Riya asked to join (see dm2).
+    { id: 'm3', sport: 'Cricket', startsAt: at(3, 16, 0), playersTotal: 8, playersAlreadyIn: 4, venue: 'Nets', level: 'Casual', status: 'recruiting', organizerId: ME_AUTHOR_ID, createdAt: hoursAgo(10) },
     // Full: sorts below every recruiting match.
-    { id: 'm4', sport: 'Table tennis', startsAt: at(2, 17, 0), playersTotal: 2, playersIn: 2, venue: 'Sports complex', level: 'Any level', status: 'full', organizerId: 'a_907' },
+    { id: 'm4', sport: 'Table tennis', startsAt: at(2, 17, 0), playersTotal: 2, playersAlreadyIn: 2, venue: 'Sports complex', level: 'Any level', status: 'full', organizerId: 'a_907', createdAt: hoursAgo(30) },
   ];
 }
 
 export function seedJoinRequests(): JoinRequestRow[] {
-  return [{ id: 'jr1', matchId: 'm3', playerId: 'a_332', status: 'requested' }];
+  return [
+    { id: 'jr1', matchId: 'm3', playerId: 'a_332', status: 'requested' },
+    { id: 'jr2', matchId: 'm3', playerId: 'a_118', status: 'accepted', decidedAt: hoursAgo(6) },
+  ];
+}
+
+/**
+ * A line in a game's group chat: a message, or an event about `authorId` (joined, left, was
+ * removed, became the organizer). Author ids only; projected to first names.
+ */
+export interface MatchChatRow {
+  id: string;
+  matchId: string;
+  authorId: string;
+  kind: MatchChatMessageKind;
+  text: string | null;
+  sentAt: string;
+}
+
+/** My Cricket game: Dev joined and we sorted out the bat (read up to date). */
+export function seedMatchChat(): MatchChatRow[] {
+  const line = (id: string, matchId: string, authorId: string, kind: MatchChatMessageKind, mins: number, text: string | null = null): MatchChatRow =>
+    ({ id, matchId, authorId, kind, text, sentAt: minutesAgo(mins) });
+  return [
+    line('mc1', 'm3', 'a_118', 'joined', 6 * 60),
+    line('mc2', 'm3', 'a_118', 'text', 5 * 60, 'Thanks! Should I bring my bat?'),
+    line('mc3', 'm3', ME_AUTHOR_ID, 'text', 2 * 60, 'Yes please, we have only one.'),
+  ];
+}
+
+/** Game chat read cursors: the newest line each member has seen, by `${matchId}:${authorId}`. */
+export function seedMatchChatReads(): Record<string, string> {
+  return { [`m3:${ME_AUTHOR_ID}`]: minutesAgo(2 * 60) };
 }
 
 export interface LostRow extends Omit<LostItem, 'author' | 'isMine' | 'conversationId' | 'status'> {
@@ -409,6 +455,7 @@ export function seedNotificationSamples(): Array<Omit<NotificationRow, 'id' | 'r
     { kind: 'match_declined', subject: other('Football', '/explore/sports'), createdAt: hoursAgo(30), read: true },
     { kind: 'ride_declined', subject: other('Knowledge Park II Metro', '/rides/ride2'), createdAt: hoursAgo(50), read: true },
     { kind: 'ride_removed', subject: other('New Delhi Railway Stn', '/rides/ride4'), createdAt: hoursAgo(54), read: true },
+    { kind: 'match_removed', subject: other('Table tennis', '/games/m4'), createdAt: hoursAgo(60), read: true },
     { kind: 'dm_message', subject: other('Old message', '/messages/dm1'), createdAt: hoursAgo(8 * 24), read: true },
   ];
 }

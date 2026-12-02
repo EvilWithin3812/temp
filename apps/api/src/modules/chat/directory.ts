@@ -19,9 +19,9 @@ export interface StartedDm {
  *   active, match upcoming, ride open, …) because it owns that subject's state machine. Its own routes
  *   (`POST /market/listings/:id/conversation`, `POST /sports/matches/:id/…`) call it.
  * - Chat owns the conversation itself: one per (subject, starter, owner), get-or-create, never with
- *   yourself. That's enforced here, whatever the subject. Listing, match and Lost & Found owners
- *   never change, so for them that is one per (subject, starter); a ride's host can change, and the
- *   rider's DM with a new host is a new conversation (the old one stays, read-only).
+ *   yourself. That's enforced here, whatever the subject. Listing and Lost & Found owners never
+ *   change, so for them that is one per (subject, starter); a ride's host and a match's organizer
+ *   can change, and the DM with the new one is a new conversation (the old one stays, read-only).
  * People are author ids, never account ids.
  */
 export interface DmDirectory {
@@ -34,7 +34,7 @@ export interface DmDirectory {
   findFor(key: ConversationKey): Promise<string | null>;
   /**
    * subject id → conversation id for every `kind` DM the author started (for list views). For
-   * subjects whose owner never changes (listing, match, lost); rides use `startedBy`.
+   * subjects whose owner never changes (listing, lost); rides and matches use `startedBy`.
    */
   idsStartedBy(starterAuthorId: string, kind: SubjectKind): Promise<Map<string, string>>;
   /** Every `kind` DM the author started, with its owner, oldest first. */

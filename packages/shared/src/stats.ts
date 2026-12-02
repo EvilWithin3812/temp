@@ -47,6 +47,8 @@ export const STAT_METRICS = {
   'listing.sold': { label: 'Items sold', section: 'explore' },
   'match.created': { label: 'Games', section: 'explore' },
   'match.joined': { label: 'Players joined', section: 'explore' },
+  'match.left': { label: 'Players left a game', section: 'explore' },
+  'match.removed': { label: 'Players removed', section: 'explore' },
   'lost.created': { label: 'Lost & Found posts', section: 'explore' },
   'lost.resolved': { label: 'Returned to owner', section: 'explore' },
 

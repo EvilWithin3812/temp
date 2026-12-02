@@ -6,14 +6,15 @@ import { cx } from '../../lib/cx';
 import { dmPath, useMatches, useMessageOrganizer, useRequestToJoin } from '../sports/hooks';
 import { matchesWhen, WHEN_FILTERS, type WhenFilter } from './filters';
 import { ListState } from './ListState';
-import { matchAction, matchTime, needLabel } from './matchView';
+import { gameChatPath, gamePath, matchAction, matchTime, needLabel } from './matchView';
 import s from './Explore.module.css';
 
 type SportFilter = 'all' | Match['sport'];
 
 /**
  * Sports: matches that need players, recruiting first and full ones last (the API's order).
- * "I'm in" files a join request and opens a private DM with the organizer. No group chat.
+ * Tapping a card opens the game (`/games/:id`). "I'm in" files a join request and opens a private
+ * DM with the organizer. Players who are in share the game's group chat.
  */
 export function SportsSection() {
   const [now] = useState(() => new Date());
@@ -86,7 +87,7 @@ function MatchCard({ match, now, ...actions }: MatchCardProps) {
   return (
     <Card as="li" className={s.matchCard} aria-label={`${match.sport}, ${time}`}>
       <div className={s.matchBody}>
-        <span className={s.matchTitle}>{match.sport}</span>
+        <Link to={gamePath(match.id)} className={cx(s.stretched, s.matchTitle)}>{match.sport}</Link>
         {/* The organizer by display name only: never an enrollment number. */}
         <span className={s.meta}>{[match.organizer.name, match.venue, time].filter(Boolean).join(' · ')}</span>
         <span className={s.matchLevel}>
@@ -124,7 +125,9 @@ function MatchCardAction({ match, busy, onRequest, onMessage }: Omit<MatchCardPr
     case 'requested':
       return toDm('Requested', s.pillSoft);
     case 'accepted':
-      return toDm("You're in", s.pillSoft);
+      return <Link to={gameChatPath(match.id)} className={cx(s.pill, s.pillSoft)} aria-label="You're in · open the group chat">You're in</Link>;
+    case 'removed':
+      return <span className={cx(s.pill, s.pillMuted)}>Removed</span>;
     case 'ask_again':
       return (
         <button type="button" className={cx(s.pill, s.pillOutline)} disabled={busy} onClick={onRequest}>

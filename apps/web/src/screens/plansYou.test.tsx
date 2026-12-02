@@ -12,8 +12,8 @@ describe('Plans', () => {
     expect(within(next).getByRole('heading', { name: 'Cricket' })).toBeInTheDocument();
     expect(next).toHaveTextContent('5 of 8');
     expect(within(next).getByText('Yours')).toBeInTheDocument();
-    // The organizer goes to Messages, where requests arrive.
-    expect(within(next).getByRole('link', { name: 'See requests' })).toHaveAttribute('href', '/plans?tab=messages');
+    // A game opens its page (group chat, who's playing, requests).
+    expect(within(next).getByRole('link', { name: 'Open game' })).toHaveAttribute('href', '/games/m3');
 
     const ride = screen.getByRole('link', { name: /DLF Mall of India/ });
     expect(ride).toHaveAttribute('href', '/rides/ride3/chat');
@@ -24,15 +24,16 @@ describe('Plans', () => {
     expect(document.querySelector('a[href^="/plans/"]')).toBeNull();
   });
 
-  it('shows a match I was accepted into, opening its DM', async () => {
+  it('shows a match I was accepted into, opening its game page', async () => {
     const api = createMockApi({ signedIn: true });
     api.sports.mine = async () => [{
       id: 'm1', sport: 'Badminton', startsAt: new Date(Date.now() + 86_400_000 * 9).toISOString(), playersTotal: 4, playersIn: 4,
-      status: 'full', organizer: { name: 'Aarav' }, isMine: false, myRequest: 'accepted', conversationId: 'dm_x',
+      status: 'full', organizer: { name: 'Aarav' }, members: [{ name: 'Aarav', isOrganizer: true, isMe: false }, { name: 'Kabir', isOrganizer: false, isMe: true }],
+      guests: 2, isMine: false, myRequest: 'accepted', conversationId: 'dm_x', inGroupChat: true,
     }];
     renderApp({ path: '/plans', api });
     const row = await screen.findByRole('link', { name: /Badminton/ });
-    expect(row).toHaveAttribute('href', '/messages/dm_x');
+    expect(row).toHaveAttribute('href', '/games/m1');
     expect(row).toHaveTextContent('4 of 4');
     expect(row).not.toHaveTextContent('Yours');
   });

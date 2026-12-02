@@ -196,7 +196,7 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
       await ownerPool.query(
         `TRUNCATE content.post_media, content.listing_photos, content.media,
                   content.dm_reads, content.dm_messages, content.dm_conversations, content.listings,
-                  content.match_requests, content.matches, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides,
+                  content.match_chat_reads, content.match_chat_messages, content.match_requests, content.matches, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides,
                   content.lost_photos, content.lost_item_photos, content.lost_items, content.notifications, content.notification_settings,
                   content.poll_votes, content.poll_options, content.polls,
                   content.reply_upvotes, content.replies,

@@ -48,7 +48,7 @@ export function PlansScreen() {
 
 /**
  * My upcoming rides and matches (hosting / organizing, or accepted into), by start time. A ride
- * opens its group chat; a match opens the DM with the organizer, or my requests in Messages when it's mine.
+ * opens its group chat; a match opens its game page.
  */
 function PlansTab() {
   const rides = useMyRides();

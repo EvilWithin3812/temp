@@ -1,4 +1,4 @@
-/* Ride group chat: the DM screen's layout (DmScreen.module.css) plus sender names, event lines and the members sheet. */
+/* Group chats (ride and game): the DM screen's layout (DmScreen.module.css) plus sender names, event lines and the members sheet. */
 .headSub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .from { margin: 0 0 2px 15px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .event { align-self: center; margin: 10px 12px 6px; font-size: 12px; line-height: 17px; color: var(--muted); text-align: center; }

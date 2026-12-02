@@ -1,11 +1,12 @@
 import { Link } from 'react-router';
-import type { Conversation, RideChat } from '@circle/shared';
+import type { Conversation, MatchChat, RideChat } from '@circle/shared';
 import { Avatar, CountBadge, EmptyState, Icon, VerifiedCheck } from '../../ui';
 import { cx } from '../../lib/cx';
 import { timeAgo } from '../../lib/format';
-import { matchTime, needLabel } from '../explore/matchView';
+import { gameChatPath, matchTime, needLabel } from '../explore/matchView';
 import { isRideFull, rideChatPath } from '../explore/rideView';
 import { closedTag } from '../lostfound/view';
+import { chatPreview as gameChatPreview } from '../matchChat/view';
 import { chatPreview } from '../rideChat/view';
 import { useInbox } from './inbox';
 import { previewOf, subjectLine } from './view';
@@ -13,7 +14,7 @@ import s from './Messages.module.css';
 
 /**
  * Plans → Messages: my one-to-one DMs (Buy & Sell listings, Sports matches, Rides, Lost & Found)
- * and the group chats of rides I'm in, most recent first. Buy & Sell shows the other side's name +
+ * and the group chats of rides and games I'm in, most recent first. Buy & Sell shows the other side's name +
  * enrollment ✓; Sports, Rides and group chats show first names only.
  */
 export function ConversationList() {
@@ -28,7 +29,7 @@ export function ConversationList() {
     <ul className={s.list} aria-label="Conversations">
       {data.map((item) => (
         <li key={item.key} className={cx(s.row, item.unread > 0 && s.unread)}>
-          {item.kind === 'dm' ? <DmRow c={item.conversation} /> : <GroupRow chat={item.chat} />}
+          {item.kind === 'dm' ? <DmRow c={item.conversation} /> : item.kind === 'group' ? <GroupRow chat={item.chat} /> : <GameGroupRow chat={item.chat} />}
         </li>
       ))}
     </ul>
@@ -79,6 +80,30 @@ function GroupRow({ chat }: { chat: RideChat }) {
           <span className={s.listingTitle}>{matchTime(chat.ride.departAt)} · {people} {people === 1 ? 'person' : 'people'}</span>
         </span>
         <span className={s.preview}>{chatPreview(chat)}</span>
+      </span>
+      <CountBadge count={chat.unread} />
+    </Link>
+  );
+}
+
+/** A game's group chat: sport + "Group", the game's time and size, and the last line ("Dev: bring a bat"). */
+function GameGroupRow({ chat }: { chat: MatchChat }) {
+  const people = chat.members.length;
+  return (
+    <Link to={gameChatPath(chat.matchId)} className={s.link}>
+      <span className={s.groupIcon} aria-hidden="true">
+        <Icon name="ball" size={20} />
+      </span>
+      <span className={s.text}>
+        <span className={s.top}>
+          <span className={s.name}>{chat.match.sport}</span>
+          <span className={s.groupTag}>Group</span>
+          <span className={s.time}>{timeAgo(chat.updatedAt)}</span>
+        </span>
+        <span className={s.listing}>
+          <span className={s.listingTitle}>{matchTime(chat.match.startsAt)} · {people} {people === 1 ? 'person' : 'people'}</span>
+        </span>
+        <span className={s.preview}>{gameChatPreview(chat)}</span>
       </span>
       <CountBadge count={chat.unread} />
     </Link>

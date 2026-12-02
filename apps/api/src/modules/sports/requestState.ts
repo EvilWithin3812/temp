@@ -4,25 +4,27 @@ import { AppError } from '../../http/errors';
 /**
  * Join request lifecycle (docs/TECH.md → State machines → Join request). One per (match, player).
  * Owned by the sports module; only the sports service changes it, through `transitionRequest()`.
+ * The same shape as a ride's seat request (decision 34):
  *
  *   requested → accepted | declined | withdrawn
- *   declined | withdrawn → requested   (ask again)
+ *   accepted → left        (the player leaves before the start; frees the spot)
+ *   accepted → removed     (the organizer removed the player; frees the spot)
+ *   accepted → promoted    (the organizer left and this player, accepted first, is the organizer now)
+ *   declined | withdrawn | left | promoted → requested   (ask again; the service also needs the game `recruiting`)
+ *   removed: final (a removed player can never ask to join that game again)
  *
- * `accepted` is final. `left`, `removed` and `promoted` are rides-only statuses (the shared
- * `JoinRequestStatus` includes them): sports never enters or leaves them, so every transition to or
- * from them is a conflict here.
+ * `declined` also covers the automatic decline when the organizer left (`declinedBecauseHostLeft`).
  */
 export type { JoinRequestStatus };
 
 export const REQUEST_TRANSITIONS: Readonly<Record<JoinRequestStatus, readonly JoinRequestStatus[]>> = {
   requested: ['accepted', 'declined', 'withdrawn'],
+  accepted: ['left', 'removed', 'promoted'],
   declined: ['requested'],
   withdrawn: ['requested'],
-  accepted: [],
-  // Rides only; unreachable in sports.
-  left: [],
+  left: ['requested'],
+  promoted: ['requested'],
   removed: [],
-  promoted: [],
 };
 
 export function canTransitionRequest(from: JoinRequestStatus, to: JoinRequestStatus): boolean {

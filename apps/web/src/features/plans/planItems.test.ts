@@ -10,7 +10,8 @@ const ride = (over: Partial<Ride> = {}): Ride => ({
 });
 const match = (over: Partial<Match> = {}): Match => ({
   id: 'm3', sport: 'Cricket', startsAt: iso(3, 16), playersTotal: 8, playersIn: 5, status: 'recruiting',
-  organizer: { name: 'Kabir' }, isMine: true, myRequest: 'none', conversationId: null, ...over,
+  organizer: { name: 'Kabir' }, members: [{ name: 'Kabir', isOrganizer: true, isMe: true }], guests: 4, isMine: true, myRequest: 'none',
+  conversationId: null, inGroupChat: true, ...over,
 });
 const day = (d: number) => new Date(iso(d, 0)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -30,9 +31,10 @@ describe('plan items', () => {
     expect(itemMeta(r!, now)).toBe(`${day(3)} · 6:00 PM · 2 of 4 seats`);
   });
 
-  it('sends the organizer to Messages and a player to the DM', () => {
-    expect(matchHref(match())).toBe('/plans?tab=messages');
-    expect(matchHref(match({ isMine: false, conversationId: 'dm9' }))).toBe('/messages/dm9');
+  it('a match opens its game page, for the organizer and players alike', () => {
+    expect(matchHref(match())).toBe('/games/m3');
+    expect(matchHref(match({ isMine: false, myRequest: 'accepted', conversationId: 'dm9' }))).toBe('/games/m3');
+    expect(itemActionLabel(mergePlanItems([], [match()])[0]!)).toBe('Open game');
   });
 
   it('a ride I am in (host or rider) opens its group chat', () => {

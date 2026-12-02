@@ -1,6 +1,6 @@
-import { Button, Sheet, useToast } from '../../ui';
+import { useToast } from '../../ui';
+import { ConfirmSheet } from '../groupChat/ConfirmSheet';
 import { useRemoveRider } from './hooks';
-import s from './LeaveRideSheet.module.css';
 
 export interface RemoveRiderTarget {
   /** The rider's seat request (`RideMember.requestId`, only ever sent to the host). */
@@ -29,16 +29,14 @@ export function RemoveRiderSheet({ target, onClose }: { target: RemoveRiderTarge
   };
 
   return (
-    <Sheet open title={`Remove ${target.name}?`} showTitle onClose={onClose}>
-      <p className={s.text}>
-        Their seat opens up again. {target.name} leaves the group chat and can't ask for a seat in this ride again.
-      </p>
-      <div className={s.actions}>
-        <Button block variant="danger" onClick={() => void confirm()} disabled={remove.isPending} aria-busy={remove.isPending}>
-          Remove {target.name}
-        </Button>
-        <Button block variant="secondary" onClick={onClose}>Keep</Button>
-      </div>
-    </Sheet>
+    <ConfirmSheet
+      title={`Remove ${target.name}?`}
+      text={`Their seat opens up again. ${target.name} leaves the group chat and can't ask for a seat in this ride again.`}
+      confirmLabel={`Remove ${target.name}`}
+      cancelLabel="Keep"
+      pending={remove.isPending}
+      onConfirm={() => void confirm()}
+      onClose={onClose}
+    />
   );
 }

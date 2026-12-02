@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ride, RideMember } from '@circle/shared';
 import { matchesDestination, matchesWhen } from './filters';
-import { matchAction, needLabel } from './matchView';
+import { canLeaveMatch, gameChatPath, gamePath, guestsLabel, matchAction, needLabel, nextOrganizerName } from './matchView';
 import {
   canLeaveRide, isRideFull, longDate, nextHostName, ownerName, rideAction, rideChatPath, rideHeading, rideTimeLine, seatCount, seatsLeftLabel, seatStatusLabel, shortDay, splitClock,
 } from './rideView';
@@ -167,5 +167,33 @@ describe('match view', () => {
     expect(needLabel({ playersTotal: 4, playersIn: 2, status: 'recruiting' })).toBe('Need 2');
     expect(needLabel({ playersTotal: 4, playersIn: 4, status: 'full' })).toBe('Full');
     expect(needLabel({ playersTotal: 4, playersIn: 3, status: 'full' })).toBe('Full');
+  });
+
+  it('a removed player is removed for good (until the game is over)', () => {
+    expect(act('recruiting', 'removed')).toBe('removed');
+    expect(act('full', 'removed')).toBe('removed');
+    expect(act('cancelled', 'removed')).toBe('cancelled');
+  });
+
+  it('leaving: only while in it, recruiting or full, before the start', () => {
+    const now = new Date('2026-11-29T10:00:00.000Z');
+    const later = '2026-11-29T12:00:00.000Z';
+    expect(canLeaveMatch({ status: 'recruiting', startsAt: later, inGame: true }, now)).toBe(true);
+    expect(canLeaveMatch({ status: 'full', startsAt: later, inGame: true }, now)).toBe(true);
+    expect(canLeaveMatch({ status: 'recruiting', startsAt: later, inGame: false }, now)).toBe(false);
+    expect(canLeaveMatch({ status: 'recruiting', startsAt: '2026-11-29T09:00:00.000Z', inGame: true }, now)).toBe(false);
+    expect(canLeaveMatch({ status: 'cancelled', startsAt: later, inGame: true }, now)).toBe(false);
+    expect(canLeaveMatch({ status: 'played', startsAt: later, inGame: true }, now)).toBe(false);
+  });
+
+  it('names the next organizer, guests and the game paths', () => {
+    const org = { name: 'Kabir', isOrganizer: true, isMe: true };
+    expect(nextOrganizerName({ members: [org, { name: 'Dev', isOrganizer: false, isMe: false }] })).toBe('Dev');
+    expect(nextOrganizerName({ members: [org] })).toBeNull();
+    expect(guestsLabel(0)).toBe('');
+    expect(guestsLabel(1)).toBe('+1 friend');
+    expect(guestsLabel(3)).toBe('+3 friends');
+    expect(gamePath('m3')).toBe('/games/m3');
+    expect(gameChatPath('m3')).toBe('/games/m3/chat');
   });
 });

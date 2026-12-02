@@ -1,6 +1,6 @@
 import type {
   AdminActivity, AdminOverview, AdminPeople, AdminPeopleQuery, AdminRange, AdminSystem, ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MediaPurpose, MediaReady, Me,
+  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MatchChat, MatchChatMessage, MediaPurpose, MediaReady, Me,
   Notification, NotificationSettings, PendingDetails, Post, Reply, Ride, RideChat, RideChatMessage, FlairId, VisibilityPatch,
 } from '@circle/shared';
 
@@ -139,7 +139,7 @@ export interface CircleApi {
      */
     messageSeller(listingId: string): Promise<{ conversationId: string }>;
   };
-  /** DMs about a listing (Buy & Sell), a match (Sports), a ride (Rides) or a Lost & Found post. One-to-one. Shown under Plans → Messages, with ride group chats (`rides.chats`). */
+  /** DMs about a listing (Buy & Sell), a match (Sports), a ride (Rides) or a Lost & Found post. One-to-one. Shown under Plans → Messages, with ride and game group chats (`rides.chats`, `sports.chats`). */
   messages: {
     /** My conversations, most recently active first. */
     list(): Promise<Conversation[]>;
@@ -149,27 +149,52 @@ export interface CircleApi {
     send(conversationId: string, text: string): Promise<DmMessage>;
   };
   /**
-   * Sports: an organizer posts a match; others ask to join through a DM with the organizer.
-   * No group chat. The organizer accepts (fills one spot) or declines in that DM.
+   * Sports: an organizer posts a match (a "game"); others ask to join in a private DM with the
+   * organizer, who accepts (fills one spot) or declines there. Works like Rides (decision 34):
+   * every game has a group chat (`MatchChat`) for the organizer and accepted players, nobody else.
+   * A player joins it when accepted and loses it on leaving or being removed. If the organizer
+   * leaves, the player accepted first becomes the organizer; with nobody left, the game is cancelled.
    */
   sports: {
     /** Upcoming matches, recruiting first, full ones last (`compareMatches`). */
     list(): Promise<Match[]>;
+    /** One game (any status). `not_found` if unknown. */
+    get(matchId: string): Promise<Match>;
     create(input: CreateMatchInput): Promise<Match>;
     /**
-     * "I'm in": opens (or reuses) my DM with the organizer and files a join request.
-     * `forbidden` on my own match; `conflict` if it isn't recruiting (use `messageOrganizer`).
-     * Already requested or accepted → just returns the DM.
+     * "I'm in": opens (or reuses) my DM with the current organizer and files a join request.
+     * `forbidden` on my own match or once the organizer removed me; `conflict` if it isn't
+     * recruiting (use `messageOrganizer`). Already requested or accepted → just returns the DM.
      */
     requestToJoin(matchId: string): Promise<{ conversationId: string }>;
     /** Opens (or reuses) my DM with the organizer without asking to join (e.g. the match is full). */
     messageOrganizer(matchId: string): Promise<{ conversationId: string }>;
-    /** Organizer only: requested → accepted (fills a spot; `conflict` if full) or → declined. */
+    /** Organizer only: requested → accepted (fills a spot, joins the group chat; `conflict` if full) or → declined. */
     decideRequest(requestId: string, decision: 'accept' | 'decline'): Promise<void>;
     /** Player only: requested → withdrawn. */
     withdrawRequest(requestId: string): Promise<void>;
+    /**
+     * Organizer only: accepted → removed (final: they can't ask again). Frees the spot (full →
+     * recruiting). `not_found` for anyone else; `conflict` unless accepted and the game hasn't started.
+     */
+    removePlayer(requestId: string): Promise<void>;
+    /**
+     * Leave before the start. A player: accepted → left (frees the spot; full → recruiting). The
+     * organizer: the player accepted first becomes the organizer (or, with nobody else in it, the
+     * game is cancelled), and waiting requests are declined (`declinedBecauseHostLeft`). The guests
+     * the organizer brought stay counted. `conflict` unless I'm in it and it hasn't started.
+     */
+    leave(matchId: string): Promise<void>;
     /** Upcoming matches I organize or was accepted into, soonest first. Shown in Plans. */
     mine(): Promise<Match[]>;
+    /** Group chats I'm in (upcoming games, or ones that started in the last 7 days), latest activity first. */
+    chats(): Promise<MatchChat[]>;
+    /** One group chat. `not_found` unless I'm in it (or the game was cancelled). */
+    chat(matchId: string): Promise<MatchChat>;
+    /** Messages and events, oldest first. Reading marks the chat read for me. */
+    chatMessages(matchId: string): Promise<MatchChatMessage[]>;
+    /** `conflict` once the game is over (`canSend` false). */
+    sendChat(matchId: string, text: string): Promise<MatchChatMessage>;
   };
   /**
    * Lost & Found: anyone posts a lost or found item (anonymous or with their enrollment number;

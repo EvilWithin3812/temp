@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Conversation, RideChat } from '@circle/shared';
+import type { Conversation, MatchChat, RideChat } from '@circle/shared';
 import { mergeInbox } from './inbox';
 
 const dm = (id: string, updatedAt: string, unread = 0): Conversation => ({
@@ -19,5 +19,15 @@ describe('Messages inbox', () => {
     );
     expect(items.map((i) => i.key)).toEqual(['ride:r2', 'dm:a', 'ride:r1', 'dm:b']);
     expect(items.reduce((n, i) => n + i.unread, 0)).toBe(3);
+  });
+
+  it('merges game group chats too, keyed apart from rides', () => {
+    const game: MatchChat = {
+      matchId: 'm3', match: { sport: 'Cricket', startsAt: '2026-11-30T10:00:00Z', playersTotal: 8, playersIn: 5, status: 'recruiting' },
+      members: [], amOrganizer: true, lastMessage: null, unread: 2, updatedAt: '2026-11-29T12:00:00Z', canSend: true,
+    };
+    const items = mergeInbox([dm('a', '2026-11-29T10:00:00Z')], [group('r1', '2026-11-29T09:00:00Z')], [game]);
+    expect(items.map((i) => i.key)).toEqual(['game:m3', 'dm:a', 'ride:r1']);
+    expect(items.reduce((n, i) => n + i.unread, 0)).toBe(2);
   });
 });

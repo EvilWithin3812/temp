@@ -81,3 +81,37 @@ describe('request banner: ride (leaving)', () => {
     expect(rideBanner('rider', ride('open', 'promoted'))?.actions).toEqual([]);
   });
 });
+
+describe('request banner: game (leaving, removed, organizer hand-over)', () => {
+  const NOW = new Date('2026-11-29T10:00:00.000Z');
+  const game = (status: MatchSubject['status'], request: MatchSubject['request'], startsAt = '2026-11-29T13:30:00.000Z'): MatchSubject => ({
+    kind: 'match', id: 'm1', sport: 'Badminton', startsAt, playersTotal: 4, playersIn: 3, status, request,
+  });
+  const gameBanner = (role: 'player' | 'organizer', subject: MatchSubject) => requestBanner({ role, other: { name: 'Aarav' }, subject }, NOW);
+  const req = (status: JoinRequestStatus, extra = {}) => ({ id: 'jr1', status, ...extra });
+
+  it('offers Leave to an accepted player before the start only', () => {
+    expect(gameBanner('player', game('recruiting', req('accepted')))).toEqual({ tone: 'positive', text: "You're in", actions: ['leave'] });
+    expect(gameBanner('player', game('full', req('accepted')))?.actions).toEqual(['leave']);
+    expect(gameBanner('player', game('full', req('accepted'), '2026-11-29T09:00:00.000Z'))?.actions).toEqual([]);
+    expect(gameBanner('player', game('played', req('accepted')))?.actions).toEqual([]);
+  });
+
+  it('words left, removed and the new organizer for a game', () => {
+    expect(gameBanner('player', game('recruiting', req('left')))).toEqual({ tone: 'neutral', text: 'You left this game', actions: ['ask_again'] });
+    expect(gameBanner('player', game('recruiting', req('removed')))).toEqual({ tone: 'neutral', text: 'The organizer removed you from this game', actions: [] });
+    expect(gameBanner('player', game('recruiting', req('promoted')))?.text).toBe("You're the organizer of this game now");
+    expect(gameBanner('organizer', game('recruiting', req('left')))?.text).toBe('Aarav left the game');
+    expect(gameBanner('organizer', game('recruiting', req('removed')))?.text).toBe('You removed Aarav from the game');
+    expect(gameBanner('organizer', game('recruiting', req('promoted')))?.text).toBe('Aarav is now the organizer');
+  });
+
+  it('organizer left while I was waiting: ask the new organizer (while recruiting)', () => {
+    const left = (status: MatchSubject['status']) => game(status, req('declined', { declinedBecauseHostLeft: true }));
+    expect(gameBanner('player', left('recruiting'))).toEqual({
+      tone: 'neutral', text: 'The organizer left. Ask again to join with the new organizer.', actions: ['ask_new_host'],
+    });
+    expect(gameBanner('player', left('full'))?.actions).toEqual([]);
+    expect(gameBanner('organizer', left('recruiting'))?.text).toBe('You left the game before answering Aarav');
+  });
+});

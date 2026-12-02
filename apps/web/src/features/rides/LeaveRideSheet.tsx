@@ -1,6 +1,6 @@
-import { Button, Sheet, useToast } from '../../ui';
+import { useToast } from '../../ui';
+import { ConfirmSheet } from '../groupChat/ConfirmSheet';
 import { useLeaveRide } from './hooks';
-import s from './LeaveRideSheet.module.css';
 
 /** Who is leaving: a rider (their seat goes back to the host) or the host (hands the ride over, or cancels it). */
 export type LeaveRideTarget =
@@ -54,14 +54,14 @@ export function LeaveRideSheet({ target, onClose }: { target: LeaveRideTarget | 
   };
 
   return (
-    <Sheet open title="Leave this ride?" showTitle onClose={onClose}>
-      <p className={s.text}>{text}</p>
-      <div className={s.actions}>
-        <Button block variant="danger" onClick={() => void confirm()} disabled={leave.isPending} aria-busy={leave.isPending}>
-          {target.role === 'host' && !target.nextHost ? 'Leave and cancel ride' : 'Leave ride'}
-        </Button>
-        <Button block variant="secondary" onClick={onClose}>Stay</Button>
-      </div>
-    </Sheet>
+    <ConfirmSheet
+      title="Leave this ride?"
+      text={text}
+      confirmLabel={target.role === 'host' && !target.nextHost ? 'Leave and cancel ride' : 'Leave ride'}
+      cancelLabel="Stay"
+      pending={leave.isPending}
+      onConfirm={() => void confirm()}
+      onClose={onClose}
+    />
   );
 }

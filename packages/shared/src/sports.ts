@@ -3,17 +3,12 @@ import type { Match } from './explore';
 
 /**
  * Join request (shared by sports and rides): requested → accepted / declined / withdrawn.
- * One per (match, player) or (ride, rider).
- * Rides only: an accepted rider can leave before departure (accepted → left), which frees the seat;
- * left → requested (ask again) while the ride is open. Sports never uses `left`.
- * Rides: when the last seat is taken, every other `requested` request is declined automatically.
- * Only the organizer accepts or declines; only the player withdraws (while `requested`).
- * Accepting fills one spot; it's refused (conflict) when the match is no longer recruiting.
- * A player can request again after `declined` or `withdrawn`. Owned by the sports module.
- */
-/**
- * `left`, `removed` and `promoted` are rides only: an accepted rider leaves, is removed by the host,
- * or becomes the host when the host leaves.
+ * One per (match, player) or (ride, rider). Only the organizer (host) accepts or declines; only the
+ * player withdraws (while `requested`). An accepted player can leave before the start (`left`), be
+ * removed by the organizer (`removed`, final: they can't ask again), or become the organizer when
+ * the organizer leaves (`promoted`). After `declined`, `withdrawn`, `left` or `promoted` they can
+ * ask again while the game (ride) takes players. Accepting the last spot makes it full: rides
+ * decline the other waiting requests automatically (`declinedBecauseFull`).
  */
 export const joinRequestStatus = z.enum(['requested', 'accepted', 'declined', 'withdrawn', 'left', 'removed', 'promoted']);
 export type JoinRequestStatus = z.infer<typeof joinRequestStatus>;
@@ -23,7 +18,7 @@ export const joinRequest = z.object({
   status: joinRequestStatus,
   /** True when it was declined automatically because the ride filled up (rides only). */
   declinedBecauseFull: z.boolean().optional(),
-  /** True when it was declined automatically because the host left the ride (rides only). Ask again: it goes to the new host. */
+  /** True when it was declined automatically because the host (organizer) left. Ask again: it goes to the new host. */
   declinedBecauseHostLeft: z.boolean().optional(),
 });
 export type JoinRequest = z.infer<typeof joinRequest>;

@@ -40,6 +40,9 @@ describe('messages view', () => {
       kind: 'ride', id: 'r', direction: 'leaving', destination: 'IGI', departAt: now.toISOString(), seatsTotal: 4, seatsTaken: 2, status, request,
     });
     expect(readOnlyNotice({ canReply: true, subject: ride('open', null) })).toBeNull();
+    const game = { kind: 'match' as const, id: 'm1', sport: 'Badminton' as const, startsAt: '2026-11-29T13:30:00.000Z', playersTotal: 4, playersIn: 3, status: 'recruiting' as const, request: null };
+    expect(readOnlyNotice({ canReply: false, subject: game })).toBe('This game has a new organizer. This chat is read-only now.');
+    expect(readOnlyNotice({ canReply: true, subject: game })).toBeNull();
     expect(readOnlyNotice({ canReply: false, subject: ride('cancelled', null) })).toBe('This ride was cancelled. You can no longer message here.');
     expect(readOnlyNotice({ canReply: false, subject: ride('closed', { id: 's', status: 'declined' }) })).toBe('This ride is closed. Only riders in it can message.');
     expect(readOnlyNotice({ canReply: false, subject: ride('full', { id: 's', status: 'declined' }) })).toBe('This ride is full. Only riders in it can message.');

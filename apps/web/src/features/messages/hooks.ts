@@ -38,7 +38,9 @@ export function useConversation(conversationId: string) {
       const c = await api.messages.get(conversationId);
       if (before !== undefined && before !== subjectKey(c)) {
         void qc.invalidateQueries({ queryKey: qk.matches });
+        void qc.invalidateQueries({ queryKey: ['match'] });
         void qc.invalidateQueries({ queryKey: qk.myMatches });
+        void qc.invalidateQueries({ queryKey: qk.matchChats }); // accepted: a new game group chat in Messages
         void qc.invalidateQueries({ queryKey: qk.rides });
         void qc.invalidateQueries({ queryKey: ['ride'] });
         void qc.invalidateQueries({ queryKey: qk.myRides });

@@ -22,8 +22,13 @@ export const qk = {
   rideChatMessages: (rideId: string) => ['rideChatMessages', rideId] as const,
   listings: ['listings'] as const,
   matches: ['matches'] as const,
+  match: (id: string) => ['match', id] as const,
   /** Upcoming matches I organize or was accepted into (Plans). */
   myMatches: ['myMatches'] as const,
+  /** Game group chats I'm in (Plans → Messages, with the DMs and ride group chats). */
+  matchChats: ['matchChats'] as const,
+  matchChat: (matchId: string) => ['matchChat', matchId] as const,
+  matchChatMessages: (matchId: string) => ['matchChatMessages', matchId] as const,
   lost: ['lost'] as const,
   lostItem: (id: string) => ['lostItem', id] as const,
   myPosts: ['myPosts'] as const,
@@ -31,7 +36,7 @@ export const qk = {
   notificationSettings: ['notificationSettings'] as const,
   /** Posts I saved (You → Saved). */
   savedPosts: ['savedPosts'] as const,
-  /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages, with ride group chats). */
+  /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages, with ride and game group chats). */
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,
   dmMessages: (id: string) => ['dmMessages', id] as const,

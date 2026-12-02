@@ -1,6 +1,6 @@
 import {
   adminActivity, adminOverview, adminPeople, adminSystem, authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, notificationSettings, post, reply,
-  ride, rideChat, rideChatMessage, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
+  matchChat, matchChatMessage, ride, rideChat, rideChatMessage, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
   type CreateReplyInput, type CreateRideInput,
 } from '@circle/shared';
@@ -238,7 +238,14 @@ export function createHttpApi(baseUrl: string): CircleApi {
         request('POST', `/sports/matches/${id(matchId)}/conversation`, stringFields('conversationId')),
       decideRequest: (requestId, decision) => request('POST', `/sports/requests/${id(requestId)}/${decision}`, ignored),
       withdrawRequest: (requestId) => request('POST', `/sports/requests/${id(requestId)}/withdraw`, ignored),
+      get: (matchId) => request('GET', `/sports/matches/${id(matchId)}`, match),
+      removePlayer: (requestId) => request('POST', `/sports/requests/${id(requestId)}/remove`, ignored),
+      leave: (matchId) => request('POST', `/sports/matches/${id(matchId)}/leave`, ignored),
       mine: () => request('GET', '/sports/mine', arrayOf(match)),
+      chats: () => request('GET', '/sports/chats', arrayOf(matchChat)),
+      chat: (matchId) => request('GET', `/sports/matches/${id(matchId)}/chat`, matchChat),
+      chatMessages: (matchId) => request('GET', `/sports/matches/${id(matchId)}/chat/messages`, arrayOf(matchChatMessage)),
+      sendChat: (matchId, text) => request('POST', `/sports/matches/${id(matchId)}/chat/messages`, matchChatMessage, { text }),
     },
     lostFound: {
       list: () => request('GET', '/lost/items', arrayOf(lostItem)),

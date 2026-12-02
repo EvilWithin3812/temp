@@ -198,7 +198,8 @@ describe('HTTP client · Buy & Sell', () => {
 describe('HTTP client · Sports', () => {
   const match = {
     id: 'm1', sport: 'Badminton', startsAt: '2026-11-29T13:30:00.000Z', playersTotal: 4, playersIn: 3, venue: 'Court 2',
-    status: 'recruiting', organizer: { name: 'Aarav' }, isMine: false, myRequest: 'none', conversationId: null,
+    status: 'recruiting', organizer: { name: 'Aarav' }, members: [{ name: 'Aarav', isOrganizer: true, isMe: false }], guests: 2,
+    isMine: false, myRequest: 'none', conversationId: null, inGroupChat: false,
   };
 
   it('lists, creates and loads my matches', async () => {

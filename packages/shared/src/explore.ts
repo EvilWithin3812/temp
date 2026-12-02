@@ -3,7 +3,8 @@ import { enrollmentNumber, publicAuthor } from './authors';
 
 /**
  * My side of a join request (ride seat or match spot). `none` = never asked (or withdrew / left).
- * `removed`: the ride's host removed me (rides only); I can't ask for a seat in that ride again.
+ * `removed`: the ride's host (or the game's organizer) removed me; I can't ask to join that ride
+ * or game again.
  */
 export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined', 'removed']);
 export type MyJoinRequest = z.infer<typeof myJoinRequest>;
@@ -112,11 +113,21 @@ export const SPORTS = [
 
 /**
  * Match ("activity"): recruiting ⇄ full → played; → cancelled. Owned by the sports module.
- * Players join by request: a request the organizer accepts fills one spot (see `./sports`).
+ * Players join by request in a private DM with the organizer: an accepted request fills one spot
+ * and joins the game's group chat (`matchChat.ts`). A player can leave; the organizer can remove a
+ * player (frees the spot). If the organizer leaves, the player accepted first becomes the organizer;
+ * if no accepted player is left, the game is `cancelled` (hidden everywhere).
  */
 export const matchStatus = z.enum(['recruiting', 'full', 'played', 'cancelled']);
 export type MatchStatus = z.infer<typeof matchStatus>;
 
+/**
+ * A person in a game, by first name only. Never an enrollment number or email. Same shape as a
+ * ride member: `isOrganizer` marks the organizer, `requestId` (for "Remove",
+ * `POST /api/sports/requests/:id/remove`) is only sent to the organizer, and only on players.
+ */
+export const matchMember = rideMember;
+export type MatchMember = RideMember;
 
 export const match = z.object({
   id: z.string(),
@@ -130,11 +141,20 @@ export const match = z.object({
   status: matchStatus,
   /** The organizer's first name. Never an enrollment number or email. */
   organizer: z.object({ name: z.string().min(1).max(40) }),
+  /**
+   * Who's playing on the app: the organizer first, then accepted players in the order they were
+   * accepted. First names only. `members[1]` is who becomes the organizer if the organizer leaves.
+   */
+  members: z.array(matchMember),
+  /** Players in without the app: the ones the organizer said they'd bring (`playersIn` counts them). */
+  guests: z.number().int().nonnegative(),
   isMine: z.boolean(),
-  /** Always `none` on my own match. */
+  /** Always `none` on my own match. Withdrawn or left shows as `none`. */
   myRequest: myJoinRequest,
-  /** My DM with the organizer about this match, if one exists (never set on my own match). */
+  /** My DM with the current organizer about this match, if one exists (never set on my own match). */
   conversationId: z.string().nullable(),
+  /** I'm the organizer or an accepted player, so I can open the game's group chat (`/games/:id/chat`). */
+  inGroupChat: z.boolean(),
 });
 export type Match = z.infer<typeof match>;
 

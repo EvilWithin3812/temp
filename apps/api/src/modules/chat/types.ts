@@ -1,9 +1,9 @@
 import type { JoinRequest, Listing, LostItem, Match, Ride } from '@circle/shared';
 
 /**
- * What a DM is about. One conversation per (subject, starter, owner): listing, match and Lost & Found
- * owners never change, so that is one per (subject, starter); a ride's owner (the host) can change,
- * and asking the new host opens a new DM.
+ * What a DM is about. One conversation per (subject, starter, owner): listing and Lost & Found
+ * owners never change, so that is one per (subject, starter); a ride's host and a match's organizer
+ * can change, and asking the new one opens a new DM.
  */
 export type SubjectKind = 'listing' | 'match' | 'ride' | 'lost';
 export interface SubjectRef {
@@ -72,7 +72,10 @@ export interface ListingSubjects {
   } | null>;
 }
 
-/** What chat shows about a match, and the player's request (sports' service satisfies it). */
+/**
+ * What chat shows about a match, the player's request, and whether the DM can still be written in
+ * (sports' service satisfies it; the rule lives there).
+ */
 export interface MatchSubjects {
   getSummary(matchId: string): Promise<{
     id: string;
@@ -81,8 +84,12 @@ export interface MatchSubjects {
     playersTotal: number;
     playersIn: number;
     status: Match['status'];
+    /** The current organizer (never sent). */
+    organizerAuthorId: string;
   } | null>;
   getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
+  /** The DM's owner (`ownerAuthorId`) still organizes the match. A DM with a former organizer is read-only (both sides). */
+  canReply(matchId: string, playerAuthorId: string, ownerAuthorId: string): Promise<boolean>;
 }
 
 /**

@@ -11,3 +11,4 @@ export * from './auth';
 export * from './media';
 export * from './stats';
 export * from './rideChat';
+export * from './matchChat';

@@ -126,7 +126,8 @@ describe('mock Sports: deciding (organizer)', () => {
   });
 
   it('the last spot makes the match full, and it sorts last', async () => {
-    const oneLeft = (rows: MatchRow[]) => rows.map((m) => (m.id === 'm3' ? { ...m, playersIn: 7 } : m));
+    // 6 + Dev (accepted) = 7 of 8.
+    const oneLeft = (rows: MatchRow[]) => rows.map((m) => (m.id === 'm3' ? { ...m, playersAlreadyIn: 6 } : m));
     const api = createMockApi({ signedIn: true, matches: oneLeft });
     await api.sports.decideRequest('jr1', 'accept');
     expect((await matchSubject(api, 'dm2')).subject).toMatchObject({ playersIn: 8, status: 'full' });
@@ -136,7 +137,7 @@ describe('mock Sports: deciding (organizer)', () => {
   });
 
   it('accept is refused once the match is full; decline still works', async () => {
-    const full = (rows: MatchRow[]) => rows.map((m) => (m.id === 'm3' ? { ...m, playersIn: 8, status: 'full' as const } : m));
+    const full = (rows: MatchRow[]) => rows.map((m) => (m.id === 'm3' ? { ...m, playersAlreadyIn: 7, status: 'full' as const } : m));
     const api = createMockApi({ signedIn: true, matches: full });
     await expect(api.sports.decideRequest('jr1', 'accept')).rejects.toMatchObject({ code: 'conflict' });
     await api.sports.decideRequest('jr1', 'decline');

@@ -201,6 +201,11 @@ describe('privacy', () => {
     const spot = async (cid: string) => (await h.get(`/api/messages/${cid}`, KABIR)).body.subject.request.id as string;
     await h.post(`/api/sports/requests/${await spot(matchDms[0]!)}/accept`, KABIR);
     await h.post(`/api/sports/requests/${await spot(matchDms[1]!)}/decline`, KABIR);
+    const match2 = await h.post('/api/sports/matches', AARAV, matchInput(h));
+    const m2cid = (await h.post(`/api/sports/matches/${match2.body.id}/requests`, RIYA)).body.conversationId as string;
+    const m2spot = (await h.get(`/api/messages/${m2cid}`, AARAV)).body.subject.request.id as string;
+    await h.post(`/api/sports/requests/${m2spot}/accept`, AARAV);
+    expect((await h.post(`/api/sports/requests/${m2spot}/remove`, AARAV)).status).toBe(204); // match_removed
     const when = h.clock.now().toISOString();
     const found = await h.post('/api/lost/items', KABIR, { kind: 'found', what: 'Blue bottle', where: 'Library', when, checkQuestion: 'Colour of the lid?', anonymous: false });
     await h.post(`/api/lost/items/${found.body.id}/conversation`, RIYA, { answer: 'Red, ask Riya Kapoor' });

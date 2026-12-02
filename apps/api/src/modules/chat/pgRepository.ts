@@ -44,12 +44,13 @@ const SUBJECT_COLUMN: Record<SubjectKind, 'listing_id' | 'match_id' | 'ride_id' 
 const M_COLUMNS = 'id, conversation_id, sender_author_id, text, sent_at';
 
 /**
- * Each kind's partial unique index (migrations 003, 004, 005, 018): one DM per (subject, starter), and
- * for rides per (ride, rider, host), since a ride's host can change.
+ * Each kind's partial unique index (migrations 003, 004, 005, 018, 019): one DM per (subject,
+ * starter), and for rides and matches per (subject, starter, owner), since a ride's host and a
+ * match's organizer can change.
  */
 const CONFLICT_TARGET: Record<SubjectKind, string> = {
   listing: '(listing_id, starter_author_id) WHERE listing_id IS NOT NULL',
-  match: '(match_id, starter_author_id) WHERE match_id IS NOT NULL',
+  match: '(match_id, starter_author_id, owner_author_id) WHERE match_id IS NOT NULL',
   ride: '(ride_id, starter_author_id, owner_author_id) WHERE ride_id IS NOT NULL',
   lost: '(lost_item_id, starter_author_id) WHERE lost_item_id IS NOT NULL',
 };
