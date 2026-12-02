@@ -1,7 +1,7 @@
 import type {
-  ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, DmMessage, Listing, LostItem, Match, Me, Notification, PendingDetails, Post,
-  Reply, Ride, TopicId, Visibility,
+  AdminActivity, AdminOverview, AdminPeople, AdminPeopleQuery, AdminRange, AdminSystem, ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
+  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MediaPurpose, MediaReady, Me,
+  Notification, NotificationSettings, PendingDetails, Post, Reply, Ride, FlairId, VisibilityPatch,
 } from '@circle/shared';
 
 export type { ConfirmDetailsInput, PendingDetails } from '@circle/shared';
@@ -19,9 +19,8 @@ export type MicrosoftSignIn =
   | { kind: 'redirect'; url: string }
   | { kind: 'simulated'; pick(account: string): Promise<SignInResult> };
 
-export type FeedQuery = { topic: TopicId | 'all'; q?: string };
-export type ReplySort = 'top' | 'newest';
-export type PostAction = 'save' | 'show_less' | 'block' | 'report';
+export type FeedQuery = { sort: FeedSort; flair: FlairId | 'all'; q?: string };
+export type { ReplySort } from '@circle/shared';
 
 /**
  * The whole client ↔ server contract. Screens never call this directly: they use the hooks in
@@ -39,20 +38,47 @@ export interface CircleApi {
     /** Ends every session of this account, on every device. */
     signOutEverywhere(): Promise<void>;
   };
+  /**
+   * The community feed: posts (backend `feed` module), polls (`polls`) and replies (`threads`).
+   */
   feed: {
-    list(query: FeedQuery): Promise<Post[]>;
+    /** One page (20) in Hot or New order. Pass the last page's `nextCursor` to get the next one. */
+    list(query: FeedQuery, cursor?: string): Promise<FeedPage>;
+    /** `not_found` once removed. */
     get(postId: string): Promise<Post>;
+    /** Staff and faculty always post anonymously (the server enforces it). `rate_limited` past 5 an hour. */
     create(input: CreatePostInput): Promise<Post>;
-    toggleUpvote(postId: string): Promise<Post>;
+    /** Upvote on or off (idempotent: setting the same value twice changes nothing). `rate_limited` past 300 an hour. */
+    setUpvote(postId: string, upvoted: boolean): Promise<Post>;
+    /** Save on or off for my Saved list (idempotent). */
+    setSaved(postId: string, saved: boolean): Promise<Post>;
+    /** Author only (`forbidden` otherwise): published → removed, gone for everyone. */
+    remove(postId: string): Promise<void>;
+    /** Posts I saved, most recently saved first (removed posts left out). */
+    saved(): Promise<Post[]>;
+    /** My own posts, newest first. Only I can see which anonymous posts are mine. */
+    mine(): Promise<Post[]>;
+    /** "New posts ↑": published posts newer than `since` (ISO), same flair filter as the feed. */
+    newCount(query: Pick<FeedQuery, 'flair'>, since: string): Promise<number>;
+    /** Polls: one vote, final (`conflict` if I already voted or the poll closed). Returns the post with results. */
     vote(postId: string, optionId: string): Promise<Post>;
-    act(postId: string, action: PostAction): Promise<void>;
+    /** Replies (backend `threads` module). Top-level replies in `sort` order; children oldest first. */
     replies(postId: string, sort: ReplySort): Promise<Reply[]>;
-    reply(input: CreateReplyInput): Promise<Reply>;
-    toggleReplyUpvote(postId: string, replyId: string): Promise<Reply>;
-    reportReply(postId: string, replyId: string): Promise<void>;
+    /** Staff and faculty always anonymous. `rate_limited` past 60 an hour. */
+    reply(postId: string, input: CreateReplyInput): Promise<Reply>;
+    /** Upvote on or off (idempotent). Shares the 300-an-hour upvote budget with posts. */
+    setReplyUpvote(postId: string, replyId: string, upvoted: boolean): Promise<Reply>;
+    /** Author only (`forbidden` otherwise): the reply shows "deleted"; replies under it stay. */
+    removeReply(postId: string, replyId: string): Promise<void>;
   };
+  /**
+   * The Feed bell (backend `notifications` module): replies, upvotes, my polls ending, messages,
+   * ride and match requests and decisions, Lost & Found replies. Items are deleted after 7 days.
+   */
   notifications: {
+    /** Newest first, at most 50. */
     list(): Promise<Notification[]>;
+    /** unread → read for all of mine (the bell was opened). */
     markAllRead(): Promise<void>;
   };
   /**
@@ -149,9 +175,39 @@ export interface CircleApi {
      */
     contact(itemId: string, answer?: string): Promise<{ conversationId: string }>;
   };
+  /**
+   * Photo and video uploads (backend `media` module, `@circle/shared` → media). Attach ready
+   * photos as `photoIds` (posts, listings), or a video and its cover photo as `video` (posts).
+   */
+  media: {
+    /**
+     * Uploads one file made on the phone: a JPEG from `lib/shrinkPhoto` (a photo), or an MP4 from
+     * `lib/prepareVideo` (a video, `purpose` 'post' only; the kind follows the blob's type). Asks
+     * for an upload link, sends the file there, then has the API check and clean it. `onProgress`
+     * gets 0–1 while the file is sent. `invalid` if too big, `rate_limited` past the daily limit.
+     */
+    upload(file: Blob, purpose: MediaPurpose, onProgress?: (fraction: number) => void): Promise<MediaReady>;
+  };
+  /** The signed-in account's own settings (You). */
   me: {
-    updateVisibility(patch: Partial<Visibility>): Promise<Me>;
-    myPosts(): Promise<Post[]>;
+    /** PUT /me/visibility: what plan members see. Returns the updated account. */
+    updateVisibility(patch: VisibilityPatch): Promise<Me>;
+    /** GET /me/notification-settings: which bell kinds are on (all on by default). */
+    notificationSettings(): Promise<NotificationSettings>;
+    /** PUT /me/notification-settings with any subset of the switches; returns all of them. A switched-off kind is never created. */
+    updateNotificationSettings(patch: Partial<NotificationSettings>): Promise<NotificationSettings>;
+  };
+  /**
+   * The private admin page (`/admin`, `@circle/shared` → stats). Read-only. For anyone who isn't an
+   * admin (or isn't signed in) every call fails with `not_found`, exactly like an unknown address.
+   */
+  admin: {
+    overview(range: AdminRange): Promise<AdminOverview>;
+    /** One page of the accounts list (dates only, never times) plus the people counts. */
+    people(query: AdminPeopleQuery): Promise<AdminPeople>;
+    activity(range: AdminRange): Promise<AdminActivity>;
+    /** AWS and database numbers (the server caches them 5 minutes). */
+    system(): Promise<AdminSystem>;
   };
 }
 

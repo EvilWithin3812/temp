@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { feedHeading, parseTopic } from './feedParams';
+import { feedHeading, parseFlair, parseSort } from './feedParams';
 
 describe('feed params', () => {
-  it('accepts known topics only', () => {
-    expect(parseTopic('food')).toBe('food');
-    expect(parseTopic('nope')).toBe('all');
-    expect(parseTopic(null)).toBe('all');
+  it('accepts known flairs only', () => {
+    expect(parseFlair('food')).toBe('food');
+    expect(parseFlair('nope')).toBe('all');
+    expect(parseFlair(null)).toBe('all');
   });
-  it('names the heading after the topic', () => {
-    expect(feedHeading('all')).toEqual({ title: 'Campus', sub: 'Everything · newest first' });
-    expect(feedHeading('hostel')).toEqual({ title: 'Hostel life', sub: 'Showing hostel life' });
+  it('defaults to Hot', () => {
+    expect(parseSort('new')).toBe('new');
+    expect(parseSort(null)).toBe('hot');
+    expect(parseSort('top')).toBe('hot');
+  });
+  it('names the heading after the flair', () => {
+    expect(feedHeading('all')).toEqual({ title: 'Campus', sub: 'Everything' });
+    expect(feedHeading('hostel')).toEqual({ title: 'Hostel', sub: 'Showing hostel' });
   });
 });

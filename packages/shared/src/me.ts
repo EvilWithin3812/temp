@@ -18,12 +18,14 @@ export const me = z.object({
   year: z.number().int().min(1).max(6).nullable(),
   maskedEmail: z.string(),
   visibility: z.object({
-    photo: z.boolean(),
     course: z.boolean(),
     year: z.boolean(),
     interests: z.boolean(),
   }),
-  blockedCount: z.number().int().nonnegative(),
 });
 export type Me = z.infer<typeof me>;
 export type Visibility = Me['visibility'];
+
+/** PUT /api/me/visibility: any subset of the switches → the updated `Me`. */
+export const visibilityPatch = me.shape.visibility.partial();
+export type VisibilityPatch = z.infer<typeof visibilityPatch>;

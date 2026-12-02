@@ -14,11 +14,30 @@ describe('config', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       PUBLIC_ORIGIN: 'http://localhost:5173',
-      REDIS_URL: 'redis://localhost:6379',
       AUTH_MODE: 'off',
+      DB_POOL_MAX: 10,
+      ORIGIN_VERIFY_SECRET: undefined,
       MICROSOFT_CLIENT_ID: undefined,
       MICROSOFT_CLIENT_SECRET: undefined,
+      MEDIA_BUCKET: undefined,
+      MEDIA_DIR: undefined,
+      ADMIN_ACCOUNT_IDS: [],
+      STATS_FUNCTION_NAME: undefined,
+      STATS_DISTRIBUTION_ID: undefined,
+      STATS_ALARM_PREFIX: undefined,
     });
+  });
+
+  it('reads the admin list: comma-separated account ids, empty means nobody', () => {
+    const a = '0b9f6a5e-3c1d-4e2f-8a7b-1c2d3e4f5a6b';
+    const b = '1c0a7b6f-4d2e-4f3a-9b8c-2d3e4f5a6b7c';
+    expect(loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: ` ${a}, ${b} ,` }).ADMIN_ACCOUNT_IDS).toEqual([a, b]);
+    expect(loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: '' }).ADMIN_ACCOUNT_IDS).toEqual([]);
+  });
+
+  it('refuses an admin list with something that is not an account id, without echoing it', () => {
+    expect(() => loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: 'E23CSEU2281' })).toThrow(/ADMIN_ACCOUNT_IDS/);
+    expect(() => loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: 'E23CSEU2281' })).not.toThrow(/E23CSEU2281/);
   });
 
   it('reads the environment', () => {
@@ -40,9 +59,36 @@ describe('config', () => {
     expect(c.MICROSOFT_CLIENT_SECRET).toBeUndefined();
   });
 
+  const PROD = {
+    ...REQUIRED,
+    NODE_ENV: 'production',
+    PUBLIC_ORIGIN: 'https://circle.example',
+    ORIGIN_VERIFY_SECRET: 's',
+    MEDIA_BUCKET: 'circle-media',
+  };
+
   it('refuses AUTH_MODE=dev in production', () => {
-    expect(() => loadConfig({ ...REQUIRED, AUTH_MODE: 'dev', NODE_ENV: 'production' })).toThrow(/AUTH_MODE=dev/);
-    expect(loadConfig({ ...REQUIRED, AUTH_MODE: 'off', NODE_ENV: 'production' }).AUTH_MODE).toBe('off');
+    expect(() => loadConfig({ ...PROD, AUTH_MODE: 'dev' })).toThrow(/AUTH_MODE=dev/);
+    expect(loadConfig({ ...PROD, AUTH_MODE: 'off' }).AUTH_MODE).toBe('off');
+  });
+
+  it('in production, needs the CloudFront secret and an https origin, but not the owner database URL', () => {
+    const { DATABASE_URL: _owner, ...appOnly } = PROD;
+    expect(loadConfig(appOnly).DATABASE_URL).toBeUndefined();
+    expect(() => loadConfig({ ...PROD, ORIGIN_VERIFY_SECRET: '' })).toThrow(/ORIGIN_VERIFY_SECRET/);
+    expect(() => loadConfig({ ...PROD, PUBLIC_ORIGIN: 'http://circle.example' })).toThrow(/PUBLIC_ORIGIN/);
+  });
+
+  it('in production, stores photos in S3 (MEDIA_BUCKET required); elsewhere it is optional', () => {
+    expect(loadConfig(PROD).MEDIA_BUCKET).toBe('circle-media');
+    expect(() => loadConfig({ ...PROD, MEDIA_BUCKET: '' })).toThrow(/MEDIA_BUCKET is required/);
+    const local = loadConfig({ ...REQUIRED, MEDIA_DIR: '/tmp/m' });
+    expect(local.MEDIA_BUCKET).toBeUndefined();
+    expect(local.MEDIA_DIR).toBe('/tmp/m');
+  });
+
+  it('reads the pool size', () => {
+    expect(loadConfig({ ...REQUIRED, DB_POOL_MAX: '2' }).DB_POOL_MAX).toBe(2);
   });
 
   it('rejects unknown auth modes', () => {
@@ -56,7 +102,6 @@ describe('config', () => {
     } catch (err) {
       message = (err as Error).message;
     }
-    expect(message).toMatch(/DATABASE_URL/);
     expect(message).toMatch(/CONTENT_DATABASE_URL/);
     expect(message).toMatch(/PUBLIC_ORIGIN/);
     expect(message).not.toContain('secret-password');

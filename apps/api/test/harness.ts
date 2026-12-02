@@ -1,20 +1,23 @@
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { Writable } from 'node:stream';
 import type { Express } from 'express';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import type { AuthMode } from '../src/config';
-import { createPgRepositories, createServices } from '../src/container';
+import { createPgExpiringStores, createPgRepositories, createServices } from '../src/container';
 import { createPool } from '../src/db/pool';
 import { createLogger } from '../src/log';
+import { createDiskObjectStore } from '../src/modules/media';
 import { BENNETT_TENANT_ID, createMicrosoftClient, MICROSOFT_ISSUER } from '../src/modules/auth/microsoft';
-import { createRedis } from '../src/redis';
 import { testEnv } from './env';
 
 export const PUBLIC_ORIGIN = 'http://localhost:5173';
 export const CLIENT_ID = 'test-client-id';
-/** Fixed clock: Nov 2026, so batch 2023 is in year 4. */
+/** The clock's start (and where `reset()` puts it back): Nov 2026, so batch 2023 is in year 4. */
 export const NOW = new Date('2026-11-15T10:00:00Z');
 
 export const STUDENT = { oid: 'oid-student-0001', preferred_username: 'E23CSEU2281@bennett.edu.in', name: 'Ansh Kumar Sonkar' };
@@ -78,8 +81,9 @@ export function setCookieLine(res: request.Response, name: string): string | und
 }
 
 /**
- * The real app on Postgres (circle_identity and circle_content pools) and Redis, with a fake
- * Microsoft. `microsoft: false` builds it as if MICROSOFT_CLIENT_ID/SECRET were not set.
+ * The real app on Postgres (circle_identity and circle_content pools), with a fake Microsoft and
+ * a clock that stays at NOW unless a test moves it. `microsoft: false` builds it as if
+ * MICROSOFT_CLIENT_ID/SECRET were not set.
  */
 export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boolean } = {}) {
   const logLines: string[] = [];
@@ -93,19 +97,30 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
   const identityPool = createPool(testEnv.identityDatabaseUrl);
   const contentPool = createPool(testEnv.contentDatabaseUrl);
   const ownerPool = createPool(testEnv.databaseUrl);
-  const redis = createRedis(testEnv.redisUrl);
+  let nowMs = NOW.getTime();
+  const clock = {
+    now: () => new Date(nowMs),
+    advance(ms: number) {
+      nowMs += ms;
+    },
+  };
+  const stores = createPgExpiringStores(identityPool, clock.now);
   const ms = await createFakeMicrosoft();
   const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'off' } as const;
   const repos = createPgRepositories({ identity: identityPool, content: contentPool });
+  // Photos as on localhost: files in a temp folder, the dev upload route and `/media/*`.
+  const mediaDir = mkdtempSync(path.join(tmpdir(), 'circle-media-'));
+  const objects = createDiskObjectStore(mediaDir, clock.now);
   const services = createServices({
     repos,
-    redis,
+    stores,
     microsoft: opts.microsoft === false ? null : ms.client,
     config,
+    objects,
     log,
-    now: () => NOW,
+    now: clock.now,
   });
-  const app: Express = createApp({ config, services, redis, log });
+  const app: Express = createApp({ config, services, rateLimits: stores.rateLimits, localMedia: objects, log });
 
   /** GET /api/auth/microsoft/start, returning what the browser and Microsoft would see. */
   async function start() {
@@ -151,11 +166,19 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
 
   return {
     app,
+    /** The app's logger (lines land in `logLines`), for building a variant app in a test. */
+    log,
+    /** The app's config, likewise. */
+    config,
     ms,
-    redis,
+    clock,
+    stores,
+    identityPool,
     ownerPool,
     repos,
     services,
+    /** The temp folder photos are stored in. */
+    mediaDir,
     accounts: services.accounts,
     auth: services.auth,
     logLines,
@@ -169,16 +192,23 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
     signUpActive,
     async reset() {
       await ownerPool.query(
-        `TRUNCATE content.dm_reads, content.dm_messages, content.dm_conversations, content.listings,
+        `TRUNCATE content.post_media, content.listing_photos, content.media,
+                  content.dm_reads, content.dm_messages, content.dm_conversations, content.listings,
                   content.match_requests, content.matches, content.ride_requests, content.rides,
-                  content.lost_item_photos, content.lost_items,
-                  identity.author_links, identity.accounts`,
+                  content.lost_item_photos, content.lost_items, content.notifications, content.notification_settings,
+                  content.poll_votes, content.poll_options, content.polls,
+                  content.reply_upvotes, content.replies,
+                  content.post_saves, content.post_upvotes, content.posts,
+                  identity.sessions, identity.sign_in_flows, identity.rate_limits,
+                  identity.account_days, identity.admin_visits,
+                  identity.author_links, identity.accounts, stats.counts`,
       );
-      await redis.flushdb();
+      nowMs = NOW.getTime();
       logLines.length = 0;
     },
     async close() {
-      await Promise.all([identityPool.end(), contentPool.end(), ownerPool.end(), redis.quit()]);
+      await Promise.all([identityPool.end(), contentPool.end(), ownerPool.end()]);
+      rmSync(mediaDir, { recursive: true, force: true });
     },
   };
 }

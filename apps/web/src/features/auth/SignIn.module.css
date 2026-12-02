@@ -7,7 +7,6 @@
 .top { height: 44px; display: flex; align-items: center; justify-content: space-between; }
 .back { margin-left: -10px; }
 .logo { margin-left: -10px; }
-.prototype { font-size: 11px; color: var(--muted); }
 
 .step { flex: 1; display: flex; flex-direction: column; }
 .grow { flex: 1; min-height: 24px; }
@@ -15,6 +14,20 @@
 .hero {
   margin: 88px 0 0; font-family: var(--font-display); font-size: 48px; line-height: 50px;
   font-weight: 600; letter-spacing: -0.045em;
+}
+.how {
+  align-self: center; margin: 0 0 14px; min-height: var(--touch); padding: 0 8px; font-size: 14px; font-weight: 500;
+  color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #c9c7c0;
+}
+.promises { list-style: none; margin: 32px 0 0; padding: 0; border-top: 1px solid var(--hairline); }
+.promise {
+  display: flex; align-items: center; gap: 14px; padding: 14px 2px; border-bottom: 1px solid var(--hairline);
+  font-size: 15px; line-height: 20px; color: var(--ink); letter-spacing: -0.005em;
+}
+.promise svg { flex: none; color: var(--ink-2); }
+.howList {
+  margin: 4px 0 20px; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 12px;
+  font-size: 15px; line-height: 22px; color: var(--ink-2);
 }
 .title {
   margin: 40px 0 0; font-family: var(--font-display); font-size: 36px; line-height: 40px;

@@ -17,11 +17,24 @@ describe('Sign in', () => {
   it('signs in with a university Microsoft account and lands on the feed', async () => {
     const { user, router, api } = renderApp({ path: '/sign-in', signedIn: false });
     expect(await screen.findByRole('heading', { name: /Where campus\s*actually talks\./ })).toBeInTheDocument();
-    expect(screen.getByText('Prototype · sign-in simulated')).toBeInTheDocument();
+    expect(screen.queryByText(/Prototype/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Currently for Bennett accounts only/)).toBeInTheDocument();
+    const promises = screen.getByRole('list', { name: 'Your privacy' });
+    expect(within(promises).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Anonymous by default', 'Not even we can see who posted', 'Every student is verified',
+    ]);
+    expect(within(promises).getAllByRole('listitem')[2]!.querySelector('svg')).toHaveAttribute('data-icon', 'shieldCheck');
+    await user.click(screen.getByRole('button', { name: 'How anonymity works' }));
+    const how = screen.getByRole('dialog', { name: 'How anonymity works' });
+    expect(within(how).getByText(/not other students, not the university, not us/)).toBeInTheDocument();
+    expect(within(how).getByText(/Photos and videos have their location removed/)).toBeInTheDocument();
+    expect(how.textContent).not.toMatch(/staff|faculty/i);
+    expect(within(how).getByText(/can still give you away/)).toBeInTheDocument();
+    await user.click(within(how).getByRole('button', { name: 'Got it' }));
 
     await user.click(screen.getByRole('button', { name: 'Continue with Microsoft' }));
     const picker = screen.getByRole('dialog', { name: 'Pick an account' });
-    expect(within(picker).getByText('Microsoft sign-in · simulated')).toBeInTheDocument();
+    expect(within(picker).getByText('Microsoft sign-in · test accounts')).toBeInTheDocument();
     await user.click(within(picker).getByRole('button', { name: /e23bbau0107@bennett\.edu\.in/ }));
 
     expect(await screen.findByRole('heading', { name: /Check your details\./ })).toBeInTheDocument();
@@ -61,12 +74,11 @@ describe('Sign in', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('redirects to the API for Microsoft sign-in, without the prototype label', async () => {
+  it('redirects to the API for Microsoft sign-in', async () => {
     const { user } = renderApp({ path: '/sign-in', api: redirectApi() });
     await user.click(await screen.findByRole('button', { name: 'Continue with Microsoft' }));
     expect(navigateAway).toHaveBeenCalledWith(START_URL);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText('Prototype · sign-in simulated')).not.toBeInTheDocument();
   });
 
   it('goes straight to "Check your details." when the account is pending after the redirect back', async () => {
@@ -98,7 +110,7 @@ describe('Sign in · dev "Testing as" (live API in AUTH_MODE=dev)', () => {
   const kabir: Me = {
     kind: 'student', firstName: 'Kabir', fullName: 'Kabir Malhotra', enrollment: 'E23BBAU0107', course: 'BBA (Hons)', year: 4,
     maskedEmail: 'e••••••@bennett.edu.in',
-    visibility: { photo: true, course: true, year: true, interests: false }, blockedCount: 0,
+    visibility: { course: true, year: true, interests: false },
   };
   /** Like the dev API: no session, but X-Dev-User (the picked dev user) makes `/auth/session` active. */
   const devApi = () =>

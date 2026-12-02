@@ -1,52 +1,67 @@
+import { useState } from 'react';
 import type { Post } from '@circle/shared';
-import type { PostAction } from '../../api';
-import { ActionList, Sheet, useToast } from '../../ui';
-import { usePostAction } from './hooks';
+import { ActionList, Button, Sheet, useToast } from '../../ui';
+import { feedErrorText } from './feedErrors';
+import { useRemovePost } from './hooks';
+import s from './PostMenu.module.css';
 
-const TOASTS: Record<PostAction, string> = {
-  save: 'Saved',
-  show_less: "You'll see less like this",
-  block: 'Blocked. Undo in You › Privacy.',
-  report: "Reported. Moderators won't see who posted it.",
-};
+const FAILED = "That didn't work. Try again.";
 
 interface PostMenuProps {
   post: Post | null;
   onClose: () => void;
-  /** Called after an action that removes the post from your feed (everything but Save). */
-  onRemoved?: (action: PostAction) => void;
+  /** Called after I delete my own post (e.g. the thread goes back to the feed). */
+  onRemoved?: () => void;
 }
 
-/** The ••• menu: Save, Show less, Block, Report. Blocking is silent; reports carry no identity. */
+/**
+ * The ••• menu, on my own posts only: Delete post (Save is the bookmark on the card). Deleting asks
+ * first, in its own sheet (the menu closes, the confirm step keeps the post).
+ */
 export function PostMenu({ post, onClose, onRemoved }: PostMenuProps) {
-  const act = usePostAction();
+  const remove = useRemovePost();
   const toast = useToast();
+  const [confirming, setConfirming] = useState<Post | null>(null);
+  const closeConfirm = () => setConfirming(null);
 
-  const run = (action: PostAction) => {
-    if (!post) return;
+  const askToDelete = (target: Post) => {
     onClose();
-    act.mutate(
-      { postId: post.id, action },
-      {
-        onSuccess: () => {
-          toast(TOASTS[action]);
-          if (action !== 'save') onRemoved?.(action);
-        },
-        onError: () => toast("That didn't work. Try again."),
+    setConfirming(target);
+  };
+
+  const confirmDelete = () => {
+    if (!confirming) return;
+    remove.mutate(confirming.id, {
+      onSuccess: () => {
+        toast('Post deleted');
+        onRemoved?.();
       },
-    );
+      onError: (err) => toast(feedErrorText(err, FAILED)),
+      onSettled: closeConfirm,
+    });
   };
 
   return (
-    <Sheet open={post !== null} title="Post options" onClose={onClose}>
-      <ActionList
-        items={[
-          { key: 'save', label: 'Save for later', onSelect: () => run('save') },
-          { key: 'less', label: 'Show me less of this', onSelect: () => run('show_less') },
-          { key: 'block', label: 'Block author', hint: "They won't know. You still won't see who they are.", onSelect: () => run('block') },
-          { key: 'report', label: 'Report', danger: true, onSelect: () => run('report') },
-        ]}
-      />
-    </Sheet>
+    <>
+      <Sheet open={post !== null} title="Post options" onClose={onClose}>
+        {post && (
+          <ActionList
+            items={[
+              ...(post.isMine ? [{ key: 'delete', label: 'Delete post', danger: true, onSelect: () => askToDelete(post) }] : []),
+            ]}
+          />
+        )}
+      </Sheet>
+
+      <Sheet open={confirming !== null} title="Delete this post?" showTitle onClose={closeConfirm}>
+        <p className={s.text}>It's gone for everyone. Replies stay.</p>
+        <div className={s.actions}>
+          <Button block variant="danger" onClick={confirmDelete} disabled={remove.isPending} aria-busy={remove.isPending}>
+            Delete
+          </Button>
+          <Button block variant="secondary" onClick={closeConfirm}>Cancel</Button>
+        </div>
+      </Sheet>
+    </>
   );
 }

@@ -1,12 +1,14 @@
 import {
-  compareMatches, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, sendDmInput, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
-  type JoinRequest, type Listing, type LostItem, type Match, type Me, type Post, type PublicAuthor, type Reply, type Ride,
+  compareMatches, FEED_LIMITS, FEED_PAGE_SIZE, hotScore, isListingVisible, isLostItemVisible, lostItemStatusAt, MATCH_LIST_GRACE_MS, MY_LISTS_MAX, DEFAULT_NOTIFICATION_SETTINGS, NOTIFICATION_GROUPS, NOTIFICATION_TTL_DAYS, NOTIFICATIONS_MAX, PHOTO_MAX_BYTES, PHOTOS_PER_DAY, sendDmInput, VIDEO_MAX_BYTES, VIDEO_MAX_SEC, VIDEOS_PER_DAY, UNIVERSITY_DOMAIN, type Conversation, type DmMessage,
+  type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type MediaPurpose, type Me, type Notification, type NotificationGroup, type NotificationKind, type NotificationSettings, type PollView, type Post, type PublicAuthor, type Reply,
+  type ReplySort, type Ride,
 } from '@circle/shared';
+import { createMockAdmin } from './admin';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
   IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedJoinRequests, seedListings, seedLostItems, seedMatches,
-  seedNotifications, seedPosts, seedReplies, seedRides, seedSeatRequests,
-  type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type PostRow, type ReplyRow,
+  seedNotificationSamples, seedPosts, seedReplies, seedRides, seedSeatRequests,
+  type ConversationRow, type DmRow, type JoinRequestRow, type LostRow, type MatchRow, type NotificationRow, type NotificationSubject, type PostRow, type ReplyRow,
   type RideRow, type SeatRequestRow,
 } from './seed';
 
@@ -34,7 +36,52 @@ interface MockOptions {
   seatRequests?: (seeded: SeatRequestRow[]) => SeatRequestRow[];
   /** Tests: adjust the seeded DMs (e.g. another rider's DM about my ride). */
   conversations?: (seeded: ConversationRow[]) => ConversationRow[];
+  /** Tests: adjust the seeded feed posts (e.g. add enough to fill two pages without the post limit). */
+  posts?: (seeded: PostRow[]) => PostRow[];
+  /** Tests: adjust the seeded replies (e.g. someone else answering my post). Their notifications follow. */
+  replies?: (seeded: ReplyRow[]) => ReplyRow[];
+  /** Tests: adjust the signed-in account (e.g. make it staff). */
+  me?: (signedIn: Me) => Me;
+  /** Length reported for uploaded videos when the browser can't read it from the file (jsdom). Default 15 s. */
+  videoDurationSec?: number;
 }
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** An uploaded photo or video (the backend's `media_uploads`): usable once, by its uploader, for its purpose. */
+interface MediaRow {
+  kind: 'photo' | 'video';
+  purpose: MediaPurpose;
+  url: string;
+  used: boolean;
+  /** Videos only. */
+  durationSec?: number;
+}
+
+/** Bell titles: they name the kind, never who did it. */
+const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
+  reply_to_post: 'New reply on your post',
+  reply_to_reply: 'New reply to your reply',
+  poll_ended: 'Your poll ended',
+  post_upvoted: 'Your post got an upvote',
+  reply_upvoted: 'Your reply got an upvote',
+  dm_message: 'New message',
+  ride_request: 'Someone asked for a seat',
+  ride_accepted: 'You got a seat',
+  ride_declined: 'Your seat request was declined',
+  match_request: 'Someone wants to join your game',
+  match_accepted: "You're in the game",
+  match_declined: 'Your request to join was declined',
+  lost_claim: 'Someone replied to your Lost & Found post',
+};
+/** Which You → Notifications switch covers each kind. */
+const GROUP_OF_KIND = Object.fromEntries(
+  Object.entries(NOTIFICATION_GROUPS).flatMap(([group, kinds]) => kinds.map((k) => [k, group])),
+) as Record<NotificationKind, NotificationGroup>;
+const NOTIFICATION_TTL_MS = NOTIFICATION_TTL_DAYS * 24 * 60 * 60 * 1000;
+/** How much of the post a bell item quotes. */
+const NOTIFICATION_BODY_CHARS = 80;
 
 /**
  * In-browser mock of the Circle API. Lives in the web app only, never in backend code.
@@ -47,19 +94,31 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   const now = options.now ?? (() => new Date());
 
   const db = {
-    posts: seedPosts(),
-    replies: seedReplies(),
+    posts: options.posts ? options.posts(seedPosts()) : seedPosts(),
+    replies: options.replies ? options.replies(seedReplies()) : seedReplies(),
     rides: options.rides ? options.rides(seedRides()) : seedRides(),
     seatRequests: options.seatRequests ? options.seatRequests(seedSeatRequests()) : seedSeatRequests(),
     listings: seedListings(),
     matches: options.matches ? options.matches(seedMatches()) : seedMatches(),
     joinRequests: options.joinRequests ? options.joinRequests(seedJoinRequests()) : seedJoinRequests(),
     lost: seedLostItems(),
-    notifications: seedNotifications(),
+    /** Every person's bell items; only mine are ever listed (the mock has one signed-in person). */
+    notifications: [] as NotificationRow[],
+    /** My You → Notifications switches. */
+    notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS } as NotificationSettings,
     conversations: options.conversations ? options.conversations(seedConversations()) : seedConversations(),
     dms: seedDms(),
-    hiddenPostIds: new Set<string>(),
-    savedPostIds: new Set<string>(),
+    /** My saved post ids, most recently saved first. */
+    savedPostIds: [] as string[],
+    /** When I posted, replied or upvoted (ms), for the per-account limits. Post and reply upvotes share one budget. */
+    postTimes: [] as number[],
+    replyTimes: [] as number[],
+    upvoteTimes: [] as number[],
+    /** When I uploaded photos and videos (ms), for the daily limits. */
+    photoTimes: [] as number[],
+    videoTimes: [] as number[],
+    /** Uploaded photos by media id (the mock has one signed-in person, so they're all mine). */
+    media: new Map<string, MediaRow>(),
     pending: null as PendingDetails | null,
     me: null as Me | null,
   };
@@ -82,10 +141,9 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     course: self.course,
     year: self.year,
     maskedEmail: `${self.email[0]}••••••${UNIVERSITY_DOMAIN}`,
-    visibility: { photo: true, course: true, year: true, interests: false },
-    blockedCount: 2,
+    visibility: { course: true, year: true, interests: false },
   });
-  if (options.signedIn || readSession()) db.me = buildMe(self.fullName);
+  if (options.signedIn || readSession()) db.me = options.me ? options.me(buildMe(self.fullName)) : buildMe(self.fullName);
 
   const wait = <T,>(value: T): Promise<T> =>
     new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), latency));
@@ -101,39 +159,113 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   // ---- projections (identity → what others may see) ----
   const toPost = (row: PostRow): Post => ({
     id: row.id,
-    topic: row.topic,
+    flair: row.flair,
     text: row.text,
     createdAt: row.createdAt,
     author: row.anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(row.authorId) },
     imageLabel: row.imageLabel,
-    poll: row.poll
-      ? row.poll.myVote
-        ? { status: 'voted', options: row.poll.options, myOptionId: row.poll.myVote, totalVotes: sum(row.poll.options), endsAt: row.poll.endsAt }
-        : { status: 'not_voted', options: row.poll.options.map(({ id: oid, label }) => ({ id: oid, label })), totalVotes: sum(row.poll.options), endsAt: row.poll.endsAt }
-      : undefined,
-    replyCount: db.replies.filter((r) => r.postId === row.id).length,
+    media: row.media,
+    poll: row.poll && toPollView(row.poll),
+    replyCount: db.replies.filter((r) => r.postId === row.id && r.status === 'published').length,
     upvotes: row.upvotes,
     upvotedByMe: row.upvotedByMe,
+    savedByMe: db.savedPostIds.includes(row.id),
     isMine: row.authorId === ME_AUTHOR_ID,
   });
 
-  /** Anon labels are assigned in order of first reply, per thread; they never carry over. */
-  const toReplies = (postId: string): Reply[] => {
-    const post = db.posts.find((p) => p.id === postId)!;
-    const labels = new Map<string, number>();
-    const chronological = db.replies.filter((r) => r.postId === postId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return chronological.map((r: ReplyRow) => {
-      const isOp = r.authorId === post.authorId;
-      let author: PublicAuthor;
-      if (!r.anonymous) author = { kind: 'enrollment', enrollment: enrollmentOf(r.authorId) };
-      else if (isOp) author = { kind: 'anonymous' };
-      else {
-        if (!labels.has(r.authorId)) labels.set(r.authorId, labels.size + 1);
-        author = { kind: 'anon_label', label: labels.get(r.authorId)! };
-      }
-      return { id: r.id, parentId: r.parentId, text: r.text, createdAt: r.createdAt, author, isOp, upvotes: r.upvotes, upvotedByMe: r.upvotedByMe };
-    });
+  // ---- Polls (same rules as the backend's polls module): open → closed at `endsAt`, derived, never stored ----
+  const isPollOpen = (poll: NonNullable<PostRow['poll']>) => now().getTime() < new Date(poll.endsAt).getTime();
+  /** Per-option counts only after I voted, or for everyone once the poll has closed. */
+  const toPollView = (poll: NonNullable<PostRow['poll']>): PollView => {
+    const { options, endsAt } = poll;
+    const totalVotes = sum(options);
+    if (!isPollOpen(poll)) return { status: 'closed', options, myOptionId: poll.myVote ?? null, totalVotes, endsAt };
+    if (poll.myVote) return { status: 'voted', options, myOptionId: poll.myVote, totalVotes, endsAt };
+    return { status: 'not_voted', options: options.map(({ id: oid, label }) => ({ id: oid, label })), totalVotes, endsAt };
   };
+
+  // ---- Replies (same rules as the backend's threads module) ----
+  const postOf = (postId: string) => db.posts.find((p) => p.id === postId)!;
+  const authorOfPost = (postId: string) => postOf(postId).authorId;
+  /** What everyone in the thread sees: `anonymous` for every anonymous reply (+ isOp for the OP), or the enrollment number. */
+  const replyAuthor = (r: ReplyRow): { author: PublicAuthor; isOp: boolean } => {
+    // On an anonymous post, a reply with the author's name is never marked OP (it would unmask the post).
+    const isOp = r.authorId === authorOfPost(r.postId) && (r.anonymous || !postOf(r.postId).anonymous);
+    if (!r.anonymous) return { author: { kind: 'enrollment', enrollment: enrollmentOf(r.authorId) }, isOp };
+    return { author: { kind: 'anonymous' }, isOp };
+  };
+  const toReply = (r: ReplyRow): Reply => {
+    const answered = r.replyToId ? db.replies.find((x) => x.id === r.replyToId) : undefined;
+    const deleted = r.status === 'removed';
+    return {
+      id: r.id,
+      parentId: r.parentId,
+      replyingTo: answered ? replyAuthor(answered) : null,
+      text: deleted ? '' : r.text,
+      createdAt: r.createdAt,
+      ...replyAuthor(r),
+      deleted,
+      upvotes: r.upvotes,
+      upvotedByMe: r.upvotedByMe,
+      isMine: r.authorId === ME_AUTHOR_ID,
+    };
+  };
+  /** First-level replies in `sort` order (top: upvotes, then oldest; newest: latest first), each followed by its children oldest first. */
+  const threadOf = (postId: string, sort: ReplySort): Reply[] => {
+    const rows = db.replies.filter((r) => r.postId === postId);
+    const oldestFirst = (a: ReplyRow, b: ReplyRow) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+    const firstLevel = rows
+      .filter((r) => r.parentId === null)
+      .sort(sort === 'top' ? (a, b) => b.upvotes - a.upvotes || oldestFirst(a, b) : (a, b) => oldestFirst(b, a));
+    return firstLevel.flatMap((top) => [top, ...rows.filter((r) => r.parentId === top.id).sort(oldestFirst)]).map(toReply);
+  };
+  /** A published reply in this thread. */
+  const findReply = (postId: string, replyId: string): ReplyRow => {
+    const row = db.replies.find((r) => r.id === replyId && r.postId === postId && r.status === 'published');
+    if (!row) throw new ApiError('not_found', 'This reply was deleted.');
+    return row;
+  };
+
+  // ---- Notifications (same rules as the backend's notifications module): unread → read, deleted after 7 days ----
+  /** Creates a bell item, unless it's mine and I switched its kind off (never created, not just hidden). */
+  const notify = (recipientId: string, kind: NotificationKind, subject: NotificationSubject, createdAt: string, read = false) => {
+    if (recipientId === ME_AUTHOR_ID && !db.notificationSettings[GROUP_OF_KIND[kind]]) return;
+    db.notifications.push({ id: id('n'), recipientId, kind, subject, createdAt, read });
+  };
+  /** One per reply: to the post author for a first-level reply, else to the author of the reply it answers. Never to yourself. */
+  const notifyReply = (r: ReplyRow) => {
+    const answered = r.replyToId ? db.replies.find((x) => x.id === r.replyToId) : undefined;
+    const recipientId = answered ? answered.authorId : authorOfPost(r.postId);
+    if (recipientId !== r.authorId) notify(recipientId, answered ? 'reply_to_reply' : 'reply_to_post', { kind: 'post', postId: r.postId }, r.createdAt);
+  };
+  /** "Your poll ended": created once, lazily, when the poll author's list is read after `endsAt`. */
+  const notifyEndedPolls = (recipientId: string) => {
+    for (const p of db.posts) {
+      if (p.authorId !== recipientId || p.status !== 'published' || !p.poll || isPollOpen(p.poll)) continue;
+      const done = db.notifications.some((n) => n.kind === 'poll_ended' && n.subject.kind === 'post' && n.subject.postId === p.id);
+      if (!done) notify(recipientId, 'poll_ended', { kind: 'post', postId: p.id }, p.poll.endsAt);
+    }
+  };
+  /** Items 7 days old are deleted. */
+  const dropExpiredNotifications = () => {
+    const cutoff = now().getTime() - NOTIFICATION_TTL_MS;
+    db.notifications = db.notifications.filter((n) => new Date(n.createdAt).getTime() > cutoff);
+  };
+  /** Left out once the post it's about was removed. */
+  const isNotificationShown = (n: NotificationRow) => n.subject.kind !== 'post' || postOf(n.subject.postId).status === 'published';
+  /** Quotes the start of my post (or names my subject) and links to it; never says who did it. */
+  const toNotification = ({ id: nid, kind, subject, createdAt, read }: NotificationRow): Notification => {
+    const title = NOTIFICATION_TITLES[kind];
+    if (subject.kind === 'other') return { id: nid, kind, title, body: subject.body, href: subject.href, createdAt, read };
+    const { text } = postOf(subject.postId);
+    const body = text.length > NOTIFICATION_BODY_CHARS ? `${text.slice(0, NOTIFICATION_BODY_CHARS)}…` : text;
+    return { id: nid, kind, title, body, href: `/post/${subject.postId}`, createdAt, read };
+  };
+
+  // Seeded threads get their notifications the same way new replies do: in order of reply.
+  [...db.replies].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).forEach((r) => notifyReply(r));
+  // Plus one of every other kind, so the bell shows them all.
+  seedNotificationSamples().forEach((n) => notify(ME_AUTHOR_ID, n.kind, n.subject, n.createdAt, n.read));
 
   // ---- Lost & Found (same rules as the backend's lostfound module) ----
   const lostConversationOf = (itemId: string, starterId: string) =>
@@ -163,11 +295,55 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       reader.readAsDataURL(blob);
     });
 
+  // ---- Feed order and paging: Hot or New, 20 per page, cursor = the last post's (key, id) ----
+  type Keyed = { row: PostRow; key: number };
+  const sortKey = (row: PostRow, sort: FeedSort) =>
+    sort === 'hot' ? hotScore(row.upvotes, row.createdAt) : new Date(row.createdAt).getTime();
+  const toCursor = ({ row, key }: Keyed) => `${key}|${row.id}`;
+  /** Strictly after the cursor in feed order (key desc, then id desc), so pages never repeat a post. */
+  const isAfter = (cursor: string | undefined) => {
+    if (!cursor) return () => true;
+    const [rawKey, id] = cursor.split('|');
+    const key = Number(rawKey);
+    return (k: Keyed) => k.key < key || (k.key === key && k.row.id < id!);
+  };
+
+  /** Published posts only: a removed post is gone for everyone. */
   const findPost = (postId: string) => {
-    const row = db.posts.find((p) => p.id === postId);
+    const row = db.posts.find((p) => p.id === postId && p.status === 'published');
     if (!row) throw new ApiError('not_found', 'This post was removed.');
     return row;
   };
+
+  /** Per-account spam limit over a sliding window (an hour by default), like the backend: records the call or throws `rate_limited`. */
+  const takeFromLimit = (times: number[], max: number, windowMs = HOUR_MS) => {
+    const t = now().getTime();
+    const recent = times.filter((x) => t - x < windowMs);
+    times.splice(0, times.length, ...recent);
+    if (recent.length >= max) {
+      const minutes = Math.ceil((recent[0]! + windowMs - t) / 60_000);
+      throw new ApiError('rate_limited', `Slow down a bit, try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+    }
+    times.push(t);
+  };
+
+  // ---- Media (same rules as the backend's media module): each ready photo attaches once, for its purpose ----
+  /** The ready photos behind `photoIds`, checked but not used up yet (see `attachMedia`). */
+  const readyMedia = (photoIds: string[] | undefined, purpose: MediaPurpose): MediaRow[] => {
+    const rows = (photoIds ?? []).map((mediaId) => db.media.get(mediaId));
+    if (rows.some((r) => !r || r.used || r.kind !== 'photo' || r.purpose !== purpose)) throw new ApiError('invalid', "A photo didn't upload. Remove it and try again.");
+    return rows as MediaRow[];
+  };
+  /** The ready video and cover behind `CreatePostInput.video`, checked but not used up yet. */
+  const readyVideo = (ids: { mediaId: string; posterId: string } | undefined): { video: MediaRow; poster: MediaRow } | null => {
+    if (!ids) return null;
+    const video = db.media.get(ids.mediaId);
+    const poster = db.media.get(ids.posterId);
+    const usable = (r: MediaRow | undefined, kind: MediaRow['kind']) => r && !r.used && r.kind === kind && r.purpose === 'post';
+    if (!usable(video, 'video') || !usable(poster, 'photo')) throw new ApiError('invalid', "The video didn't upload. Remove it and try again.");
+    return { video: video!, poster: poster! };
+  };
+  const attachMedia = (rows: MediaRow[]): string[] => rows.map((r) => ((r.used = true), r.url));
 
   // ---- DMs (same rules as the backend's chat module): about a listing, a match or a ride ----
   const authorIdOf = (enrollment: string) => IDENTITIES.find((i) => i.enrollment === enrollment)!.authorId;
@@ -357,90 +533,169 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     },
 
     feed: {
-      list: ({ topic, q }) => {
+      list: ({ sort, flair, q }, cursor) => {
         const needle = q?.trim().toLowerCase();
-        const posts = db.posts
-          .filter((p) => !db.hiddenPostIds.has(p.id))
-          .filter((p) => topic === 'all' || p.topic === topic)
+        const keyed = db.posts
+          .filter((p) => p.status === 'published')
+          .filter((p) => flair === 'all' || p.flair === flair)
           .filter((p) => !needle || p.text.toLowerCase().includes(needle))
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .map(toPost);
-        return wait(posts);
+          .map((row) => ({ row, key: sortKey(row, sort) }))
+          .sort((a, b) => b.key - a.key || (a.row.id < b.row.id ? 1 : -1))
+          .filter(isAfter(cursor));
+        const page = keyed.slice(0, FEED_PAGE_SIZE);
+        const nextCursor = keyed.length > FEED_PAGE_SIZE ? toCursor(page.at(-1)!) : null;
+        return wait({ posts: page.map(({ row }) => toPost(row)), nextCursor, asOf: now().toISOString() });
       },
-      get: (postId) => {
-        const row = db.posts.find((p) => p.id === postId);
-        return row ? wait(toPost(row)) : fail('not_found', 'This post was removed.');
-      },
-      create: (input) => {
-        requireMe();
+      get: async (postId) => wait(toPost(findPost(postId))),
+      create: async (input) => {
+        const me = requireMe();
+        const photos = readyMedia(input.photoIds, 'post');
+        const video = readyVideo(input.video);
+        if ([photos.length > 0, video !== null, input.pollOptions !== undefined].filter(Boolean).length > 1) {
+          throw new ApiError('invalid', 'A post has photos, a video or a poll, only one of them.');
+        }
+        takeFromLimit(db.postTimes, FEED_LIMITS.postsPerHour);
+        const photoUrls = attachMedia(photos);
+        const [videoUrl, posterUrl] = video ? attachMedia([video.video, video.poster]) : [];
         const row: PostRow = {
-          id: id('p'), authorId: ME_AUTHOR_ID, anonymous: input.anonymous, topic: input.topic, text: input.text.trim(),
-          createdAt: new Date().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
+          id: id('p'), status: 'published', authorId: ME_AUTHOR_ID,
+          // Staff and faculty have no enrollment number to show.
+          anonymous: input.anonymous || me.kind !== 'student',
+          flair: input.flair, text: input.text.trim(),
+          createdAt: now().toISOString(), imageLabel: input.imageLabel, upvotes: 0, upvotedByMe: false,
+          media: photoUrls.length
+            ? { kind: 'photos', photos: photoUrls.map((url, i) => ({ url, alt: `Photo ${i + 1} of ${photoUrls.length}` })) }
+            : video && videoUrl && posterUrl
+              ? { kind: 'video', url: videoUrl, posterUrl, durationSec: video.video.durationSec ?? 0, alt: 'Video' }
+              : undefined,
           poll: input.pollOptions
-            ? { endsAt: new Date(Date.now() + 86_400_000).toISOString(), options: input.pollOptions.map((label, i) => ({ id: `o${i + 1}`, label, votes: 0 })) }
+            ? {
+                endsAt: new Date(now().getTime() + (input.pollDays ?? 1) * 24 * HOUR_MS).toISOString(),
+                options: input.pollOptions.map((label, i) => ({ id: `o${i + 1}`, label, votes: 0 })),
+              }
             : undefined,
         };
         db.posts.unshift(row);
         return wait(toPost(row));
       },
-      toggleUpvote: (postId) => {
+      setUpvote: async (postId, upvoted) => {
+        requireMe();
+        takeFromLimit(db.upvoteTimes, FEED_LIMITS.upvotesPerHour);
         const row = findPost(postId);
-        row.upvotedByMe = !row.upvotedByMe;
-        row.upvotes += row.upvotedByMe ? 1 : -1;
+        if (row.upvotedByMe !== upvoted) {
+          row.upvotedByMe = upvoted;
+          row.upvotes += upvoted ? 1 : -1;
+        }
         return wait(toPost(row));
       },
-      vote: (postId, optionId) => {
+      setSaved: async (postId, saved) => {
+        requireMe();
         const row = findPost(postId);
-        if (!row.poll) return fail('invalid', 'Not a poll');
-        if (row.poll.myVote) return fail('conflict', 'You already voted');
+        const was = db.savedPostIds.includes(postId);
+        if (saved && !was) db.savedPostIds.unshift(postId);
+        if (!saved && was) db.savedPostIds = db.savedPostIds.filter((pid) => pid !== postId);
+        return wait(toPost(row));
+      },
+      remove: async (postId) => {
+        requireMe();
+        const row = findPost(postId);
+        if (row.authorId !== ME_AUTHOR_ID) throw new ApiError('forbidden', 'Only the author can delete this post.');
+        row.status = 'removed'; // replies stay in the data
+        return wait(undefined);
+      },
+      saved: async () => {
+        requireMe();
+        const rows = db.savedPostIds.flatMap((pid) => db.posts.filter((p) => p.id === pid && p.status === 'published'));
+        return wait(rows.slice(0, MY_LISTS_MAX).map(toPost));
+      },
+      newCount: async ({ flair }, since) => {
+        const after = new Date(since).getTime();
+        const count = db.posts.filter(
+          (p) => p.status === 'published' && (flair === 'all' || p.flair === flair) && new Date(p.createdAt).getTime() > after,
+        ).length;
+        return wait(count);
+      },
+      mine: async () => {
+        requireMe();
+        const rows = db.posts
+          .filter((p) => p.authorId === ME_AUTHOR_ID && p.status === 'published')
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        return wait(rows.slice(0, MY_LISTS_MAX).map(toPost));
+      },
+      // Poll vote: not_voted → voted, once and final; none after the poll closes.
+      vote: async (postId, optionId) => {
+        requireMe();
+        const row = findPost(postId);
+        if (!row.poll) throw new ApiError('invalid', 'This post has no poll.');
+        if (!isPollOpen(row.poll)) throw new ApiError('conflict', 'This poll has closed.');
+        if (row.poll.myVote) throw new ApiError('conflict', 'You already voted.');
         const option = row.poll.options.find((o) => o.id === optionId);
-        if (!option) return fail('invalid', 'Unknown option');
+        if (!option) throw new ApiError('invalid', 'Pick one of the options.');
         option.votes += 1;
         row.poll.myVote = optionId;
         return wait(toPost(row));
       },
-      act: (postId, action) => {
+      replies: async (postId, sort) => {
         findPost(postId);
-        if (action === 'save') db.savedPostIds.add(postId);
-        else db.hiddenPostIds.add(postId); // show less, block and report all remove it from your feed
+        return wait(threadOf(postId, sort));
+      },
+      reply: async (postId, input) => {
+        const me = requireMe();
+        findPost(postId);
+        // Like the backend: any reply of this thread can be answered, even a deleted one.
+        const answered = input.replyToId ? db.replies.find((r) => r.id === input.replyToId && r.postId === postId) : null;
+        if (answered === undefined) throw new ApiError('invalid', "That reply isn't in this thread.");
+        takeFromLimit(db.replyTimes, FEED_LIMITS.repliesPerHour);
+        const row: ReplyRow = {
+          id: id('r'), postId, replyToId: answered?.id ?? null, parentId: answered ? answered.parentId ?? answered.id : null,
+          authorId: ME_AUTHOR_ID,
+          // Staff and faculty have no enrollment number to show.
+          anonymous: input.anonymous || me.kind !== 'student',
+          status: 'published', text: input.text.trim(), createdAt: now().toISOString(), upvotes: 0, upvotedByMe: false,
+        };
+        db.replies.push(row);
+        notifyReply(row);
+        return wait(toReply(row));
+      },
+      setReplyUpvote: async (postId, replyId, upvoted) => {
+        requireMe();
+        takeFromLimit(db.upvoteTimes, FEED_LIMITS.upvotesPerHour);
+        findPost(postId);
+        const row = findReply(postId, replyId);
+        if (row.upvotedByMe !== upvoted) {
+          row.upvotedByMe = upvoted;
+          row.upvotes += upvoted ? 1 : -1;
+        }
+        return wait(toReply(row));
+      },
+      // Reply: published → removed, author only. It shows "deleted"; replies under it stay.
+      removeReply: async (postId, replyId) => {
+        requireMe();
+        findPost(postId);
+        const row = findReply(postId, replyId);
+        if (row.authorId !== ME_AUTHOR_ID) throw new ApiError('forbidden', 'Only the author can delete this reply.');
+        row.status = 'removed';
         return wait(undefined);
       },
-      replies: (postId, sort) => {
-        findPost(postId);
-        const list = toReplies(postId);
-        if (sort === 'top') list.sort((a, b) => b.upvotes - a.upvotes);
-        else list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        return wait(list);
-      },
-      reply: (input) => {
-        requireMe();
-        findPost(input.postId);
-        const row: ReplyRow = {
-          id: id('r'), postId: input.postId, parentId: input.parentId, authorId: ME_AUTHOR_ID, anonymous: input.anonymous,
-          text: input.text.trim(), createdAt: new Date().toISOString(), upvotes: 0, upvotedByMe: false,
-        };
-        // One level of nesting: replying to a child attaches to its top-level parent.
-        if (row.parentId) {
-          const parent = db.replies.find((r) => r.id === row.parentId);
-          if (parent?.parentId) row.parentId = parent.parentId;
-        }
-        db.replies.push(row);
-        return wait(toReplies(input.postId).find((r) => r.id === row.id)!);
-      },
-      toggleReplyUpvote: (postId, replyId) => {
-        const row = db.replies.find((r) => r.id === replyId && r.postId === postId);
-        if (!row) return fail('not_found', 'Reply not found');
-        row.upvotedByMe = !row.upvotedByMe;
-        row.upvotes += row.upvotedByMe ? 1 : -1;
-        return wait(toReplies(postId).find((r) => r.id === replyId)!);
-      },
-      reportReply: () => wait(undefined),
     },
 
     notifications: {
-      list: () => wait(db.notifications),
-      markAllRead: () => {
-        db.notifications.forEach((n) => (n.read = true));
+      // Mine only, newest first (the latest created first on a tie), removed posts and items past 7 days left out.
+      list: async () => {
+        requireMe();
+        dropExpiredNotifications();
+        notifyEndedPolls(ME_AUTHOR_ID);
+        const mine = db.notifications
+          .filter((n) => n.recipientId === ME_AUTHOR_ID && isNotificationShown(n))
+          .reverse()
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        return wait(mine.slice(0, NOTIFICATIONS_MAX).map(toNotification));
+      },
+      markAllRead: async () => {
+        requireMe();
+        db.notifications.forEach((n) => {
+          if (n.recipientId === ME_AUTHOR_ID) n.read = true;
+        });
         return wait(undefined);
       },
     },
@@ -534,11 +789,14 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         const at = now();
         return wait(db.listings.filter((l) => isListingVisible(l, at)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
       },
-      create: (input) => {
+      create: async ({ photoIds, ...input }) => {
         const me = requireMe();
         // Buy & Sell is never anonymous: the seller is always the enrollment number.
         if (!me.enrollment) return fail('forbidden', 'Buy & Sell needs an enrollment number.');
-        const listing: Listing = { id: id('s'), ...input, seller: me.enrollment, status: 'active', createdAt: now().toISOString(), isMine: true };
+        const photoUrls = attachMedia(readyMedia(photoIds, 'listing'));
+        const listing: Listing = {
+          id: id('s'), ...input, photoUrls, seller: me.enrollment, status: 'active', createdAt: now().toISOString(), isMine: true,
+        };
         db.listings.unshift(listing);
         return wait(listing);
       },
@@ -719,17 +977,79 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       },
     },
 
+    // Upload → ready in one step. The file is shown from an object URL; where there's none, it gets a
+    // `/media/…` path like the backend's. An MP4 is a video (posts only), anything else a photo.
+    media: {
+      upload: async (file, purpose, onProgress) => {
+        requireMe();
+        const kind = file.type === 'video/mp4' ? 'video' : 'photo';
+        const mediaId = crypto.randomUUID();
+        const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : `/media/${mediaId}.${kind === 'video' ? 'mp4' : 'jpg'}`;
+        if (kind === 'photo') {
+          if (file.size > PHOTO_MAX_BYTES) throw new ApiError('invalid', 'That photo is too large. Try another one.');
+          takeFromLimit(db.photoTimes, PHOTOS_PER_DAY, DAY_MS);
+          db.media.set(mediaId, { kind, purpose, url, used: false });
+          onProgress?.(1);
+          return wait({ mediaId, kind, url, width: 1, height: 1 });
+        }
+        if (purpose !== 'post') throw new ApiError('invalid', 'Videos go with feed posts only.');
+        if (file.size > VIDEO_MAX_BYTES) throw new ApiError('invalid', 'This video is too big. Try a shorter one.');
+        takeFromLimit(db.videoTimes, VIDEOS_PER_DAY, DAY_MS);
+        const durationSec = (await readVideoDuration(file)) ?? options.videoDurationSec ?? 15;
+        if (durationSec > VIDEO_MAX_SEC) throw new ApiError('invalid', 'Videos can be up to 2 minutes.');
+        db.media.set(mediaId, { kind, purpose, url, used: false, durationSec });
+        onProgress?.(1);
+        return wait({ mediaId, kind, url, width: 1, height: 1, durationSec });
+      },
+    },
+
     me: {
       updateVisibility: (patch) => {
         const me = requireMe();
         me.visibility = { ...me.visibility, ...patch };
         return wait(me);
       },
-      myPosts: () => wait(db.posts.filter((p) => p.authorId === ME_AUTHOR_ID).map(toPost)),
+      notificationSettings: async () => {
+        requireMe();
+        return wait(db.notificationSettings);
+      },
+      updateNotificationSettings: async (patch) => {
+        requireMe();
+        db.notificationSettings = { ...db.notificationSettings, ...patch };
+        return wait(db.notificationSettings);
+      },
     },
+    admin: createMockAdmin({
+      now,
+      // MOCK ONLY: any signed-in mock user is an admin, so /admin shows on localhost. Signed out → not_found, like the API.
+      isAdmin: () => db.me !== null,
+      adminName: () => db.me?.firstName ?? '',
+      wait,
+      notFound: () => fail('not_found', 'Not found.'),
+    }),
   };
 }
 
 function sum(options: Array<{ votes: number }>): number {
   return options.reduce((acc, o) => acc + o.votes, 0);
+}
+
+/** A video's length from the browser's own `<video>` (the API reads it from the file). Undefined where it can't (jsdom). */
+function readVideoDuration(file: Blob): Promise<number | undefined> {
+  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return Promise.resolve(undefined);
+  const el = document.createElement('video');
+  if (!el.canPlayType(file.type)) return Promise.resolve(undefined);
+  const url = URL.createObjectURL(file);
+  return new Promise((resolve) => {
+    const done = (value: number | undefined) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(undefined), 3000);
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : undefined);
+    el.onerror = () => done(undefined);
+    el.src = url;
+  });
 }

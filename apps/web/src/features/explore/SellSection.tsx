@@ -40,7 +40,7 @@ export function SellSection() {
 
   const onMessage = (listingId: string) => {
     if (isStaff) {
-      toast("Buy & Sell is for students for now: it shows an enrollment number, and staff accounts don't have one.");
+      toast("Buy & Sell is for students for now: it shows an enrollment number, and your account doesn't have one.");
       return;
     }
     messageSeller.mutate(listingId, {
@@ -103,10 +103,16 @@ interface ListingCardProps {
 
 function ListingCard({ listing, saved, onToggleSave, opening, onMessage, onMarkSold }: ListingCardProps) {
   const sold = listing.status === 'sold';
+  // The first real photo is the cover; until there is one, a plain placeholder.
+  const cover = listing.photoUrls[0];
   return (
     <Card as="li" className={cx(s.listing, sold && s.listingSold)} aria-label={listing.title}>
       <div className={s.photoWrap}>
-        <span className={s.photo} role="img" aria-label={`Photo of ${listing.title.toLowerCase()}`} />
+        {cover ? (
+          <img className={cx(s.photo, s.photoImg)} src={cover} alt={listing.photoLabels[0] ?? `Photo of ${listing.title.toLowerCase()}`} loading="lazy" decoding="async" />
+        ) : (
+          <span className={s.photo} role="img" aria-label={`Photo of ${listing.title.toLowerCase()}`} />
+        )}
         {sold && <span className={s.soldBadge}>SOLD</span>}
         <button type="button" className={s.saveButton} aria-pressed={saved} aria-label={`Save ${listing.title}`} onClick={onToggleSave}>
           <Icon name="heart" size={16} strokeWidth={2} fill={saved ? 'currentColor' : 'none'} />

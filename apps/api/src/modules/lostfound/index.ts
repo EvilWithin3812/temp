@@ -6,4 +6,3 @@ export { lostFoundRouter } from './routes';
 export { createMemoryLostFoundRepository } from './memoryRepository';
 export { createPgLostFoundRepository } from './pgRepository';
 export { LOST_ITEM_TRANSITIONS, canTransitionLostItem, transitionLostItem } from './itemState';
-export { stripJpegMetadata } from './photo';

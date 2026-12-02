@@ -1,18 +1,31 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, TOPICS, type TopicId } from '@circle/shared';
-import { Button, ChipGroup, IconButton, Screen, Segmented, useToast } from '../ui';
+import { POLL_DAYS, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POST_MAX_LENGTH, POST_PHOTOS_MAX, FLAIRS, type FlairId } from '@circle/shared';
+import { Button, ChipGroup, Icon, IconButton, Screen, Segmented, Sheet, useToast } from '../ui';
 import { cx } from '../lib/cx';
+import { plural } from '../lib/format';
 import {
-  addPollOption, checkDraft, emptyDraft, PHOTO_LABEL, removePollOption, setPollOption, toggleAttachment, type ComposeDraft,
+  addPollOption, checkDraft, emptyDraft, removePollOption, setPollOption, toggleAttachment, withPhotos, withVideo, type ComposeDraft,
 } from '../features/feed/composeDraft';
+import { PhotoFileInput, PhotoStrip } from '../features/media/PhotoPicker';
+import { usePhotoUploads } from '../features/media/usePhotoUploads';
+import { VideoFileInput, VideoTile } from '../features/media/VideoPicker';
+import { useVideoUpload } from '../features/media/useVideoUpload';
+import { feedErrorText } from '../features/feed/feedErrors';
 import { useCreatePost } from '../features/feed/hooks';
 import { useMe } from '../features/session/hooks';
 import s from '../features/feed/Compose.module.css';
 
-const TOPIC_OPTIONS = TOPICS.map((t) => ({ value: t.id, label: t.label }));
+const FLAIR_OPTIONS = FLAIRS.map((t) => ({ value: t.id, label: t.label }));
+/** Chip values are strings: "1", "3", "7". */
+const POLL_LENGTH_OPTIONS = POLL_DAYS.map((d) => ({ value: String(d), label: plural(d, 'day') }));
 
-/** New post: Anonymous or enrollment number, text, topic, and a photo or a poll. */
+/**
+ * New post, Threads style: an avatar and a small "Anonymous ⌄" chip beside the text (the chip opens
+ * Post as: Anonymous or enrollment number, and what stays private), flair, and up to 5 photos, one
+ * video or a poll. Photos upload as soon as they're picked; a video is first made into a 720p copy
+ * on the phone, then uploads with its cover. Post waits until all of it is ready.
+ */
 export function ComposeScreen() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -20,16 +33,38 @@ export function ComposeScreen() {
   const me = useMe();
   const create = useCreatePost();
   const [draft, setDraft] = useState<ComposeDraft>(emptyDraft);
-  const [infoOpen, setInfoOpen] = useState(false);
+  const [whoOpen, setWhoOpen] = useState(false);
   const textId = useId();
-  const infoId = useId();
+  const photos = usePhotoUploads('post', POST_PHOTOS_MAX);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const video = useVideoUpload();
+  const videoInput = useRef<HTMLInputElement>(null);
 
   // Staff and faculty have no enrollment number, so they always post anonymously.
   const enrollment = me.data?.enrollment ?? null;
-  const check = checkDraft(draft);
+  const check = checkDraft(draft, photos.gate, video.gate);
   const length = draft.text.length;
   const leave = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
   const update = (patch: Partial<ComposeDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const pickPhotos = (files: File[]) => {
+    if (draft.attachment === 'video') video.remove();
+    setDraft(withPhotos);
+    photos.add(files);
+  };
+  const pickVideo = (file: File) => {
+    if (draft.attachment === 'photo') photos.clear();
+    setDraft(withVideo);
+    video.pick(file);
+  };
+  const removeVideo = () => {
+    video.remove();
+    setDraft((d) => toggleAttachment(d, 'video'));
+  };
+  const togglePoll = () => {
+    if (draft.attachment === 'photo') photos.clear();
+    if (draft.attachment === 'video') video.remove();
+    setDraft((d) => toggleAttachment(d, 'poll'));
+  };
 
   const submit = () => {
     if (!check.ok || create.isPending) return;
@@ -38,19 +73,19 @@ export function ComposeScreen() {
         toast('Posted');
         navigate('/', { replace: true });
       },
-      onError: () => toast("Couldn't post. Try again."),
+      onError: (err) => toast(feedErrorText(err, "Couldn't post. Try again.")),
     });
   };
 
   const facts = draft.anonymous
     ? [
-        { shown: false, text: 'Hidden: name, photo and enrollment number' },
-        { shown: false, text: "Faculty can't look up who wrote it" },
-        { shown: false, text: 'Moderators act on reports without seeing you' },
+        { shown: false, text: 'Hidden: name and enrollment number' },
+        { shown: false, text: "Nobody can look up who wrote it" },
+        { shown: false, text: 'Removing a harmful post never shows who wrote it' },
       ]
     : [
         { shown: true, text: `Shown: ${enrollment} and a verified check` },
-        { shown: false, text: 'Hidden: your name and photo' },
+        { shown: false, text: 'Hidden: your name' },
       ];
 
   return (
@@ -73,43 +108,32 @@ export function ComposeScreen() {
 
         <div className={s.main}>
           <h1 className="visually-hidden">New post</h1>
-          {enrollment && (
-            <Segmented
-              label="Post as"
-              options={[
-                { value: 'anon', label: 'Anonymous' },
-                { value: 'named', label: enrollment },
-              ]}
-              value={draft.anonymous ? 'anon' : 'named'}
-              onChange={(v) => update({ anonymous: v === 'anon' })}
-            />
-          )}
-          <div className={s.reader}>
-            <span>{draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your enrollment number with a check.'}</span>
-            <button type="button" className={s.infoToggle} aria-expanded={infoOpen} aria-controls={infoId} onClick={() => setInfoOpen(!infoOpen)}>
-              {infoOpen ? 'Hide' : 'What stays private'}
-            </button>
+          <div className={s.compose}>
+            <span className={s.avatar} aria-hidden="true">
+              <Icon name={draft.anonymous ? 'mask' : 'user'} size={18} />
+            </span>
+            <div className={s.body}>
+              <button
+                type="button"
+                className={s.who}
+                aria-haspopup="dialog"
+                aria-label={`Posting as ${draft.anonymous ? 'Anonymous' : enrollment}`}
+                onClick={() => setWhoOpen(true)}
+              >
+                {draft.anonymous ? 'Anonymous' : enrollment}
+                <Icon name="chevronDown" size={14} strokeWidth={2} />
+              </button>
+              <label htmlFor={textId} className="visually-hidden">Post text</label>
+              <textarea
+                id={textId}
+                className={s.text}
+                rows={5}
+                value={draft.text}
+                onChange={(e) => update({ text: e.target.value })}
+                placeholder={draft.attachment === 'poll' ? 'Ask campus a question' : "What's happening on campus?"}
+              />
+            </div>
           </div>
-          {infoOpen && (
-            <ul id={infoId} className={s.facts}>
-              {[...facts, { shown: false, text: 'Your sign-in email is never shown, to anyone' }].map((f) => (
-                <li key={f.text} className={s.fact}>
-                  <span className={cx(s.factDot, f.shown && s.factShown)} aria-hidden="true" />
-                  {f.text}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <label htmlFor={textId} className="visually-hidden">Post text</label>
-          <textarea
-            id={textId}
-            className={s.text}
-            rows={5}
-            value={draft.text}
-            onChange={(e) => update({ text: e.target.value })}
-            placeholder={draft.attachment === 'poll' ? 'Ask campus a question' : 'Say something to campus'}
-          />
 
           {draft.attachment === 'poll' && (
             <>
@@ -139,36 +163,55 @@ export function ComposeScreen() {
                 >
                   Add option
                 </button>
-                <span className={s.pollNote}>Ends in 1 day · votes are private</span>
+                <span className={s.pollNote}>Ends in {plural(draft.pollDays, 'day')} · votes are private</span>
               </div>
+              <p className={s.pollLengthLabel}>Poll length</p>
+              <ChipGroup
+                label="Poll length"
+                options={POLL_LENGTH_OPTIONS}
+                value={String(draft.pollDays)}
+                onChange={(v) => update({ pollDays: POLL_DAYS.find((d) => String(d) === v) ?? 1 })}
+              />
             </>
           )}
 
           {draft.attachment === 'photo' && (
-            <div className={s.photo} role="group" aria-label="Attached photo">
-              <span>{PHOTO_LABEL}</span>
-              <button type="button" className={s.removePhoto} onClick={() => setDraft((d) => toggleAttachment(d, 'photo'))}>Remove</button>
-            </div>
+            <PhotoStrip
+              uploads={photos}
+              label={`Photos, ${photos.items.length} of ${POST_PHOTOS_MAX}`}
+              onRemoved={(left) => left === 0 && setDraft((d) => toggleAttachment(d, 'photo'))}
+            />
           )}
+
+          {draft.attachment === 'video' && <VideoTile upload={video} onRemove={removeVideo} />}
         </div>
 
         <footer className={s.footer}>
-          <p className={s.topicLabel}>Topic</p>
-          <ChipGroup<TopicId> label="Topic" options={TOPIC_OPTIONS} value={draft.topic} onChange={(topic) => update({ topic })} scroll />
+          <ChipGroup<FlairId> label="Flair" options={FLAIR_OPTIONS} value={draft.flair} onChange={(flair) => update({ flair })} scroll />
           <div className={s.tools}>
+            <PhotoFileInput ref={photoInput} onPick={pickPhotos} />
             <IconButton
               icon="image"
-              label="Add photo"
+              label="Add photos"
               className={s.tool}
               aria-pressed={draft.attachment === 'photo'}
-              onClick={() => setDraft((d) => toggleAttachment(d, 'photo'))}
+              disabled={!photos.canAdd}
+              onClick={() => photoInput.current?.click()}
+            />
+            <VideoFileInput ref={videoInput} onPick={pickVideo} />
+            <IconButton
+              icon="video"
+              label="Add video"
+              className={s.tool}
+              aria-pressed={draft.attachment === 'video'}
+              onClick={() => videoInput.current?.click()}
             />
             <IconButton
               icon="poll"
               label="Create a poll"
               className={s.tool}
               aria-pressed={draft.attachment === 'poll'}
-              onClick={() => setDraft((d) => toggleAttachment(d, 'poll'))}
+              onClick={togglePoll}
             />
             <span className={cx(s.count, length > POST_MAX_LENGTH && s.over)}>
               <span className="visually-hidden">Characters left: </span>
@@ -177,6 +220,32 @@ export function ComposeScreen() {
           </div>
         </footer>
       </form>
+
+      <Sheet open={whoOpen} title="Post as" showTitle onClose={() => setWhoOpen(false)}>
+        {enrollment && (
+          <Segmented
+            label="Post as"
+            options={[
+              { value: 'anon', label: 'Anonymous' },
+              { value: 'named', label: enrollment },
+            ]}
+            value={draft.anonymous ? 'anon' : 'named'}
+            onChange={(v) => update({ anonymous: v === 'anon' })}
+          />
+        )}
+        <p className={s.reader}>
+          {draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your enrollment number with a check.'}
+        </p>
+        <ul className={s.facts}>
+          {[...facts, { shown: false, text: 'Your sign-in email is never shown, to anyone' }].map((f) => (
+            <li key={f.text} className={s.fact}>
+              <span className={cx(s.factDot, f.shown && s.factShown)} aria-hidden="true" />
+              {f.text}
+            </li>
+          ))}
+        </ul>
+        <Button block className={s.done} onClick={() => setWhoOpen(false)}>Done</Button>
+      </Sheet>
     </Screen>
   );
 }

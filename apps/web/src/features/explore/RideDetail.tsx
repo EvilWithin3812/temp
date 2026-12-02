@@ -103,7 +103,7 @@ function RideActions({ ride }: { ride: Ride }) {
     case 'yours':
       return (
         <div className={s.organizer}>
-          <Button variant="secondary" block onClick={() => toast('Simulated: editing the ride opens here.')}>Edit</Button>
+          <Button variant="secondary" block onClick={() => toast('Editing a ride is coming soon.')}>Edit</Button>
           <Button block onClick={() => navigate(MY_REQUESTS_PATH)}>Seat requests</Button>
         </div>
       );

@@ -21,9 +21,4 @@
 .infoHint { font-size: 13px; line-height: 18px; color: var(--muted); }
 .row { width: 100%; min-height: 52px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; text-align: left; }
 .row + .row { border-top: 1px solid var(--hairline-soft); }
-.rowValue { color: var(--muted); }
 .danger { color: var(--danger); }
-.posts { list-style: none; margin: 0; padding: 0; }
-.post { border-top: 1px solid var(--hairline-soft); }
-.postLink { display: block; padding: 14px 20px; font-size: 14px; line-height: 20px; }
-.postMeta { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }

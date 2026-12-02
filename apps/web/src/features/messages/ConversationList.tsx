@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { Conversation } from '@circle/shared';
-import { CountBadge, EmptyState, VerifiedCheck } from '../../ui';
+import { Avatar, CountBadge, EmptyState, VerifiedCheck } from '../../ui';
 import { cx } from '../../lib/cx';
 import { timeAgo } from '../../lib/format';
 import { needLabel } from '../explore/matchView';
@@ -27,6 +27,7 @@ export function ConversationList() {
       {data.map((c) => (
         <li key={c.id} className={cx(s.row, c.unread > 0 && s.unread)}>
           <Link to={`/messages/${c.id}`} className={s.link}>
+            <Avatar name={c.other.name} anonymous={c.other.anonymous} />
             <span className={s.text}>
               <span className={s.top}>
                 <span className={s.name}>{c.other.name}</span>

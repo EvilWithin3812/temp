@@ -22,7 +22,13 @@ async function asRole(url: string, sql: string) {
 }
 
 describe('identity is separated from content by Postgres roles', () => {
-  it.each(['identity.accounts', 'identity.author_links'])('circle_content cannot read %s', async (table) => {
+  it.each([
+    'identity.accounts',
+    'identity.author_links',
+    'identity.sessions',
+    'identity.sign_in_flows',
+    'identity.rate_limits',
+  ])('circle_content cannot read %s', async (table) => {
     await expect(asRole(testEnv.contentDatabaseUrl, `SELECT * FROM ${table}`)).rejects.toMatchObject({
       code: '42501', // insufficient_privilege
     });
@@ -157,6 +163,8 @@ describe('circle_content can use content tables, never identity', () => {
     'content.match_requests',
     'content.rides',
     'content.ride_requests',
+    'content.notifications',
+    'content.notification_settings',
   ])(
     'circle_identity cannot read %s',
     async (table) => {
@@ -389,16 +397,35 @@ describe('what we store', () => {
     ).rejects.toMatchObject({ code: '23514' }); // check_violation
   });
 
-  it('Redis holds only the session hash and an account id', async () => {
+  it('sessions, sign-in flows and rate limits hold no token, email or oid', async () => {
     const { token } = await h.signIn(STUDENT);
-    const keys = await h.redis.keys('*');
+    await h.start(); // leaves a flow in progress
+    const dump = async (table: string) =>
+      (await h.ownerPool.query(`SELECT row_to_json(t)::text AS j FROM ${table} t`)).rows.map((r) => r.j as string).join('\n');
+    const all = [await dump('identity.sessions'), await dump('identity.sign_in_flows'), await dump('identity.rate_limits')].join('\n');
+    expect(all).toContain('auth_start'); // the tables were not empty
+    expect(all).not.toContain(token!);
+    expect(all.toLowerCase()).not.toContain('bennett.edu.in');
+    expect(all).not.toContain(STUDENT.oid);
+  });
+
+  it('rate-limit keys never contain the IP or the account id', async () => {
+    const token = await h.signUpActive();
+    const accountId = (await h.ownerPool.query('SELECT id FROM identity.accounts')).rows[0].id as string;
+    await h
+      .post('/api/feed/posts', token)
+      .send({ flair: 'question', text: 'Is the library open on Sunday?', anonymous: true })
+      .expect(201);
+
+    const keys = (await h.ownerPool.query('SELECT key FROM identity.rate_limits ORDER BY key')).rows.map((r) => r.key as string);
+    expect(keys.map((k) => k.replace(/[0-9a-f]{64}$/, '<hash>'))).toEqual([
+      'rl:auth_callback:ip:<hash>',
+      'rl:auth_start:ip:<hash>',
+      'rl:feed-post:acct:<hash>',
+    ]);
     for (const key of keys) {
-      expect(key).not.toContain(token!);
-      const type = await h.redis.type(key);
-      const value = type === 'set' ? (await h.redis.smembers(key)).join(',') : type === 'string' ? await h.redis.get(key) : '';
-      expect(value ?? '').not.toContain(token!);
-      expect((value ?? '').toLowerCase()).not.toContain('bennett.edu.in');
-      expect(value ?? '').not.toContain(STUDENT.oid);
+      expect(key).not.toContain('127.0.0.1');
+      expect(key).not.toContain(accountId);
     }
   });
 });

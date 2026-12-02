@@ -1,22 +1,18 @@
-import type { Redis } from 'ioredis';
-
 /** One in-progress Microsoft sign-in, keyed by its random `state`. Lives 10 minutes, used once. */
 export type SignInFlow = { nonce: string; verifier: string };
 
 export const FLOW_TTL_SEC = 600;
 
-export type FlowStore = ReturnType<typeof createFlowStore>;
+/**
+ * Implemented on Postgres (`identity.sign_in_flows`, role circle_identity) and in memory (unit tests).
+ */
+export interface FlowStore {
+  save(state: string, flow: SignInFlow): Promise<void>;
+  /** Reads and deletes in one step, so a state can never be replayed. Null if unknown or expired. */
+  take(state: string): Promise<SignInFlow | null>;
+}
 
-export function createFlowStore(redis: Redis) {
-  const key = (state: string) => `oauth:${state}`;
-  return {
-    async save(state: string, flow: SignInFlow): Promise<void> {
-      await redis.set(key(state), JSON.stringify(flow), 'EX', FLOW_TTL_SEC);
-    },
-    /** Reads and deletes in one step, so a state can never be replayed. */
-    async take(state: string): Promise<SignInFlow | null> {
-      const raw = await redis.getdel(key(state));
-      return raw ? (JSON.parse(raw) as SignInFlow) : null;
-    },
-  };
+/** When a flow saved at `now` ends. */
+export function flowExpiry(now: Date): Date {
+  return new Date(now.getTime() + FLOW_TTL_SEC * 1000);
 }

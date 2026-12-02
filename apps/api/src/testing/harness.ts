@@ -1,11 +1,17 @@
-import { Redis } from 'ioredis';
 import request from 'supertest';
-import { testEnv } from '../../test/env';
 import { createApp } from '../app';
 import type { AuthMode } from '../config';
-import { createMemoryRepositories, createServices, type Repositories, type Services } from '../container';
+import {
+  createMemoryExpiringStores,
+  createMemoryRepositories,
+  createServices,
+  type Repositories,
+  type Services,
+} from '../container';
 import { seedDevAccounts } from '../db/devSeed';
 import { createLogger } from '../log';
+import { createMemoryObjectStore } from '../modules/media';
+import { createStatsCounter } from '../modules/stats';
 
 export const KABIR = 'E23BBAU0107';
 export const AARAV = 'E22CSEU0451';
@@ -20,9 +26,17 @@ export const START = new Date('2026-11-01T10:00:00.000Z');
 /**
  * An app on in-memory repositories with the dev accounts seeded and a movable clock. Requests
  * sign in with `X-Dev-User` (dev mode). Every response body is recorded in `bodies` for the
- * privacy scan. For real sessions, Postgres and Redis, use `test/harness.ts`.
+ * privacy scan. Sessions, sign-in flows and rate limits are in memory too, on the same clock.
+ * For real sessions on Postgres, use `test/harness.ts`.
  */
-export async function createHarness(opts: { authMode?: AuthMode } = {}) {
+export async function createHarness(
+  opts: {
+    authMode?: AuthMode;
+    originVerifySecret?: string;
+    /** Enrollments of seeded accounts that are admins (`ADMIN_ACCOUNT_IDS`). */
+    admins?: string[];
+  } = {},
+) {
   let nowMs = START.getTime();
   const clock = {
     now: () => new Date(nowMs),
@@ -31,21 +45,33 @@ export async function createHarness(opts: { authMode?: AuthMode } = {}) {
       nowMs += ms;
     },
   };
-  const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'dev' } as const;
+  const config = { PUBLIC_ORIGIN, AUTH_MODE: opts.authMode ?? 'dev', ORIGIN_VERIFY_SECRET: opts.originVerifySecret } as const;
   const log = createLogger('silent');
-  // Sessions and rate limits live in Redis. These tests never send a session cookie or hit the
-  // sign-in routes, so the client never actually connects (and never leaves a socket open).
-  const redis = new Redis(testEnv.redisUrl, { lazyConnect: true });
-  const repos: Repositories = createMemoryRepositories();
-  const services: Services = createServices({ repos, redis, microsoft: null, config, log, now: clock.now });
+  const stores = createMemoryExpiringStores(clock.now);
+  const repos: Repositories = createMemoryRepositories(clock.now);
+  // Photos in memory, with the dev upload route and `/media/*` (as on localhost).
+  const objects = createMemoryObjectStore(clock.now);
+  const services: Services = createServices({ repos, stores, microsoft: null, config, objects, log, now: clock.now });
   const seeded = await seedDevAccounts(services.accounts);
+  const adminIds = (opts.admins ?? []).map((e) => seeded.find((r) => r.enrollment === e)!.accountId);
 
-  const app = createApp({ config, services, redis, log });
+  const app = createApp({
+    config: { ...config, ADMIN_ACCOUNT_IDS: adminIds },
+    services,
+    rateLimits: stores.rateLimits,
+    localMedia: objects,
+    log,
+  });
   const bodies: string[] = [];
 
-  async function call(method: 'get' | 'post', path: string, as?: string, body?: unknown): Promise<request.Response> {
+  async function call(
+    method: 'get' | 'post' | 'put' | 'delete',
+    path: string,
+    as?: string,
+    body?: unknown,
+  ): Promise<request.Response> {
     let req = request(app)[method](path);
-    if (method === 'post') req = req.set('Origin', PUBLIC_ORIGIN);
+    if (method !== 'get') req = req.set('Origin', PUBLIC_ORIGIN);
     if (as) req = req.set('X-Dev-User', as);
     const res = body === undefined ? await req : await req.send(body as object);
     bodies.push(res.text);
@@ -58,6 +84,12 @@ export async function createHarness(opts: { authMode?: AuthMode } = {}) {
     clock,
     repos,
     services,
+    /** A counter on the same in-memory `stats.counts`, for services a test builds itself. */
+    stats: createStatsCounter({ repo: repos.stats, now: clock.now, log, strict: true }),
+    /** Stored photo files (in memory): `objects.keys()` lists them. */
+    objects,
+    /** Rate-limit counters (in memory), to read or fill a window in tests. */
+    rateLimits: stores.rateLimits,
     /** The seeded dev accounts, in DEV_ACCOUNTS order. */
     seeded,
     accountIds: seeded.map((r) => r.accountId),
@@ -65,6 +97,10 @@ export async function createHarness(opts: { authMode?: AuthMode } = {}) {
     bodies,
     get: (path: string, as?: string) => call('get', path, as),
     post: (path: string, as?: string, body?: unknown) => call('post', path, as, body),
+    put: (path: string, as?: string, body?: unknown) => call('put', path, as, body),
+    delete: (path: string, as?: string) => call('delete', path, as),
+    /** Nothing to release: everything is in memory. Kept so every test can tear down the same way. */
+    close() {},
     /** An active staff account (no enrollment number), as a viewer for direct service calls. */
     async staff() {
       const account = await services.accounts.findOrCreate({ oid: 'oid-staff', email: 'rahul.sharma@bennett.edu.in', name: 'Rahul Sharma' });

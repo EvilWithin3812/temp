@@ -184,12 +184,12 @@ export function createPgRidesRepository(pool: Pool): RidesRepository {
             return res.rowCount === 1;
           },
           async declineWaiting(decidedAt) {
-            const res = await client.query(
+            const { rows } = await client.query<{ rider_author_id: string }>(
               `UPDATE content.ride_requests SET status = 'declined', declined_because_full = true, decided_at = $2
-               WHERE ride_id = $1 AND status = 'requested'`,
+               WHERE ride_id = $1 AND status = 'requested' RETURNING rider_author_id`,
               [rideId, decidedAt],
             );
-            return res.rowCount ?? 0;
+            return rows.map((r) => r.rider_author_id);
           },
         };
         const result = await work(toRide(row), tx);

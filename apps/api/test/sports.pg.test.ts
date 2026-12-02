@@ -50,7 +50,7 @@ async function seedAccounts() {
   await seedDev(h.repos, h.services, () => NOW);
   // Start from no matches (or rides), so each test sees only its own.
   await h.ownerPool.query(
-    `TRUNCATE content.dm_reads, content.dm_messages, content.dm_conversations, content.match_requests, content.matches,
+    `TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.match_requests, content.matches,
               content.ride_requests, content.rides`,
   );
 }

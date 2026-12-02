@@ -101,6 +101,15 @@ export function createAuthService(deps: {
     throw signInToContinue();
   }
 
+  /** Active users (admin page): marks today for the account. Never fails or blocks the request. */
+  async function markSeen(accountId: string): Promise<void> {
+    try {
+      await accounts.markSeen(accountId);
+    } catch (err) {
+      log.warn({ errType: (err as Error)?.name }, 'active-day mark failed');
+    }
+  }
+
   /** Dev mode only: the active account an `X-Dev-User` enrollment names, else null. */
   async function devAccount(devUser: string | undefined): Promise<AccountRef | null> {
     if (!devMode || !devUser) return null;
@@ -177,11 +186,13 @@ export function createAuthService(deps: {
      */
     async resolveViewer(token: string | undefined, devUser?: string): Promise<AccountRef> {
       const accountId = token ? await sessions.resolve(token) : null;
-      if (accountId) return activeViewer(accountId);
-      const dev = await devAccount(devUser);
-      if (dev) return dev;
-      if (devMode && devUser) throw new AppError('unauthorized', 'Unknown test account.');
-      throw signInToContinue();
+      const viewer = accountId ? await activeViewer(accountId) : await devAccount(devUser);
+      if (!viewer) {
+        if (devMode && devUser) throw new AppError('unauthorized', 'Unknown test account.');
+        throw signInToContinue();
+      }
+      await markSeen(viewer.accountId);
+      return viewer;
     },
 
     async confirm(token: string | undefined, input: ConfirmDetailsInput): Promise<Me> {

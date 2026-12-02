@@ -7,9 +7,9 @@ export interface ReplyNode {
 }
 
 /**
- * Groups a flat, already-sorted reply list into top-level replies with their children.
- * Top-level order follows the server's sort (Top or Newest). A child whose parent is missing
- * (removed, or reported out of view) is shown at the top level rather than dropped.
+ * Groups the server's flat reply list (first-level replies in sort order, each followed by its
+ * children) into first-level replies with their children. A child whose parent is missing is shown
+ * at the top level rather than dropped.
  */
 export function buildReplyTree(replies: Reply[]): ReplyNode[] {
   const ids = new Set(replies.map((r) => r.id));

@@ -5,11 +5,11 @@ join requests), Rides (rides + seat requests), Lost & Found (posts + photos) and
 
 ## Local setup
 
-Needs Node 22, PostgreSQL 16+ and Redis.
+Needs Node 22 and PostgreSQL 16+ (no Redis: sessions, sign-in flows and rate limits are Postgres tables).
 
 ```bash
-brew install postgresql@16 redis
-brew services start postgresql@16 redis
+brew install postgresql@16
+brew services start postgresql@16
 createdb circle && createdb circle_test      # circle_test is for `npm test`
 ```
 
@@ -19,7 +19,7 @@ createdb circle && createdb circle_test      # circle_test is for `npm test`
 ```bash
 npm install
 npm run db:migrate   # applies apps/api/migrations/*.sql (tracked in public.schema_migrations)
-npm run db:seed      # 6 test students, a few listings, matches, rides and lost & found posts (dev only, safe to re-run)
+npm run db:seed      # 6 test students, a few listings, matches, rides, lost & found posts and feed posts (dev only, safe to re-run)
 npm run dev:api      # http://localhost:3000/api (restarts on change)
 npm run dev          # web app on http://localhost:5173; Vite proxies /api to the API
 ```
@@ -49,7 +49,7 @@ these, never as the owner.
   ```
 
   For tests, set `TEST_DATABASE_URL`, `TEST_IDENTITY_DATABASE_URL`, `TEST_CONTENT_DATABASE_URL`
-  (and `TEST_REDIS_URL`) the same way, pointing at `circle_test` (defaults: `test/env.ts`).
+  the same way, pointing at `circle_test` (defaults: `test/env.ts`).
 
 ### Signing in
 
@@ -91,6 +91,44 @@ migration `005_lost_found.sql`. Run `npm run db:migrate && npm run db:seed` (the
 posts, two anonymous). Photos are stored in Postgres without metadata. Try:
 `curl -H "X-Dev-User: E23BBAU0107" http://localhost:3000/api/lost/items`.
 
+### Feed posts
+
+`/api/feed/*` (posts with Hot/New paging, upvote, save, delete, Saved, Your posts; see
+`docs/TECH.md` → Community feed) needs migration `006_feed.sql`. Run `npm run db:migrate &&
+npm run db:seed` (the seed adds five posts, four anonymous). Try:
+`curl -H "X-Dev-User: E23BBAU0107" "http://localhost:3000/api/feed/posts?sort=new"`.
+
+### Feed replies and polls
+
+Replies (`/api/feed/posts/:id/replies`, Top/Newest, always "Anonymous" when anonymous, OP, reply upvotes, delete)
+and polls (`POST /api/feed/posts/:id/vote`; create one with `pollOptions` and `pollDays` on a new
+post) need migrations `007_threads.sql`, `008_polls.sql` and `011_drop_thread_labels.sql`. Run `npm run db:migrate && npm run
+db:seed` (the seed adds a thread under the library question and a mess-day poll). Try:
+`curl -H "X-Dev-User: E24BBAU0332" "http://localhost:3000/api/feed/posts/<id>/replies?sort=top"`.
+
+### Notifications and New posts ↑
+
+The bell (`GET /api/notifications` → newest 50, `POST /api/notifications/read` → 204 marks all
+mine read) needs migrations `009_notifications.sql` and `016_notifications_v2.sql`. 13 kinds:
+replies to your post or reply, upvotes on them, DM messages, ride and game requests and answers,
+Lost & Found claims, and "Your poll ended" (created when you open the bell, once per poll). Never
+says who, never for your own action, deleted 7 days after creation. Switches:
+`GET` / `PUT /api/me/notification-settings` (`{ "upvotes": false }` turns one group off).
+"Plan members see": `PUT /api/me/visibility` with any of `course`, `year`, `interests`. `GET /api/feed/posts/new-count?since=<ISO>&flair=` → `{ count }`
+of newer published posts; every feed page carries `asOf` to use as `since`. After `npm run
+db:migrate && npm run db:seed`, Kabir has two: `curl -H "X-Dev-User: E23BBAU0107"
+http://localhost:3000/api/notifications`.
+
+### Removing a harmful post or reply (admin)
+
+```bash
+npm run admin:remove -- post <postId>
+npm run admin:remove -- reply <postId> <replyId>
+```
+
+Uses the `.env` database URLs (the app roles). `published → removed` through the feed and threads
+services; it never looks up or prints who wrote it, only "Removed post <id>." or why not.
+
 ### Resetting an existing local database
 
 Nothing is deployed, so the migrations were rewritten into one fresh set. If your `circle`
@@ -110,10 +148,15 @@ npm run db:migrate && npm run db:seed
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
 | `PORT` | `3000` | |
 | `PUBLIC_ORIGIN` | `http://localhost:5173` | The origin the browser sees. Microsoft redirect URI, post-sign-in redirects, Origin check |
-| `DATABASE_URL` | (required) | Owner connection: migrations and the dev seed only |
+| `DATABASE_URL` | (unset) | Owner connection: migrations and the dev seed only (both refuse to run without it). Never given to the API in production |
 | `IDENTITY_DATABASE_URL` | (required) | As `circle_identity` |
 | `CONTENT_DATABASE_URL` | (required) | As `circle_content` |
-| `REDIS_URL` | `redis://localhost:6379` | Sessions, sign-in flows, rate limits |
+| `DB_POOL_MAX` | `10` | Connections per pool (Lambda uses 2) |
+| `ORIGIN_VERIFY_SECRET` | (unset) | Production only: CloudFront's secret header; requests without it get 403. Required with `NODE_ENV=production`, which also needs an https `PUBLIC_ORIGIN` |
+| `MEDIA_BUCKET` | (unset) | S3 bucket for photos (required in production). Unset: files go to `MEDIA_DIR` and the API serves `/media/*` and a dev upload route |
+| `MEDIA_DIR` | `apps/api/.media` | Local photo files (git-ignored) |
+| `ADMIN_ACCOUNT_IDS` | (unset) | Comma-separated account ids that may open `/admin`; empty = nobody |
+| `STATS_DISTRIBUTION_ID` / `STATS_ALARM_PREFIX` | (unset) | AWS only (set by the stack): which CloudFront numbers and alarms the System tab reads |
 | `AUTH_MODE` | `off` | `dev` also accepts `X-Dev-User` (no live session only) and enables `/api/dev/*`. Refused with `NODE_ENV=production` |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | (unset) | Both needed for real sign-in; otherwise it answers 503 |
 
@@ -121,15 +164,16 @@ Config errors name the bad variables, never their values.
 
 ## Code map
 
-- `src/server.ts`: reads config, opens the identity and content pools and Redis, starts the app.
-- `src/app.ts`: `createApp({ config, services, redis, log })`. Middleware (helmet, cookies, 10kb
+- `src/runtime.ts`: builds the app with its real connections (identity and content pools; the auth stores use the identity pool).
+- `src/server.ts`: localhost entry, a long-running server. `src/lambda.ts`: the AWS entry (secrets from SSM, see `infra/README.md`).
+- `src/app.ts`: `createApp({ config, services, … })`. Middleware (helmet, cookies, 10kb
   JSON, request log, Origin check on non-GET), `/api/auth`, then `/api/*`.
 - `src/container.ts`: wires repositories → services (Postgres in the server, memory or Postgres in tests).
 - `src/http/`: `validate({ body, params, query })`, `AppError`, the one error handler
-  (`{ error: { code, message } }`), `originCheck`, `rateLimit`, `requestLog`.
+  (`{ error: { code, message } }`), `originCheck`, `cloudFrontOnly`, `rateLimit`, `requestLog`.
 - `src/modules/<module>/`: `routes` → `service` → `repository` (interface, Postgres, in-memory).
   Each module owns its tables; others import only its `index.ts`.
-  - `auth`: Microsoft sign-in (PKCE), Redis sessions, `requireUser` (session, else dev header), `/api/dev`.
+  - `auth`: Microsoft sign-in (PKCE), sessions and sign-in flows in `identity.*` (migration `010`), `requireUser` (session, else dev header), `/api/dev`.
   - `accounts`: identity (`identity` schema). Account state machine (`accountMachine.ts`).
     Others get an `AccountRef` (viewer) or a `PublicProfile` (first name + enrollment), keyed by author id.
   - `market`: listings and their state machine (`listingState.ts`). Staff can't list (403).
@@ -139,6 +183,10 @@ Config errors name the bad variables, never their values.
     their own machine: sports' join request plus `accepted → left → requested`). First names only. Exposes `getSummary` / `getRequestOf` / `canReply` for chat.
   - `lostfound`: Lost & Found posts, photos (`photo.ts` strips JPEG metadata) and `itemState.ts`
     (`open → resolved`, derived `expired`). Opens DMs through `DmDirectory`; exposes `getSummary` for chat.
+  - `stats`: activity counters (`StatsCounter`, never throws), registry in `packages/shared/src/stats.ts`.
+  - `admin`: `/api/admin/*` behind `requireAdmin` (exact 404 for non-admins), overview, people (identity only), activity (counters only), system (AWS numbers, cached).
+  - `jobs/` (in `src`): `healthCheck` (every 5 minutes) and `dailyReport` (09:00 IST email) Lambdas.
+  - `media`: photo uploads (`mediaState.ts`: requested → ready → attached), `jpeg.ts` (strip metadata, read size), `ObjectStore` (S3 or local disk). Feed and market attach photos through its `MediaAttacher` port.
   - `chat`: DMs about a subject (listing, match, ride or lost & found post), read cursors, `canReply`. Owns
     `DmDirectory`, which market, sports, rides and lostfound use to open DMs; reads subjects through its own
     `ListingSubjects` / `MatchSubjects` / `RideSubjects` / `LostItemSubjects` ports (wired in `container.ts`), so it
@@ -148,8 +196,8 @@ Config errors name the bad variables, never their values.
 
 ## Tests
 
-`npm test -w @circle/api` (needs local Postgres + Redis):
+`npm test -w @circle/api` (needs local Postgres):
 
 - `src/**/*.test.ts`: unit tests on in-memory repositories (market, sports, rides, chat, accounts, dev login, config, seed).
-- `test/**/*.test.ts`: integration tests on `circle_test` and Redis db 1 (sign-in flow, rejections,
+- `test/**/*.test.ts`: integration tests on `circle_test` (sign-in flow, rejections,
   sessions, HTTP security, roles and privacy, Buy & Sell, Sports and Rides on Postgres).

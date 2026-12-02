@@ -77,7 +77,5 @@ function AuthorLine({ author }: { author: PublicAuthor }) {
       );
     case 'anonymous':
       return <span className={s.small}>Anonymous</span>;
-    case 'anon_label':
-      return <span className={s.small}>Anon {author.label}</span>;
   }
 }

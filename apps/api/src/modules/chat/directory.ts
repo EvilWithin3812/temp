@@ -2,6 +2,7 @@ import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import type { ChatRepository } from './repository';
 import type { SubjectKind, SubjectRef } from './types';
+import type { StatsCounter } from '../stats';
 
 /**
  * Chat's interface for the modules that own DM subjects (market, sports, rides).
@@ -31,7 +32,8 @@ export interface DmDirectory {
   idsStartedBy(starterAuthorId: string, kind: SubjectKind): Promise<Map<string, string>>;
 }
 
-export function createDmDirectory({ repo, now }: { repo: ChatRepository; now: Clock }): DmDirectory {
+/** `stats` counts the first message (`dm.message`), like any other DM message. */
+export function createDmDirectory({ repo, stats, now }: { repo: ChatRepository; stats: StatsCounter; now: Clock }): DmDirectory {
   return {
     async openFor({ subject, starterAuthorId, ownerAuthorId, firstMessage }) {
       if (starterAuthorId === ownerAuthorId) throw new AppError('forbidden', "You can't message yourself");
@@ -40,6 +42,7 @@ export function createDmDirectory({ repo, now }: { repo: ChatRepository; now: Cl
       // Only a brand-new DM gets the first message (two tabs racing could both post it; harmless).
       if (firstMessage && c.lastMessageAt === null) {
         await repo.insertMessage({ conversationId: c.id, senderAuthorId: starterAuthorId, text: firstMessage, sentAt: createdAt });
+        await stats.count('dm.message');
       }
       return { conversationId: c.id };
     },

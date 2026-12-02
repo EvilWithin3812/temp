@@ -29,15 +29,13 @@ export function SignInScreen() {
           <span className={s.logo}><Logo /></span>
         ) : (
           <IconButton icon="back" label="Back" className={s.back} onClick={flow.back} disabled={state.status === 'entering'} />
-        )}
-        {flow.simulated && <span className={s.prototype}>Prototype · sign-in simulated</span>}
-      </div>
+        )}      </div>
 
       {step === 'welcome' && (
         <WelcomeStep
           notice={state.status === 'welcome' ? state.notice : undefined}
           onMicrosoft={flow.continueWithMicrosoft}
-          footer={<TestingAs onlyWhenAvailable label="Dev only · test as a seeded student" hint="Local API in AUTH_MODE=dev. Per browser tab." />}
+          footer={import.meta.env.DEV ? <TestingAs onlyWhenAvailable label="Dev only · test as a seeded student" hint="Local API in AUTH_MODE=dev. Per browser tab." /> : undefined}
         />
       )}
 

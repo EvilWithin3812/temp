@@ -1,5 +1,4 @@
 import { createHttpApi } from './http';
-import { createMockApi } from './mock';
 import type { CircleApi } from './types';
 
 export { ApiProvider, useApi } from './ApiProvider';
@@ -19,20 +18,24 @@ export function liveApiUrl(env: ApiEnv = import.meta.env): string | null {
 }
 
 /**
- * Full mock by default. With VITE_API_URL set, the modules the backend has (`auth`, `market`,
- * `messages`, `sports`, `rides`, `lostFound`) use HTTP and everything else uses a signed-in mock.
+ * Full mock by default. With VITE_API_URL set, everything is HTTP: nothing in live mode comes from
+ * the mock. The mock (fake people, posts, sample media) is loaded only when it's used.
  */
-export function createApi(env: ApiEnv = import.meta.env): CircleApi {
+export async function createApi(env: ApiEnv = import.meta.env): Promise<CircleApi> {
   const url = liveApiUrl(env);
-  if (!url) return createMockApi();
-  const http = createHttpApi(url);
-  return {
-    ...createMockApi({ signedIn: true }),
-    auth: http.auth,
-    market: http.market,
-    messages: http.messages,
-    sports: http.sports,
-    rides: http.rides,
-    lostFound: http.lostFound,
-  };
+  if (url) return createHttpApi(url);
+  const { createMockApi } = await import('./mock');
+  return createMockApi();
+}
+
+/**
+ * The app's API (main.tsx). Reads the build settings directly, so a live build (VITE_API_URL set)
+ * folds this to the HTTP client and drops `createApi` and the whole mock: no mock code or data
+ * ships to students.
+ */
+export function appApi(): Promise<CircleApi> {
+  if (import.meta.env.VITE_API_URL && import.meta.env.VITE_USE_MOCKS !== 'true') {
+    return Promise.resolve(createHttpApi(import.meta.env.VITE_API_URL));
+  }
+  return createApi();
 }

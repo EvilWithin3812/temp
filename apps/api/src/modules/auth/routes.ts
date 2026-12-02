@@ -1,8 +1,7 @@
 import { Router, type CookieOptions, type Response } from 'express';
-import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { confirmDetailsInput, type ConfirmDetailsInput } from '@circle/shared';
-import { rateLimit } from '../../http/rateLimit';
+import { rateLimit, type RateLimitStore } from '../../http/rateLimit';
 import { validate } from '../../http/validate';
 import { FLOW_TTL_SEC } from './flowStore';
 import { devUserOf, FLOW_COOKIE, FLOW_COOKIE_PATH, readCookie, SESSION_COOKIE, sessionTokenOf } from './http';
@@ -17,13 +16,13 @@ const callbackQuery = z.object({
 });
 
 /** Mounted at `AUTH_BASE_PATH` (`/api/auth`). HTTP only: cookies, redirects and status codes. Rules live in the service. */
-export function authRouter(deps: { auth: AuthService; redis: Redis; secureCookies: boolean }): Router {
-  const { auth, redis } = deps;
+export function authRouter(deps: { auth: AuthService; rateLimits: RateLimitStore; secureCookies: boolean }): Router {
+  const { auth, rateLimits } = deps;
   const router = Router();
   const base: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: deps.secureCookies };
   const session = { ...base, path: '/' };
   const flow = { ...base, path: FLOW_COOKIE_PATH };
-  const limit = (name: string) => rateLimit(redis, { name, max: 20, windowSec: 60 });
+  const limit = (name: string) => rateLimit(rateLimits, { name, max: 20, windowSec: 60 });
 
   const clearSession = (res: Response) => res.clearCookie(SESSION_COOKIE, session);
 

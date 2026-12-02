@@ -87,6 +87,13 @@ export function createPgAccountsRepository(pool: Pool): AccountsRepository {
       }
     },
 
+    async markSeen(accountId, day) {
+      await pool.query(
+        'INSERT INTO identity.account_days (account_id, day) VALUES ($1, $2) ON CONFLICT (account_id, day) DO NOTHING',
+        [accountId, day],
+      );
+    },
+
     async withLockedAccount(id, fn) {
       const client = await pool.connect();
       try {
@@ -106,6 +113,15 @@ export function createPgAccountsRepository(pool: Pool): AccountsRepository {
           },
           async updateStatus(status) {
             await client.query(`UPDATE identity.accounts SET status = $2, updated_at = now() WHERE id = $1`, [id, status]);
+          },
+          async updateVisibility(visibility) {
+            await client.query(`UPDATE identity.accounts SET visibility = $2::jsonb, updated_at = now() WHERE id = $1`, [
+              id,
+              JSON.stringify(visibility),
+            ]);
+            const updated = await findById(client, id);
+            if (!updated) throw new Error('Account vanished during update.');
+            return updated;
           },
         };
         const result = await fn(await findById(client, id, true), writer);

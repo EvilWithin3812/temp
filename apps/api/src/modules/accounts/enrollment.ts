@@ -39,6 +39,13 @@ export function courseName(programmeCode: string): string {
   return COURSES[programmeCode] ?? 'Other';
 }
 
+/** The programme codes a course name (as `courseName` gives it) stands for; 'Other' is every unlisted code. */
+export function programmeCodesOf(course: string): { in: string[] } | { notIn: string[] } {
+  const known = Object.keys(COURSES);
+  if (course === 'Other') return { notIn: known };
+  return { in: known.filter((code) => COURSES[code] === course) };
+}
+
 /** Campus time (IST, UTC+5:30), so the academic year flips at midnight on 1 August in India. */
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const AUGUST = 7; // 0-based month

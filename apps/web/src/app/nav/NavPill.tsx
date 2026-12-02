@@ -4,6 +4,7 @@ import { cx } from '../../lib/cx';
 import { useCreateFlow } from '../create/CreateFlowProvider';
 import { useDmUnread } from '../../features/messages/hooks';
 import s from './NavPill.module.css';
+import { useCompactOnScroll } from './useCompactOnScroll';
 
 const TABS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
   { to: '/', label: 'Feed', icon: 'home', end: true },
@@ -12,12 +13,14 @@ const TABS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> 
   { to: '/you', label: 'You', icon: 'user' },
 ];
 
-/** Floating dark pill: Feed · Explore · + · Plans · You. */
+/** Floating dark pill: Feed · Explore · + · Plans · You. Labels when expanded; shrinks while scrolling down. */
 export function NavPill() {
   const { state, openMenu } = useCreateFlow();
   const menuOpen = state.status === 'menu_open';
   // Unread DMs (Buy & Sell, Sports, Rides): they live under Plans. There are no group chats.
   const unread = useDmUnread();
+  const size = useCompactOnScroll();
+  const compact = size === 'compact' && !menuOpen;
 
   const tab = (t: (typeof TABS)[number]) => (
     <NavLink
@@ -27,14 +30,14 @@ export function NavPill() {
       aria-label={t.to === '/plans' && unread ? `${t.label}, ${unread} unread` : t.label}
       className={cx(s.item, menuOpen && s.dim)}
     >
-      <Icon name={t.icon} size={22} strokeWidth={1.7} />
-      <span className={s.dot} aria-hidden="true" />
+      <Icon name={t.icon} size={20} strokeWidth={1.5} />
+      <span className={s.label} aria-hidden="true">{t.label}</span>
       {t.to === '/plans' && unread > 0 && <span className={s.unread} aria-hidden="true">{unread}</span>}
     </NavLink>
   );
 
   return (
-    <div className={s.wrap}>
+    <div className={cx(s.wrap, compact && s.compact)} data-size={compact ? 'compact' : 'expanded'}>
       <nav className={s.pill} aria-label="Main">
         {TABS.slice(0, 2).map(tab)}
         <button
@@ -45,7 +48,7 @@ export function NavPill() {
           aria-haspopup="menu"
           onClick={openMenu}
         >
-          <Icon name="plus" size={22} strokeWidth={2.2} />
+          <Icon name="plus" size={17} strokeWidth={1.9} />
         </button>
         {TABS.slice(2).map(tab)}
       </nav>

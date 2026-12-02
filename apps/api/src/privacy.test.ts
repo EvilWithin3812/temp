@@ -1,4 +1,6 @@
+import { NOTIFICATION_KINDS } from '@circle/shared';
 import { describe, expect, it } from 'vitest';
+import { DEV_ACCOUNTS } from './modules/accounts';
 import { AARAV, createHarness, KABIR, listingInput, matchInput, MEERA, rideInput, RIYA } from './testing/harness';
 
 const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
@@ -71,6 +73,73 @@ describe('privacy', () => {
     await h.get('/api/messages', RIYA);
     await h.get('/api/messages', KABIR);
 
+    // Feed: every endpoint, anonymous and named posts, success and error paths.
+    const anonPost = await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Anonymous rant', anonymous: true });
+    const postId = anonPost.body.id as string;
+    await h.post('/api/feed/posts', AARAV, { flair: 'event', text: 'Open mic Friday', anonymous: false });
+    await h.post('/api/feed/posts', KABIR, { flair: 'nope', text: 'x', anonymous: true }); // 400
+    await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Photo?', anonymous: true, imageLabel: 'x' }); // 400
+    for (const as of [KABIR, AARAV]) {
+      await h.get('/api/feed/posts', as);
+      await h.get('/api/feed/posts?sort=new&q=rant', as);
+      await h.get(`/api/feed/posts/${postId}`, as);
+    }
+    await h.get('/api/feed/posts?cursor=bad', KABIR); // 400
+    await h.get(`/api/feed/posts/${UNKNOWN}`, KABIR); // 404
+    await h.put(`/api/feed/posts/${postId}/upvote`, AARAV);
+    await h.delete(`/api/feed/posts/${postId}/upvote`, AARAV);
+    await h.put(`/api/feed/posts/${postId}/upvote`, MEERA);
+    await h.put(`/api/feed/posts/${postId}/save`, AARAV);
+    await h.get('/api/feed/saved', AARAV);
+    await h.get('/api/feed/mine', KABIR);
+    await h.delete(`/api/feed/posts/${postId}/save`, AARAV);
+
+    // Replies: anonymous, the anonymous OP, a named reply, reply to a reply, delete.
+    const replies = `/api/feed/posts/${postId}/replies`;
+    const r1 = await h.post(replies, AARAV, { replyToId: null, text: 'Anon reply', anonymous: true });
+    const r1Id = r1.body.id as string;
+    await h.post(replies, KABIR, { replyToId: r1Id, text: 'OP here', anonymous: true });
+    await h.post(replies, MEERA, { replyToId: r1Id, text: 'Named reply', anonymous: false });
+    await h.post(replies, MEERA, { replyToId: postId, text: 'x', anonymous: true }); // 400
+    await h.post(`/api/feed/posts/${UNKNOWN}/replies`, MEERA, { replyToId: null, text: 'x', anonymous: true }); // 404
+    for (const as of [KABIR, AARAV, RIYA]) {
+      await h.get(`${replies}?sort=top`, as);
+      await h.get(`${replies}?sort=newest`, as);
+    }
+    await h.put(`${replies}/${r1Id}/upvote`, RIYA);
+    await h.delete(`${replies}/${r1Id}/upvote`, RIYA);
+    await h.delete(`${replies}/${r1Id}`, RIYA); // 403
+    await h.delete(`${replies}/${r1Id}`, AARAV);
+    await h.put(`${replies}/${r1Id}/upvote`, RIYA); // 404 deleted
+    await h.get(replies, RIYA);
+
+    // Polls: create, vote, already voted, bad option, closed.
+    const poll = await h.post('/api/feed/posts', AARAV, { flair: 'food', text: 'Best day?', anonymous: true, pollOptions: ['Mon', 'Fri'] });
+    const pollId = poll.body.id as string;
+    const optionId = poll.body.poll.options[0].id as string;
+    await h.get(`/api/feed/posts/${pollId}`, MEERA);
+    await h.post(`/api/feed/posts/${pollId}/vote`, MEERA, { optionId });
+    await h.post(`/api/feed/posts/${pollId}/vote`, MEERA, { optionId }); // 409
+    await h.post(`/api/feed/posts/${pollId}/vote`, KABIR, { optionId: 'nope' }); // 400
+    h.clock.advance(2 * 24 * 60 * 60 * 1000);
+    await h.get(`/api/feed/posts/${pollId}`, KABIR);
+    await h.post(`/api/feed/posts/${pollId}/vote`, KABIR, { optionId }); // 409 closed
+    // New posts ↑ and the bell (replies above rang Kabir's and Aarav's; the poll has ended).
+    const since = new Date(0).toISOString();
+    await h.get(`/api/feed/posts/new-count?since=${since}`, KABIR);
+    await h.get(`/api/feed/posts/new-count?since=${since}&flair=rant`, KABIR);
+    await h.get('/api/feed/posts/new-count?since=nope', KABIR); // 400
+    for (const as of [KABIR, AARAV, MEERA, RIYA]) await h.get('/api/notifications', as);
+    await h.post('/api/notifications/read', KABIR);
+    await h.get('/api/notifications', KABIR);
+    await h.get('/api/notifications'); // 401
+    await h.delete(`/api/feed/posts/${postId}`, AARAV); // 403
+    await h.delete(`/api/feed/posts/${postId}`, KABIR);
+    await h.put(`/api/feed/posts/${postId}/upvote`, AARAV); // 404
+    for (let i = 0; i < 5; i++) await h.post('/api/feed/posts', RIYA, { flair: 'meme', text: `meme ${i}`, anonymous: true });
+    await h.post('/api/feed/posts', RIYA, { flair: 'meme', text: 'one too many', anonymous: true }); // 429
+    h.close();
+
     await h.get('/api/market/listings', 'E99XXXU9999'); // 401
     await h.get('/api/nope'); // 404
 
@@ -83,6 +152,68 @@ describe('privacy', () => {
     // Author ids would let anyone link one person's content together (and across anonymous posts).
     for (const id of [...h.accountIds, ...h.authorIds]) expect(all).not.toContain(id);
     expect(all).not.toMatch(/accountId|account_id|authorId|author_id|email/i);
+  });
+
+  it('the bell never says who: every kind, no name, enrollment number, label or id of a person', async () => {
+    const h = await createHarness();
+    const names = DEV_ACCOUNTS.flatMap((a) => [a.fullName, ...a.fullName.split(' ')]);
+    const scanned: unknown[] = [];
+    const scan = (body: unknown) => {
+      scanned.push(body);
+      const text = JSON.stringify(body);
+      expect(text).not.toMatch(ENROLLMENT);
+      expect(text).not.toMatch(EMAIL);
+      expect(text).not.toMatch(/Anon|enrollment|accountId|account_id|authorId|author_id|replier/i);
+      for (const name of names) expect(text).not.toContain(name);
+      for (const id of [...h.accountIds, ...h.authorIds]) expect(text).not.toContain(id);
+    };
+    // Posts, replies (named and anonymous), upvotes and a poll.
+    const named = await h.post('/api/feed/posts', KABIR, { flair: 'event', text: 'Open mic Friday', anonymous: false });
+    const anon = await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Wifi again', anonymous: true, pollOptions: ['a', 'b'] });
+    for (const id of [named.body.id, anon.body.id] as string[]) {
+      const r = await h.post(`/api/feed/posts/${id}/replies`, AARAV, { replyToId: null, text: 'Named reply', anonymous: false });
+      await h.post(`/api/feed/posts/${id}/replies`, MEERA, { replyToId: r.body.id, text: 'Anon reply', anonymous: true });
+      await h.post(`/api/feed/posts/${id}/replies`, KABIR, { replyToId: r.body.id, text: 'OP reply', anonymous: true });
+      await h.put(`/api/feed/posts/${id}/upvote`, MEERA);
+      await h.put(`/api/feed/posts/${id}/replies/${r.body.id}/upvote`, RIYA);
+    }
+    // A listing DM, a ride (asked, accepted, auto-declined, declined), a game (asked, accepted, declined), Lost & Found.
+    const listing = await h.post('/api/market/listings', AARAV, listingInput());
+    const lcid = (await h.post(`/api/market/listings/${listing.body.id}/conversation`, KABIR)).body.conversationId as string;
+    await h.post(`/api/messages/${lcid}/messages`, KABIR, { text: 'Hi Aarav, is it available?' });
+    await h.post(`/api/messages/${lcid}/messages`, AARAV, { text: 'Yes Kabir' });
+    const ride = await h.post('/api/rides', KABIR, rideInput(h, { seatsTotal: 2 }));
+    const rideDms = [];
+    for (const as of [RIYA, MEERA]) rideDms.push((await h.post(`/api/rides/${ride.body.id}/requests`, as)).body.conversationId as string);
+    const seat = (await h.get(`/api/messages/${rideDms[0]}`, KABIR)).body.subject.request.id as string;
+    await h.post(`/api/rides/requests/${seat}/accept`, KABIR);
+    const ride2 = await h.post('/api/rides', MEERA, rideInput(h));
+    const r2cid = (await h.post(`/api/rides/${ride2.body.id}/requests`, AARAV)).body.conversationId as string;
+    await h.post(`/api/rides/requests/${(await h.get(`/api/messages/${r2cid}`, MEERA)).body.subject.request.id}/decline`, MEERA);
+    const match = await h.post('/api/sports/matches', KABIR, matchInput(h));
+    const matchDms = [];
+    for (const as of [RIYA, MEERA]) matchDms.push((await h.post(`/api/sports/matches/${match.body.id}/requests`, as)).body.conversationId as string);
+    const spot = async (cid: string) => (await h.get(`/api/messages/${cid}`, KABIR)).body.subject.request.id as string;
+    await h.post(`/api/sports/requests/${await spot(matchDms[0]!)}/accept`, KABIR);
+    await h.post(`/api/sports/requests/${await spot(matchDms[1]!)}/decline`, KABIR);
+    const when = h.clock.now().toISOString();
+    const found = await h.post('/api/lost/items', KABIR, { kind: 'found', what: 'Blue bottle', where: 'Library', when, checkQuestion: 'Colour of the lid?', anonymous: false });
+    await h.post(`/api/lost/items/${found.body.id}/conversation`, RIYA, { answer: 'Red, ask Riya Kapoor' });
+    const lost = await h.post('/api/lost/items', AARAV, { kind: 'lost', what: 'Black umbrella', where: 'Gym', when, anonymous: true });
+    await h.post(`/api/lost/items/${lost.body.id}/conversation`, MEERA, {});
+    h.clock.advance(2 * 24 * 60 * 60 * 1000);
+    const bells = new Map<string, string>();
+    for (const as of [KABIR, AARAV, MEERA, RIYA]) {
+      const body = (await h.get('/api/notifications', as)).body as unknown;
+      scan(body);
+      bells.set(as, JSON.stringify(body));
+    }
+    h.close();
+    const all = JSON.stringify(scanned);
+    for (const kind of NOTIFICATION_KINDS) expect(all).toContain(`"kind":"${kind}"`); // sanity: every kind rang
+    // Never what someone else wrote (replies, DMs, a check answer); my own upvoted reply only in my bell.
+    expect(all).not.toMatch(/Anon reply|OP reply|is it available|Yes Kabir|Red, ask/);
+    for (const [as, bell] of bells) expect(bell.includes('Named reply')).toBe(as === AARAV);
   });
 
   it('sports responses never carry an enrollment number or an email (display name only)', async () => {
