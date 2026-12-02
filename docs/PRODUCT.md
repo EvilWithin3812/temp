@@ -15,7 +15,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     the labels back. It never hides (Apple's tab bar guidance). No animation with Reduce Motion.
   - **+** opens a Create menu: Post (includes polls), Ride, Sell, Lost / Found, Find players.
   - Notifications drop down from the Feed bell.
-  - Chats are private one-to-one DMs (no group chats), under Plans → Messages.
+  - Chats are private one-to-one DMs, plus one group chat per ride and per game for the people in it, under Plans → Messages.
 - **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
   - Welcome copy: "Currently for Bennett accounts only", and three promises: Anonymous by
     default · Not even we can see who posted · Every student is verified.
@@ -53,7 +53,14 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     Students book the cab and split the fare themselves.
   - **Buy & Sell:** a two-column grid showing price, title, condition, and the **seller's
     enrollment number with a verified check**. **Message seller**; sold items show SOLD.
-  - **Sports:** matches with "need N" players and **I'm in**.
+  - **Sports:** games with "need N" players and **I'm in**, which opens a private DM with the
+    organizer, who accepts or declines. Tapping a game opens its page. It works like Rides:
+    everyone accepted is in the game's **group chat** with the organizer (first names only); a
+    player can **leave**; the organizer can **remove** someone (their spot opens up again; they
+    can't ask again). If the organizer leaves, the player accepted first becomes the organizer,
+    the friends the organizer brought stay counted, and anyone still waiting asks the new
+    organizer again. With nobody else in it, the game disappears. The group chat goes read-only
+    2 hours after the start.
   - **Lost & Found:** lost and found posts with an optional photo. Tapping one opens the post;
     **This is mine** (found items) or **I found it** (lost items) opens a private chat with the
     poster. A found item's check question is answered first, and only the poster sees the
@@ -71,10 +78,13 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     Table tennis, Lawn tennis, Padel, Squash, Pickleball, Swimming, Pool), when, total players,
     players already in, and "Need N".
 - **Plans:** a dark Next-up card with a countdown, and a Later list: the rides and matches I own
-  or was accepted into. A Messages tab lists every DM and ride group chat with unread badges.
+  or was accepted into. A Messages tab lists every DM and ride or game group chat with unread badges.
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
   Members see **Open group chat** and **Leave ride**.
   - Host: **Remove** next to each rider; leaving says who becomes host (or that the ride will be cancelled).
+- **Game detail:** sport, time, players in (first names, plus "+N friends" the organizer brought), and
+  **I'm in** (or full). Players see **Open group chat**, **Message organizer** and **Leave game**.
+  - Organizer: **Remove** next to each player; leaving says who becomes organizer (or that the game will be cancelled).
 - **You:** no profile photo (initials only, decision 27).
   - **Plan members see:** switches for course, year and interests, saved to your account at once,
     with a live preview line.
@@ -101,7 +111,7 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   **New posts ↑** button appears (the feed never jumps while you read).
 - **Replies:** Instagram style. Reply to the post or to any reply, without limit; on screen it
   stays flat under the first-level reply, each reply showing "replying to Anonymous". Text only,
-  500 characters. You can delete your own reply (it shows "deleted"; replies under it stay).
+  500 characters. You can delete your own reply: it disappears from the thread, and replies under it stay.
 - **Upvotes:** posts and replies, one per person, tap again to remove. No downvotes. Counts shown.
 - **Polls:** 2–4 options; open 1, 3 or 7 days (default 1). One vote, final. You see results after
   voting; once the poll closes, everyone sees them.
@@ -119,7 +129,7 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   - **Polls:** your poll ended.
   - **Messages:** a new DM message.
   - **Rides & sports:** someone asks for a seat or a spot in your game; your request is accepted,
-    declined, or the host removed you from a ride.
+    declined, or the host removed you from a ride or the organizer from a game.
   - **Lost & Found:** someone says your found item is theirs, or says they found your lost item.
   - **Never says who** (no name, enrollment or "Anonymous" label): only what happened, the start
     of your post or reply, or the subject (listing, ride, game, item), and a link.

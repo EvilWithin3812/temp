@@ -229,6 +229,37 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-12-02 (Deleted replies disappear)**
+- Done: a deleted reply (by its author or `admin:remove`) is now left out of the thread instead of
+  showing a "deleted" placeholder. Replies under it stay in its place (the web already shows a
+  reply whose parent is missing as its own item) and still say who they answered. Server
+  (`threads` list) and mock alike; `Reply.deleted` stays in the shape but is always false.
+- Notes for Ansh: this is your area (threads); it changes the Reply row in docs/TECH.md. No migration.
+
+**2026-12-02 (Game group chats, leaving and hand-over in Sports)**
+- Done: Sports works like Rides (decision 34; decision 16 "no group chat" is replaced). Asking to
+  join is still a private DM with the organizer. Everyone accepted is in the game's group chat with
+  the organizer; members are derived from join requests (never stored). Chat lines for joined /
+  left / removed / "is now the organizer". Read-only from 2 h after the start.
+  - A player can **leave** (`POST /api/sports/matches/:id/leave`): `accepted → left`, full → recruiting.
+  - The organizer can **remove** a player (`POST /api/sports/requests/:id/remove`): `accepted →
+    removed` (final), bell `match_removed`.
+  - The organizer can **leave**: the player accepted first becomes the organizer (`accepted →
+    promoted`), waiting requests are declined (`declinedBecauseHostLeft`) and ask the new organizer
+    in a new DM (match DMs are now one per match, player and organizer; DMs with a former organizer
+    are read-only). The friends the organizer brought stay counted. Nobody accepted → `cancelled`.
+  - New: `GET /api/sports/matches/:id`, `GET /api/sports/chats`, `GET /api/sports/matches/:id/chat`,
+    `GET|POST /api/sports/matches/:id/chat/messages`. `Match` gains `members`, `guests`, `inGroupChat`.
+  - Migration `019_match_group_chat.sql`; shared `matchChat.ts`; admin counters `match.left`, `match.removed`.
+  - Web: game page `/games/:id` (Explore cards open it), game chat `/games/:id/chat`, Leave / Remove
+    confirm sheets, game chats in Plans → Messages. The ride and game chats now share
+    `features/groupChat/` (chat screen body and confirm sheet). Mock follows the same rules.
+- Open: no "Edit" on a game (left out on purpose); posting a game still returns to Explore (not the
+  new game page); group messages don't ring the bell; "Open group chat" uses the standard (blue) primary
+  button, same as the ride page.
+- Notes for Ansh: run `npm run db:migrate` after pulling (019). `MatchSubjects` (chat port) gained
+  `organizerAuthorId` and `canReply`. The sports join-request machine now has the ride states.
+
 **2026-12-02 (Ride group chats)**
 - Done: rides have a group chat again (decision 33 replaces 17). Asking for a seat is still a
   private DM with the host. Everyone the host accepts is in the ride's group chat with the host;
