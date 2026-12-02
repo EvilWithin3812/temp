@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NOTIFICATION_GROUPS, NOTIFICATION_KINDS } from './notifications';
 import { adminActivity, adminUser, STAT_METRICS, STAT_SECTIONS } from './stats';
 
 describe('stats registry privacy', () => {
@@ -27,5 +28,14 @@ describe('stats registry privacy', () => {
     const totalKeys = Object.keys(adminActivity.shape.totals.element.shape).sort();
     expect(totalKeys).toEqual(['label', 'metric', 'previous', 'section', 'value']);
     expect(Object.keys(adminActivity.shape.flairs.element.shape).sort()).toEqual(['flair', 'n']);
+  });
+});
+
+
+describe('notification groups', () => {
+  it('every kind belongs to exactly one settings switch', () => {
+    const grouped = Object.values(NOTIFICATION_GROUPS).flat();
+    expect([...grouped].sort()).toEqual([...NOTIFICATION_KINDS].sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
   });
 });
