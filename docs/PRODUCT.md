@@ -44,10 +44,13 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     anonymous people apart), and **OP** for the original poster.
   - The reply box has a small **Anonymous** switch, on by default, with a warning when it's off.
 - **Explore:** Rides · Buy & Sell · Sports · Lost & Found.
-  - **Rides:** time-first cards; **Ask for a seat** opens a DM with the owner, who accepts (seats
-    left −1) or declines. When full: "All seats full", nobody new can contact the owner, and only
-    accepted riders keep chatting. Students book the cab and split
-    the fare themselves.
+  - **Rides:** time-first cards; **Ask for a seat** opens a private DM with the host, who accepts
+    (seats left −1) or declines. When full: "All seats full" and nobody new can contact the host.
+    Everyone accepted is in the ride's **group chat** with the host (first names only). The host can
+    **remove** someone (their seat opens up again; they can't ask again). If the host leaves, the
+    person accepted first becomes the host, and anyone still waiting asks the new host again. If
+    nobody is left, the ride disappears. The group chat goes read-only 2 hours after departure.
+    Students book the cab and split the fare themselves.
   - **Buy & Sell:** a two-column grid showing price, title, condition, and the **seller's
     enrollment number with a verified check**. **Message seller**; sold items show SOLD.
   - **Sports:** matches with "need N" players and **I'm in**.
@@ -68,9 +71,10 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     Table tennis, Lawn tennis, Padel, Squash, Pickleball, Swimming, Pool), when, total players,
     players already in, and "Need N".
 - **Plans:** a dark Next-up card with a countdown, and a Later list: the rides and matches I own
-  or was accepted into. A Messages tab lists every DM with unread badges.
+  or was accepted into. A Messages tab lists every DM and ride group chat with unread badges.
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
-  - Organizer: edit, close, cancel.
+  Members see **Open group chat** and **Leave ride**.
+  - Host: **Remove** next to each rider; leaving says who becomes host (or that the ride will be cancelled).
 - **You:** no profile photo (initials only, decision 27).
   - **Plan members see:** switches for course, year and interests, saved to your account at once,
     with a live preview line.
@@ -114,8 +118,8 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   - **Upvotes:** every upvote on your post or reply (each time one is turned on).
   - **Polls:** your poll ended.
   - **Messages:** a new DM message.
-  - **Rides & sports:** someone asks for a seat or a spot in your game; your request is accepted
-    or declined.
+  - **Rides & sports:** someone asks for a seat or a spot in your game; your request is accepted,
+    declined, or the host removed you from a ride.
   - **Lost & Found:** someone says your found item is theirs, or says they found your lost item.
   - **Never says who** (no name, enrollment or "Anonymous" label): only what happened, the start
     of your post or reply, or the subject (listing, ride, game, item), and a link.

@@ -229,6 +229,33 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-12-02 (Ride group chats)**
+- Done: rides have a group chat again (decision 33 replaces 17). Asking for a seat is still a
+  private DM with the host. Everyone the host accepts is in the ride's group chat with the host;
+  members are derived from seat requests (never stored), so leaving or being removed takes you out
+  at once. Chat lines for joined / left / removed / "is now the host".
+  - Host can **remove** a rider (`POST /api/rides/requests/:id/remove`): seat frees up (full → open),
+    seat request `accepted → removed` (final: they can't ask again), bell `ride_removed`.
+  - Host can **leave** (`POST /api/rides/:id/leave`): the rider accepted first becomes host
+    (`accepted → promoted`, full → open); waiting requests are declined (`declinedBecauseHostLeft`)
+    and ask the new host in a new DM (ride DMs are now one per ride, rider and host, so the new host
+    never sees the old host's private messages; DMs with a former host are read-only). Nobody left →
+    the ride is `cancelled` (hidden, not deleted).
+  - Group chat endpoints: `GET /api/rides/chats`, `GET /api/rides/:id/chat`,
+    `GET|POST /api/rides/:id/chat/messages`. Read-only from 2 h after departure.
+  - Migration `018_ride_group_chat.sql`; shared `rideChat.ts`; `Ride.inGroupChat`, members get
+    `isMe` and (host only) `requestId`; `myJoinRequest` gains `removed`.
+  - Web: `/rides/:id/chat` screen with a Members sheet (host: Remove), ride detail Remove / Leave
+    with confirm sheets ("Aarav becomes the host" or "will be cancelled"), group chats in Plans →
+    Messages with unread badges, Plans opens a ride's group chat. Mock follows the same rules.
+- Open: group messages don't ring the bell yet (unread badges only); no stats metric for them.
+  New members see the chat's earlier messages. When the host removes someone, the "removed" line
+  counts as 1 unread for the host.
+- Notes for Ansh: this reverses decision 17 (no group chats) on Nitesh's call; check you agree.
+  Run `npm run db:migrate` after pulling. `JoinRequestStatus` gained `removed` and `promoted`
+  (sports never uses them; its machine has empty entries), and `DmDirectory.findFor` now takes
+  the DM's owner too.
+
 **2026-12-02 (Lost & Found photos in S3)**
 - Done: Lost & Found photos go through the shared `media` module like feed posts and Buy & Sell
   (TECH.md decision 32, migration `017`): purpose `lost`, one photo per item, `content.lost_photos`,
