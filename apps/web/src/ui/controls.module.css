@@ -1,6 +1,7 @@
 /* Chips, segmented control, switch, stepper, field. */
 .chipRow { display: flex; gap: 6px; flex-wrap: wrap; }
-.chipRowScroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
+/* Sideways only: the chips' 44px tap areas stick out 4px, which must not make the row scroll up and down. */
+.chipRowScroll { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin: -4px calc(-1 * var(--gutter)); padding: 4px var(--gutter); }
 .chipRowScroll::-webkit-scrollbar { display: none; }
 .chip {
   flex: none; min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill);
