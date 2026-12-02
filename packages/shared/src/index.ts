@@ -9,3 +9,4 @@ export * from './plans';
 export * from './me';
 export * from './auth';
 export * from './media';
+export * from './stats';
