@@ -11,9 +11,9 @@ describe('createApi', () => {
     expect(liveApiUrl(env({ VITE_API_URL: '/api', VITE_USE_MOCKS: 'true' }))).toBeNull();
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
-    const api = createApi(env({}));
+    const api = await createApi(env({}));
     expect(api.auth.microsoft.kind).toBe('simulated');
-    expect(createApi(env({ VITE_API_URL: '/api', VITE_USE_MOCKS: 'true' })).auth.microsoft.kind).toBe('simulated');
+    expect((await createApi(env({ VITE_API_URL: '/api', VITE_USE_MOCKS: 'true' }))).auth.microsoft.kind).toBe('simulated');
     expect((await api.market.list()).length).toBeGreaterThan(0);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -21,7 +21,7 @@ describe('createApi', () => {
   it('with an API URL, auth, market, messages, sports, rides, the whole feed, the bell, photo uploads and me use HTTP', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    const api = createApi(env({ VITE_API_URL: '/api' }));
+    const api = await createApi(env({ VITE_API_URL: '/api' }));
     expect(api.auth.microsoft).toEqual({ kind: 'redirect', url: '/api/auth/microsoft/start' });
 
     expect(await api.market.list()).toEqual([]);
@@ -55,7 +55,7 @@ describe('createApi', () => {
   it('with an API URL, nothing comes from the mock: every method of every module calls the server', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 }));
     vi.stubGlobal('fetch', fetchMock);
-    const api = createApi(env({ VITE_API_URL: '/api' }));
+    const api = await createApi(env({ VITE_API_URL: '/api' }));
     expect(api.auth.microsoft.kind).toBe('redirect');
 
     const silent: string[] = [];
@@ -74,7 +74,7 @@ describe('createApi', () => {
   it('with an API URL, the admin page reads the real API (never the mock admin)', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(createApi(env({ VITE_API_URL: '/api' })).admin.system()).rejects.toMatchObject({ code: 'not_found' });
+    await expect((await createApi(env({ VITE_API_URL: '/api' }))).admin.system()).rejects.toMatchObject({ code: 'not_found' });
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/admin/system']);
   });
 });

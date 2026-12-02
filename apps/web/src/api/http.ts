@@ -67,7 +67,8 @@ async function readJson(res: Response): Promise<unknown> {
  */
 /** Sends a request with the session cookie (and `X-Dev-User` when a dev user is picked). Throws `ApiError` on failure. */
 async function send(url: string, init: { method: string; headers?: Record<string, string>; body?: BodyInit }): Promise<Response> {
-  const devUser = getDevUser();
+  // Local development only: a live build never sends X-Dev-User (and drops this code).
+  const devUser = import.meta.env.DEV ? getDevUser() : null;
   let res: Response;
   try {
     res = await fetch(url, {
