@@ -1,4 +1,6 @@
+import type { AdminRange } from '@circle/shared';
 import type { FeedQuery, ReplySort } from '../api';
+import type { PeopleFilters } from './admin/adminUrl';
 
 /** Every React Query key in one place, so invalidation stays consistent. */
 export const qk = {
@@ -22,6 +24,8 @@ export const qk = {
   lostItem: (id: string) => ['lostItem', id] as const,
   lostPhoto: (id: string) => ['lostPhoto', id] as const,
   myPosts: ['myPosts'] as const,
+  /** You → Notifications switches. */
+  notificationSettings: ['notificationSettings'] as const,
   /** Posts I saved (You → Saved). */
   savedPosts: ['savedPosts'] as const,
   /** DMs about a listing, a match, a ride or a Lost & Found post (Plans → Messages). There are no group chats. */
@@ -29,4 +33,9 @@ export const qk = {
   conversation: (id: string) => ['conversation', id] as const,
   dmMessages: (id: string) => ['dmMessages', id] as const,
   devAccounts: ['devAccounts'] as const,
+  /** The admin page (admins only; everyone else gets `not_found`). */
+  adminOverview: (range: AdminRange) => ['admin', 'overview', range] as const,
+  adminPeople: (filters: PeopleFilters) => ['admin', 'people', filters] as const,
+  adminActivity: (range: AdminRange) => ['admin', 'activity', range] as const,
+  adminSystem: ['admin', 'system'] as const,
 };

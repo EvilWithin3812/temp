@@ -100,8 +100,8 @@ npm install && npm run dev                               # → http://localhost:
   on by default when `VITE_API_URL` is unset, or with `VITE_USE_MOCKS=true`), so every screen is
   clickable. Mocks live in the web app only, never in backend code.
 - **Real API locally:** run the API (`npm run dev:api`, port 3000) and start the web app with
-  `VITE_API_URL=/api` (Vite proxies it to `http://localhost:3000`). `auth`, `market` and
-  `messages` then use the real API; everything else stays on the mock. Setup: `apps/api/README.md`.
+  `VITE_API_URL=/api` (Vite proxies it to `http://localhost:3000`). Every module then uses the
+  real API; nothing comes from the mock. Setup: `apps/api/README.md`.
 - **Push small and often** (working, tested steps), so the other developer can pull and look.
 - **Never push a broken build.** Run `npm run check` before pushing.
 - When you finish a visible change, tell the developer which branch and screen to check.

@@ -87,7 +87,7 @@ export function createPgThreadsRepository(db: Db): ThreadsRepository {
         }
         const { rows } = await client.query<ReplyRow>(`${SELECT} WHERE r.id = $1`, [replyId]);
         if (!rows[0]) throw new Error('Locked reply vanished');
-        return toRecord(rows[0]);
+        return { reply: toRecord(rows[0]), changed: (changed.rowCount ?? 0) > 0 };
       });
     },
     async upvotedBy(authorId, replyIds) {
@@ -97,6 +97,14 @@ export function createPgThreadsRepository(db: Db): ThreadsRepository {
         [authorId, replyIds],
       );
       return new Set(rows.map((r) => r.reply_id));
+    },
+    async publishedTexts(replyIds) {
+      if (replyIds.length === 0) return new Map();
+      const { rows } = await db.query<{ id: string; text: string }>(
+        `SELECT id, text FROM content.replies WHERE id = ANY($1::uuid[]) AND status = 'published'`,
+        [replyIds],
+      );
+      return new Map(rows.map((r) => [r.id, r.text]));
     },
     async countPublished(postIds) {
       if (postIds.length === 0) return new Map();

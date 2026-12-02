@@ -141,26 +141,25 @@ export function createPgFeedRepository(db: Db): FeedRepository {
               [postId, authorId, at],
             )
           : await client.query('DELETE FROM content.post_upvotes WHERE post_id = $1 AND author_id = $2', [postId, authorId]);
-        if (!changed.rowCount) return toRecord(row);
+        if (!changed.rowCount) return { post: toRecord(row), changed: false };
         const upvotes = row.upvotes + (on ? 1 : -1);
         const { rows } = await client.query<PostRow>(
           `UPDATE content.posts p SET upvotes = $2, hot_score = $3 WHERE p.id = $1 RETURNING ${COLUMNS}`,
           [postId, upvotes, rescore(upvotes, row.created_at)],
         );
         if (!rows[0]) throw new Error('Locked post vanished');
-        return toRecord(rows[0]);
+        return { post: toRecord(rows[0]), changed: true };
       });
     },
     async setSave(postId, authorId, on, at) {
-      if (on) {
-        await db.query(
-          `INSERT INTO content.post_saves (author_id, post_id, created_at) VALUES ($1, $2, $3)
-           ON CONFLICT (author_id, post_id) DO NOTHING`,
-          [authorId, postId, at],
-        );
-      } else {
-        await db.query('DELETE FROM content.post_saves WHERE author_id = $1 AND post_id = $2', [authorId, postId]);
-      }
+      const { rowCount } = on
+        ? await db.query(
+            `INSERT INTO content.post_saves (author_id, post_id, created_at) VALUES ($1, $2, $3)
+             ON CONFLICT (author_id, post_id) DO NOTHING`,
+            [authorId, postId, at],
+          )
+        : await db.query('DELETE FROM content.post_saves WHERE author_id = $1 AND post_id = $2', [authorId, postId]);
+      return (rowCount ?? 0) > 0;
     },
     async marksOf(authorId, postIds) {
       if (postIds.length === 0) return { upvoted: new Set(), saved: new Set() };

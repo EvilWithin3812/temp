@@ -1,4 +1,6 @@
+import { NOTIFICATION_KINDS } from '@circle/shared';
 import { describe, expect, it } from 'vitest';
+import { DEV_ACCOUNTS } from './modules/accounts';
 import { AARAV, createHarness, KABIR, listingInput, matchInput, MEERA, rideInput, RIYA } from './testing/harness';
 
 const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
@@ -152,8 +154,9 @@ describe('privacy', () => {
     expect(all).not.toMatch(/accountId|account_id|authorId|author_id|email/i);
   });
 
-  it('the bell never says who replied: no enrollment number, label or id of a person', async () => {
+  it('the bell never says who: every kind, no name, enrollment number, label or id of a person', async () => {
     const h = await createHarness();
+    const names = DEV_ACCOUNTS.flatMap((a) => [a.fullName, ...a.fullName.split(' ')]);
     const scanned: unknown[] = [];
     const scan = (body: unknown) => {
       scanned.push(body);
@@ -161,22 +164,56 @@ describe('privacy', () => {
       expect(text).not.toMatch(ENROLLMENT);
       expect(text).not.toMatch(EMAIL);
       expect(text).not.toMatch(/Anon|enrollment|accountId|account_id|authorId|author_id|replier/i);
+      for (const name of names) expect(text).not.toContain(name);
       for (const id of [...h.accountIds, ...h.authorIds]) expect(text).not.toContain(id);
     };
+    // Posts, replies (named and anonymous), upvotes and a poll.
     const named = await h.post('/api/feed/posts', KABIR, { flair: 'event', text: 'Open mic Friday', anonymous: false });
     const anon = await h.post('/api/feed/posts', KABIR, { flair: 'rant', text: 'Wifi again', anonymous: true, pollOptions: ['a', 'b'] });
     for (const id of [named.body.id, anon.body.id] as string[]) {
       const r = await h.post(`/api/feed/posts/${id}/replies`, AARAV, { replyToId: null, text: 'Named reply', anonymous: false });
       await h.post(`/api/feed/posts/${id}/replies`, MEERA, { replyToId: r.body.id, text: 'Anon reply', anonymous: true });
       await h.post(`/api/feed/posts/${id}/replies`, KABIR, { replyToId: r.body.id, text: 'OP reply', anonymous: true });
+      await h.put(`/api/feed/posts/${id}/upvote`, MEERA);
+      await h.put(`/api/feed/posts/${id}/replies/${r.body.id}/upvote`, RIYA);
     }
+    // A listing DM, a ride (asked, accepted, auto-declined, declined), a game (asked, accepted, declined), Lost & Found.
+    const listing = await h.post('/api/market/listings', AARAV, listingInput());
+    const lcid = (await h.post(`/api/market/listings/${listing.body.id}/conversation`, KABIR)).body.conversationId as string;
+    await h.post(`/api/messages/${lcid}/messages`, KABIR, { text: 'Hi Aarav, is it available?' });
+    await h.post(`/api/messages/${lcid}/messages`, AARAV, { text: 'Yes Kabir' });
+    const ride = await h.post('/api/rides', KABIR, rideInput(h, { seatsTotal: 2 }));
+    const rideDms = [];
+    for (const as of [RIYA, MEERA]) rideDms.push((await h.post(`/api/rides/${ride.body.id}/requests`, as)).body.conversationId as string);
+    const seat = (await h.get(`/api/messages/${rideDms[0]}`, KABIR)).body.subject.request.id as string;
+    await h.post(`/api/rides/requests/${seat}/accept`, KABIR);
+    const ride2 = await h.post('/api/rides', MEERA, rideInput(h));
+    const r2cid = (await h.post(`/api/rides/${ride2.body.id}/requests`, AARAV)).body.conversationId as string;
+    await h.post(`/api/rides/requests/${(await h.get(`/api/messages/${r2cid}`, MEERA)).body.subject.request.id}/decline`, MEERA);
+    const match = await h.post('/api/sports/matches', KABIR, matchInput(h));
+    const matchDms = [];
+    for (const as of [RIYA, MEERA]) matchDms.push((await h.post(`/api/sports/matches/${match.body.id}/requests`, as)).body.conversationId as string);
+    const spot = async (cid: string) => (await h.get(`/api/messages/${cid}`, KABIR)).body.subject.request.id as string;
+    await h.post(`/api/sports/requests/${await spot(matchDms[0]!)}/accept`, KABIR);
+    await h.post(`/api/sports/requests/${await spot(matchDms[1]!)}/decline`, KABIR);
+    const when = h.clock.now().toISOString();
+    const found = await h.post('/api/lost/items', KABIR, { kind: 'found', what: 'Blue bottle', where: 'Library', when, checkQuestion: 'Colour of the lid?', anonymous: false });
+    await h.post(`/api/lost/items/${found.body.id}/conversation`, RIYA, { answer: 'Red, ask Riya Kapoor' });
+    const lost = await h.post('/api/lost/items', AARAV, { kind: 'lost', what: 'Black umbrella', where: 'Gym', when, anonymous: true });
+    await h.post(`/api/lost/items/${lost.body.id}/conversation`, MEERA, {});
     h.clock.advance(2 * 24 * 60 * 60 * 1000);
-    for (const as of [KABIR, AARAV, MEERA]) scan((await h.get('/api/notifications', as)).body);
+    const bells = new Map<string, string>();
+    for (const as of [KABIR, AARAV, MEERA, RIYA]) {
+      const body = (await h.get('/api/notifications', as)).body as unknown;
+      scan(body);
+      bells.set(as, JSON.stringify(body));
+    }
     h.close();
     const all = JSON.stringify(scanned);
-    expect(all).toContain('poll_ended'); // sanity: the bell rang
-    expect(all).toContain('reply_to_reply');
-    expect(all).not.toMatch(/Named reply|Anon reply|OP reply/);
+    for (const kind of NOTIFICATION_KINDS) expect(all).toContain(`"kind":"${kind}"`); // sanity: every kind rang
+    // Never what someone else wrote (replies, DMs, a check answer); my own upvoted reply only in my bell.
+    expect(all).not.toMatch(/Anon reply|OP reply|is it available|Yes Kabir|Red, ask/);
+    for (const [as, bell] of bells) expect(bell.includes('Named reply')).toBe(as === AARAV);
   });
 
   it('sports responses never carry an enrollment number or an email (display name only)', async () => {

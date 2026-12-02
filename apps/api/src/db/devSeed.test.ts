@@ -108,9 +108,10 @@ describe('dev seed', () => {
       replyingTo: { author: { kind: 'anonymous' }, isOp: false },
     });
 
-    // The two replies to Kabir's post ring his bell; his own reply in the thread doesn't.
+    // The two replies to Kabir's post ring his bell; his own reply in the thread doesn't. (The seed's
+    // upvotes, seat and game requests and DMs ring it too.)
     const bell = await services.notifications.list(kabir);
-    expect(bell.map((n) => [n.kind, n.href, n.read])).toEqual([
+    expect(bell.filter((n) => n.kind === 'reply_to_post').map((n) => [n.kind, n.href, n.read])).toEqual([
       ['reply_to_post', `/post/${library!.id}`, false],
       ['reply_to_post', `/post/${library!.id}`, false],
     ]);

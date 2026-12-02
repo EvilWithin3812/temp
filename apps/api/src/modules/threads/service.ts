@@ -6,6 +6,7 @@ import type { AccountsService, PublicProfile } from '../accounts';
 import type { Viewer } from '../auth';
 import type { PostLookup, ThreadPost } from '../feed';
 import type { NotificationSender } from '../notifications';
+import type { StatsCounter } from '../stats';
 import { transitionReply } from './replyState';
 import type { ThreadsRepository } from './repository';
 import type { ReplyRecord } from './types';
@@ -20,7 +21,8 @@ import type { ReplyRecord } from './types';
  *   anonymously.
  * - The author deletes (published → removed): it shows "deleted", replies under it stay. An admin
  *   removes any reply the same way, with no viewer and no lookup of who wrote it (step 7).
- * - A new reply notifies the author of what it answers, through the `NotificationSender` port.
+ * - A new reply notifies the author of what it answers, and an upvote turned on notifies the
+ *   reply's author, through the `NotificationSender` port (after the write; it never throws).
  * Rate limits are per account, in the routes (`accountRateLimit`).
  */
 export interface ThreadsService {
@@ -43,6 +45,8 @@ export interface ThreadsServiceDeps {
   posts: PostLookup;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   notifications: NotificationSender;
+  /** Admin page counters: replies and reply upvotes. */
+  stats: StatsCounter;
   now: Clock;
 }
 
@@ -65,7 +69,7 @@ function orderThread(rows: ReplyRecord[], sort: ReplySort): ReplyRecord[] {
   return firstLevel.flatMap((r) => [r, ...(children.get(r.id) ?? [])]);
 }
 
-export function createThreadsService({ repo, posts, accounts, notifications, now }: ThreadsServiceDeps): ThreadsService {
+export function createThreadsService({ repo, posts, accounts, notifications, stats, now }: ThreadsServiceDeps): ThreadsService {
   /** How everyone in the thread sees a reply's author. */
   function publicOf(r: ReplyRecord, op: ThreadPost, profiles: Map<string, PublicProfile>) {
     // On an anonymous post, a reply with the author's name is never marked OP: that would show
@@ -154,6 +158,7 @@ export function createThreadsService({ repo, posts, accounts, notifications, now
         text: input.text,
         createdAt: now(),
       });
+      await stats.count('reply.created');
       // Never throws (see NotificationSender): the reply stands even if the bell misses it.
       await notifications.replyCreated({
         postId,
@@ -177,9 +182,13 @@ export function createThreadsService({ repo, posts, accounts, notifications, now
       const op = await mustFindPost(postId);
       const found = await repo.findById(replyId);
       if (!found || found.postId !== postId) throw replyNotFound();
-      const row = found.status === 'published' ? await repo.setUpvote(replyId, viewer.authorId, on, now()) : null;
-      if (!row) throw new AppError('not_found', 'This reply was deleted.');
-      return toReply(viewer, op, row);
+      const result = found.status === 'published' ? await repo.setUpvote(replyId, viewer.authorId, on, now()) : null;
+      if (!result) throw new AppError('not_found', 'This reply was deleted.');
+      if (on && result.changed) {
+        await stats.count('reply.upvoted');
+        await notifications.upvoted({ target: 'reply', postId, replyId, authorId: result.reply.authorId, voterAuthorId: viewer.authorId });
+      }
+      return toReply(viewer, op, result.reply);
     },
 
     async countFor(postIds) {

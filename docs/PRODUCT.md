@@ -9,11 +9,18 @@ The source screens for design B are in `design/screens/` (reference only, not ru
 Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private).
 
 - **Navigation:** a floating dark pill with Feed · Explore · **+** · Plans · You.
+  - Each tab has an icon and a one-word label; the current tab sits in a soft capsule.
+  - The pill floats over the content (only the pill is fixed, so the page scrolls under Safari's
+    own toolbar). Scrolling down shrinks it to icons only; scrolling up or reaching the top brings
+    the labels back. It never hides (Apple's tab bar guidance). No animation with Reduce Motion.
   - **+** opens a Create menu: Post (includes polls), Ride, Sell, Lost / Found, Find players.
   - Notifications drop down from the Feed bell.
   - Chats are private one-to-one DMs (no group chats), under Plans → Messages.
 - **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
-  - Welcome copy: "Bennett accounts only." Students, staff and faculty can join.
+  - Welcome copy: "Currently for Bennett accounts only", and three promises: Anonymous by
+    default · Not even we can see who posted · Every student is verified.
+  - Staff and faculty can sign in, but **no student-facing text says so**: the app speaks to
+    students. A test (`apps/web/src/app/userFacingCopy.test.ts`) blocks words like "faculty".
   - Only Bennett accounts (`@bennett.edu.in`) are accepted. Personal Microsoft accounts and any
     other organisation are rejected.
   - There is no email-code sign-in. The mockup in `design/screens/PSignIn.dc.html` still shows
@@ -64,8 +71,15 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   or was accepted into. A Messages tab lists every DM with unread badges.
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
   - Organizer: edit, close, cancel.
-- **You:** no profile photo (initials only, decision 27). "Plan members see" switches (course, year, interests), "Never shown" (email),
-  your posts, saved posts, a contact for reporting a harmful post, sign out.
+- **You:** no profile photo (initials only, decision 27).
+  - **Plan members see:** switches for course, year and interests, saved to your account at once,
+    with a live preview line.
+  - **Never shown:** your Bennett email; your enrollment number, with where it does show.
+  - **Your posts** and **Saved:** a row each with a count; tapping opens a full page
+    (`/you/posts`, `/you/saved`) with back. Only you can see which anonymous posts are yours.
+  - **Notifications:** one switch per kind (Replies, Upvotes, Polls, Messages, Rides & sports,
+    Lost & Found), all on by default, and "Notifications are cleared after 7 days."
+  - A contact for reporting a harmful post, sign out, sign out from all devices.
 - **Simulated in the prototype:** court booking.
 
 ## Community feed
@@ -76,7 +90,7 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   **or 1 video**, **or a poll** (never two of these together). Anonymous by default; staff and
   faculty always anonymous. You can delete your own post (gone for everyone; replies stay).
 - **Flairs** (fixed list, we manage it): Question, Discussion, Rant, Confession, Meme, Help,
-  Event, Academics, Hostel, Food. They replace topics; there is no Marketplace or Lost & Found
+  Event, Academics, Hostel, Food, Other (last, for anything else). They replace topics; there is no Marketplace or Lost & Found
   flair (Explore has both).
 - **Feed order:** **Hot** (default: recent upvotes rise, old posts sink) and **New**. Flair
   filters work on both. 20 posts at a time, more as you scroll. When new posts arrive, a
@@ -92,13 +106,23 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
 - **Videos:** one per post. The phone makes a 720p copy (about 25 MB for 2 minutes) and uploads
   only that. If the phone can't (checked first), it uploads the original (max 1 GB) and the
   server makes the copy, then deletes the original.
-- **Save:** a bookmark icon on each post (a Saved list on You). **•••** only on your own posts, for Delete. Show less, Block and Report come later.
+- **Save:** a bookmark icon on each post (a Saved page from You). **•••** only on your own posts, for Delete. Show less, Block and Report come later.
 - **Harmful posts:** no Report button for now. Students contact us (listed on You); Ansh or
   Nitesh can remove any post, without seeing who wrote it.
-- **Notifications:** the Feed bell, for a reply to your post, a reply to your reply, and your
-  poll ending. No upvote notifications. Push notifications later (Android Chrome; iPhone only
-  after "Add to Home Screen").
-- **Spam limits (per account):** 5 posts and 60 replies an hour; 15 photos and 5 videos a day;
+- **Notifications:** the in-app bell on the Feed (no push yet). One item for each of these:
+  - **Replies:** a reply to your post, a reply to your reply.
+  - **Upvotes:** every upvote on your post or reply (each time one is turned on).
+  - **Polls:** your poll ended.
+  - **Messages:** a new DM message.
+  - **Rides & sports:** someone asks for a seat or a spot in your game; your request is accepted
+    or declined.
+  - **Lost & Found:** someone says your found item is theirs, or says they found your lost item.
+  - **Never says who** (no name, enrollment or "Anonymous" label): only what happened, the start
+    of your post or reply, or the subject (listing, ride, game, item), and a link.
+  - Never for your own action. Each kind can be switched off on You; switched-off ones are never
+    created. Every item is **deleted 7 days after it was created**, read or not.
+  - Push notifications later (Android Chrome; iPhone only after "Add to Home Screen").
+- **Spam limits (per account):** 5 posts and 60 replies an hour; 15 photos and 3 videos a day;
   300 upvotes an hour. Over the limit: "Slow down a bit, try again in N minutes."
 
 ## Design B
@@ -122,6 +146,10 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   Text contrast ≥ 4.5:1.
 - **Parts:** floating nav pill and Create menu · sheets with a grabber · chips · segmented
   controls · switches · −/+ steppers · upvote pill · ink toast · cobalt verified check.
+
+## Admin page
+
+Private page at `/admin`, only for Ansh and Nitesh (others see the normal "page not found"). Mobile-first, four tabs: **Overview** (accounts, new, active, posts, errors, database, AWS cost, a sign-ups and active chart), **People** (who signed up: search, students or staff & faculty, course, batch, joined and last-seen dates), **Activity** (totals for every feature, top flairs, busiest hours, most used feature), **System** (health, speed, traffic, storage, cost, alerts, admin visits). Ranges: Today, 7d, 30d, 6m, All, with ▲/▼ vs the period before. Email alerts and a 9:00 daily summary go to both admins. It never shows who posted, replied or voted.
 
 ## Privacy
 

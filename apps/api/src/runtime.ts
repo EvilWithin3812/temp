@@ -1,3 +1,5 @@
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
+import { CostExplorerClient } from '@aws-sdk/client-cost-explorer';
 import type { Express } from 'express';
 import { createApp } from './app';
 import { systemClock } from './clock';
@@ -5,6 +7,7 @@ import type { Config } from './config';
 import { createPgExpiringStores, createPgRepositories, createServices } from './container';
 import { createPool } from './db/pool';
 import { createLogger, type Logger } from './log';
+import { createAwsSystemMetrics, localSystemMetrics, type SystemMetrics } from './modules/admin';
 import { createMicrosoftClient } from './modules/auth';
 import { createMediaStorage } from './modules/media';
 
@@ -19,6 +22,28 @@ export interface Runtime {
  * The API with its real connections, built from config. Shared by both entries: `server.ts`
  * (localhost, a long-running server) and `lambda.ts` (AWS Lambda behind CloudFront).
  */
+/**
+ * The admin page's AWS numbers: on AWS (the Lambda sets STATS_FUNCTION_NAME) from CloudWatch and
+ * Cost Explorer; on localhost none (every AWS number null). CloudFront metrics and Cost Explorer
+ * live in us-east-1 whatever the API's region.
+ */
+function systemMetrics(config: Config, log: Logger): SystemMetrics {
+  if (!config.STATS_FUNCTION_NAME) return localSystemMetrics;
+  return createAwsSystemMetrics({
+    cw: new CloudWatchClient({}),
+    cwGlobal: new CloudWatchClient({ region: 'us-east-1' }),
+    ce: new CostExplorerClient({ region: 'us-east-1' }),
+    names: {
+      functionName: config.STATS_FUNCTION_NAME,
+      distributionId: config.STATS_DISTRIBUTION_ID,
+      mediaBucket: config.MEDIA_BUCKET,
+      alarmPrefix: config.STATS_ALARM_PREFIX,
+    },
+    now: systemClock,
+    log,
+  });
+}
+
 export function createRuntime(config: Config): Runtime {
   const log = createLogger(config.NODE_ENV === 'production' ? 'info' : 'debug');
   const identityPool = createPool(config.IDENTITY_DATABASE_URL, config.DB_POOL_MAX);
@@ -34,6 +59,8 @@ export function createRuntime(config: Config): Runtime {
   if (media.local) log.info('Photos are stored on local disk (MEDIA_BUCKET is not set).');
 
   const services = createServices({
+    system: systemMetrics(config, log),
+    strictStats: config.NODE_ENV !== 'production',
     repos: createPgRepositories({ identity: identityPool, content: contentPool }),
     stores,
     microsoft,

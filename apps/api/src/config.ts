@@ -3,6 +3,12 @@ import { z } from 'zod';
 /** An unset or empty variable counts as missing (so `KEY=` in `.env` means "not configured"). */
 const optionalString = z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional());
 
+/** Comma-separated account ids (spaces allowed); unset or empty = an empty list. */
+const accountIdList = z.preprocess(
+  (v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : (v ?? [])),
+  z.array(z.uuid()),
+);
+
 /** Everything the API reads from the environment, checked once at startup. See `.env.example`. */
 const schema = z
   .object({
@@ -37,6 +43,22 @@ const schema = z
      */
     MEDIA_BUCKET: optionalString,
     MEDIA_DIR: optionalString,
+    /**
+     * The admin page (`/admin`, docs/TECH.md decision 29): account ids allowed in, comma-separated.
+     * Empty = nobody. In production it lives in SSM (`/circle/prod/api/ADMIN_ACCOUNT_IDS`), so an
+     * admin is added without a code change. Never sent to any browser.
+     */
+    ADMIN_ACCOUNT_IDS: accountIdList,
+    /**
+     * The admin page's System tab reads AWS (CloudWatch, Cost Explorer) only when this is set: the
+     * API Lambda's own name (lambda.ts sets it from AWS_LAMBDA_FUNCTION_NAME). Unset on localhost,
+     * where every AWS number is null.
+     */
+    STATS_FUNCTION_NAME: optionalString,
+    /** CloudFront distribution id for traffic numbers (SSM, written by the stack). */
+    STATS_DISTRIBUTION_ID: optionalString,
+    /** Only alarms whose names start with this are listed (set by the stack). */
+    STATS_ALARM_PREFIX: optionalString,
   })
   .refine((c) => !(c.AUTH_MODE === 'dev' && c.NODE_ENV === 'production'), {
     path: ['AUTH_MODE'],

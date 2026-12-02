@@ -21,7 +21,23 @@ describe('config', () => {
       MICROSOFT_CLIENT_SECRET: undefined,
       MEDIA_BUCKET: undefined,
       MEDIA_DIR: undefined,
+      ADMIN_ACCOUNT_IDS: [],
+      STATS_FUNCTION_NAME: undefined,
+      STATS_DISTRIBUTION_ID: undefined,
+      STATS_ALARM_PREFIX: undefined,
     });
+  });
+
+  it('reads the admin list: comma-separated account ids, empty means nobody', () => {
+    const a = '0b9f6a5e-3c1d-4e2f-8a7b-1c2d3e4f5a6b';
+    const b = '1c0a7b6f-4d2e-4f3a-9b8c-2d3e4f5a6b7c';
+    expect(loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: ` ${a}, ${b} ,` }).ADMIN_ACCOUNT_IDS).toEqual([a, b]);
+    expect(loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: '' }).ADMIN_ACCOUNT_IDS).toEqual([]);
+  });
+
+  it('refuses an admin list with something that is not an account id, without echoing it', () => {
+    expect(() => loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: 'E23CSEU2281' })).toThrow(/ADMIN_ACCOUNT_IDS/);
+    expect(() => loadConfig({ ...REQUIRED, ADMIN_ACCOUNT_IDS: 'E23CSEU2281' })).not.toThrow(/E23CSEU2281/);
   });
 
   it('reads the environment', () => {

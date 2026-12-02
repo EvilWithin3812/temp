@@ -13,8 +13,10 @@ import type { Viewer } from '../auth';
 import type { DmDirectory, LostItemSubjects } from '../chat';
 import { statusAt, transitionLostItem } from './itemState';
 import { stripJpegMetadata } from '../media';
+import type { NotificationSender } from '../notifications';
 import type { LostFoundRepository } from './repository';
 import type { LostItemRecord } from './types';
+import type { StatsCounter } from '../stats';
 
 /** Clock skew allowed on "when" (a phone a few minutes ahead still posts "today"). */
 const FUTURE_SLACK_MS = 10 * 60 * 1000;
@@ -25,6 +27,8 @@ const FUTURE_SLACK_MS = 10 * 60 * 1000;
  *   (staff and faculty: always anonymous). Optional photo, stripped of metadata.
  * - "This is mine" / "I found it" opens a private DM with the poster (one per item and replier).
  *   A found item's check question must be answered; the answer is the DM's first message.
+ * - A new DM rings the poster's bell (`lost_claim`: "Someone says this is theirs" / "Someone found
+ *   your item", naming the item, never the replier) through `NotificationSender`, never failing it.
  * - The poster marks it resolved; it then shows for 3 days. Open items expire after 30 days.
  * Satisfies chat's `LostItemSubjects` port.
  */
@@ -51,12 +55,16 @@ export interface LostFoundServiceDeps {
   repo: LostFoundRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   dms: DmDirectory;
+  /** Admin page counters: posts, returned to owner, Lost & Found opened. */
+  stats: StatsCounter;
+  /** The bell: someone claims or found my item. */
+  notifications: NotificationSender;
   now: Clock;
 }
 
 const ANONYMOUS: PublicAuthor = { kind: 'anonymous' };
 
-export function createLostFoundService({ repo, accounts, dms, now }: LostFoundServiceDeps): LostFoundService {
+export function createLostFoundService({ repo, accounts, dms, stats, notifications, now }: LostFoundServiceDeps): LostFoundService {
   async function toItems(viewer: Viewer, rows: LostItemRecord[]): Promise<LostItem[]> {
     const at = now();
     // Anonymous posters are never looked up, so nothing about them can leak into a response.
@@ -105,7 +113,9 @@ export function createLostFoundService({ repo, accounts, dms, now }: LostFoundSe
         new Date(at.getTime() - LOST_ITEM_MAX_AGE_MS),
         new Date(at.getTime() - RESOLVED_LOST_ITEM_VISIBLE_MS),
       );
-      return (await toItems(viewer, rows)).filter((i) => isLostItemVisible(i, at));
+      const items = (await toItems(viewer, rows)).filter((i) => isLostItemVisible(i, at));
+      await stats.count('open.lost');
+      return items;
     },
 
     async get(viewer, itemId) {
@@ -134,6 +144,7 @@ export function createLostFoundService({ repo, accounts, dms, now }: LostFoundSe
         anonymous: input.anonymous || viewer.enrollment === null,
         createdAt: at,
       });
+      await stats.count('lost.created');
       return toItem(viewer, row);
     },
 
@@ -156,6 +167,7 @@ export function createLostFoundService({ repo, accounts, dms, now }: LostFoundSe
       transitionLostItem(statusAt(row, now()), 'resolved');
       const updated = await repo.resolve(itemId, now());
       if (!updated) throw new AppError('conflict', 'This post changed meanwhile; refresh and try again');
+      await stats.count('lost.resolved');
       return toItem(viewer, updated);
     },
 
@@ -168,12 +180,19 @@ export function createLostFoundService({ repo, accounts, dms, now }: LostFoundSe
       if (statusAt(row, now()) !== 'open') throw new AppError('conflict', 'This post is closed');
       const reply = answer?.trim();
       if (row.checkQuestion !== null && !reply) throw new AppError('invalid', 'Answer the check question first');
-      return dms.openFor({
+      const dm = await dms.openFor({
         subject,
         starterAuthorId: viewer.authorId,
         ownerAuthorId: row.posterAuthorId,
         firstMessage: reply ? (row.checkQuestion ? `Check answer: ${reply}` : reply) : undefined,
       });
+      await notifications.conversationEvent({
+        kind: 'lost_claim',
+        recipientAuthorId: row.posterAuthorId,
+        actorAuthorId: viewer.authorId,
+        about: async () => ({ conversationId: dm.conversationId, subject: { kind: 'lost', itemKind: row.kind, what: row.what } }),
+      });
+      return dm;
     },
 
     async getSummary(itemId) {

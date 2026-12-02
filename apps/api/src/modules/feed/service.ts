@@ -18,6 +18,8 @@ import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { AttachedMedia, MediaAttacher } from '../media';
+import type { NotificationSender } from '../notifications';
+import type { StatsCounter } from '../stats';
 import { transitionPost } from './postState';
 import type { FeedRepository } from './repository';
 import type { FeedPosition, PostPolls, PostPreview, PostRecord, ReplyCounts } from './types';
@@ -32,7 +34,8 @@ import type { FeedPosition, PostPolls, PostPreview, PostRecord, ReplyCounts } fr
  *   videos from the media module (ports, each one batched per page).
  * - Deleting a post (author or admin) deletes its photo and video files and rows (privacy).
  * - Hot and New orders, 20 per page, keyset cursors; flair and text filters.
- * - Upvotes and saves are idempotent on/off; the author deletes (published → removed).
+ * - Upvotes and saves are idempotent on/off; the author deletes (published → removed). An upvote
+ *   actually turned on notifies the author through the `NotificationSender` port (never throws).
  * - "New posts ↑" counts published posts newer than the client's newest (step 6).
  * - An admin removes any post without a viewer, never looking up who wrote it (step 7).
  * Rate limits are per account, in the routes (`accountRateLimit`).
@@ -82,6 +85,10 @@ export interface FeedServiceDeps {
   media: MediaAttacher;
   /** Makes a post and its poll or photos one all-or-nothing write. */
   transaction: UnitOfWork;
+  /** Admin page counters: posts (by flair), polls, photos, videos, upvotes, saves, share opens, feed opens. */
+  stats: StatsCounter;
+  /** The bell: "Your post got an upvote". */
+  notifications: NotificationSender;
   now: Clock;
 }
 
@@ -128,7 +135,17 @@ function decodeCursor(sort: FeedSort, cursor: string): FeedPosition {
   return { sort, createdAt, id };
 }
 
-export function createFeedService({ repo, accounts, replies, polls, media, transaction, now }: FeedServiceDeps): FeedService {
+export function createFeedService({
+  repo,
+  accounts,
+  replies,
+  polls,
+  media,
+  transaction,
+  stats,
+  notifications,
+  now,
+}: FeedServiceDeps): FeedService {
   async function toPosts(viewer: Viewer, rows: PostRecord[]): Promise<Post[]> {
     // Anonymous authors are never looked up, so nothing about them can leak into a response.
     const named = rows.filter((r) => !r.anonymous).map((r) => r.authorId);
@@ -197,6 +214,8 @@ export function createFeedService({ repo, accounts, replies, polls, media, trans
         after: query.cursor ? decodeCursor(query.sort, query.cursor) : undefined,
         limit: FEED_PAGE_SIZE + 1,
       });
+      // "Most used feature": opening the feed is its first page (later pages are scrolling).
+      if (!query.cursor) await stats.count('open.feed');
       const page = rows.slice(0, FEED_PAGE_SIZE);
       const last = page[page.length - 1];
       return {
@@ -213,6 +232,8 @@ export function createFeedService({ repo, accounts, replies, polls, media, trans
     async preview(postId) {
       const row = await repo.findById(postId);
       if (!row || row.status !== 'published') return null;
+      // Only real published posts count (CloudFront caches each page 5 minutes, so this is a floor).
+      await stats.count('share.opened');
       const attached = (await media.attachedFor('post', [row.id])).get(row.id);
       const imageUrl = !attached ? null : attached.kind === 'video' ? attached.posterUrl : (attached.urls[0] ?? null);
       return { flair: row.flair, text: row.text, imageUrl };
@@ -241,6 +262,12 @@ export function createFeedService({ repo, accounts, replies, polls, media, trans
         if (video) await media.attachVideo(viewer.authorId, { purpose: 'post', id: inserted.id }, video);
         return inserted;
       });
+      // Counted once the post is committed. Flair only, never who; a video's cover is not a photo.
+      await stats.count('post.created', { flair: row.flair });
+      if (row.anonymous) await stats.count('post.created.anonymous');
+      if (pollOptions) await stats.count('poll.created');
+      if (photoIds) await stats.count('media.photo', { n: photoIds.length });
+      if (video) await stats.count('media.video');
       return toPost(viewer, row);
     },
 
@@ -257,14 +284,19 @@ export function createFeedService({ repo, accounts, replies, polls, media, trans
     },
 
     async setUpvote(viewer, postId, on) {
-      const row = await repo.setUpvote(postId, viewer.authorId, on, now(), hotScore);
-      if (!row) throw notFound();
-      return toPost(viewer, row);
+      const result = await repo.setUpvote(postId, viewer.authorId, on, now(), hotScore);
+      if (!result) throw notFound();
+      if (on && result.changed) {
+        await stats.count('post.upvoted');
+        await notifications.upvoted({ target: 'post', postId, authorId: result.post.authorId, voterAuthorId: viewer.authorId });
+      }
+      return toPost(viewer, result.post);
     },
 
     async setSaved(viewer, postId, on) {
       if (on) await mustFindPublished(postId);
-      await repo.setSave(postId, viewer.authorId, on, now());
+      const changed = await repo.setSave(postId, viewer.authorId, on, now());
+      if (on && changed) await stats.count('post.saved');
       return toPost(viewer, await mustFindPublished(postId));
     },
 

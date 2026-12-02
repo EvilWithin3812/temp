@@ -12,5 +12,5 @@ export { createMemoryFlowStore } from './memoryFlowStore';
 export { createPgFlowStore } from './pgFlowStore';
 export { authRouter } from './routes';
 export { devRouter } from './devRoutes';
-export { requireUser, viewerOf } from './requireUser';
+export { requireUser, viewerOf, resolveRequestViewer } from './requireUser';
 export { AUTH_BASE_PATH, DEV_USER_HEADER, SESSION_COOKIE } from './http';

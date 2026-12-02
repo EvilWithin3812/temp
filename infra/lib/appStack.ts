@@ -10,12 +10,17 @@ import {
   type StackProps,
   aws_cloudfront as cloudfront,
   aws_cloudfront_origins as origins,
+  aws_cloudwatch as cloudwatch,
+  aws_cloudwatch_actions as cwActions,
+  aws_events as events,
+  aws_events_targets as targets,
   aws_iam as iam,
   aws_lambda as lambda,
   aws_lambda_nodejs as nodejs,
   aws_logs as logs,
   aws_s3 as s3,
   aws_s3_deployment as s3deploy,
+  aws_sns as sns,
   aws_ssm as ssm,
 } from 'aws-cdk-lib';
 
@@ -23,13 +28,36 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 
 /** SSM path the API reads its config and secrets from at cold start. */
 export const API_PARAMETER_PATH = '/circle/prod/api/';
+/** Where the daily report remembers the last account milestone it announced (no double emails). */
+export const MILESTONE_PARAMETER = '/circle/prod/stats/LAST_MILESTONE';
+/** Every Circle alarm's name starts with this; the admin page lists only these. */
+export const ALARM_PREFIX = 'circle-';
+/** The "site down" metric the health check publishes (apps/api/src/jobs/healthCheck.ts). */
+export const HEALTH_NAMESPACE = 'Circle/Health';
+export const HEALTH_METRIC = 'Up';
 
 export interface AppStackProps extends StackProps {
   /** Built web app (`apps/web/dist`), or null to skip uploading it. */
   readonly webDistDir: string | null;
   /** Lambda entry file. Defaults to `apps/api/src/lambda.ts`; tests point it at a fixture. */
   readonly apiEntry?: string;
+  /** Health check job entry. Defaults to `apps/api/src/jobs/healthCheck.ts`. */
+  readonly healthCheckEntry?: string;
+  /** Daily report job entry. Defaults to `apps/api/src/jobs/dailyReport.ts`. */
+  readonly dailyReportEntry?: string;
 }
+
+/** The API and its jobs are bundled the same way (ESM, Node 22, AWS SDK from the runtime). */
+const BUNDLING: nodejs.BundlingOptions = {
+  format: nodejs.OutputFormat.ESM,
+  target: 'node22',
+  minify: true,
+  sourceMap: true,
+  mainFields: ['module', 'main'],
+  externalModules: ['@aws-sdk/*', 'pg-native'],
+  // CommonJS dependencies inside an ESM bundle still call require().
+  banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+};
 
 /** Rewrites SPA routes (last path segment without a `.`) to /index.html. */
 const SPA_REWRITE = `function handler(event) {
@@ -87,24 +115,17 @@ export class AppStack extends Stack {
       logGroup: apiLogs,
       // Secrets and URLs come from SSM at cold start, never from the environment. The bucket
       // name isn't secret.
+      // The admin page reads the function's own name from AWS_LAMBDA_FUNCTION_NAME (passing it
+      // here would be a circular reference) and the distribution id from SSM (see below).
       environment: {
         NODE_ENV: 'production',
         AUTH_MODE: 'off',
         SSM_PARAMETER_PATH: API_PARAMETER_PATH,
         MEDIA_BUCKET: mediaBucket.bucketName,
+        STATS_ALARM_PREFIX: ALARM_PREFIX,
         NODE_OPTIONS: '--enable-source-maps',
       },
-      bundling: {
-        format: nodejs.OutputFormat.ESM,
-        target: 'node22',
-        minify: true,
-        sourceMap: true,
-        mainFields: ['module', 'main'],
-        externalModules: ['@aws-sdk/*', 'pg-native'],
-        // CommonJS dependencies inside an ESM bundle still call require().
-        banner:
-          "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
-      },
+      bundling: BUNDLING,
     });
 
     const parameterArn = (name: string): string =>
@@ -139,6 +160,22 @@ export class AppStack extends Stack {
     );
     api.addToRolePolicy(
       new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [mediaBucket.bucketArn] }),
+    );
+
+    // The admin page's System tab (read-only): Lambda, CloudFront and S3 numbers, Circle's alarm
+    // history and the month's AWS cost. These actions have no resource-level permissions
+    // (GetMetricData, Cost Explorer) or are asked for every alarm at once (DescribeAlarmHistory
+    // without an alarm name), so AWS only accepts "*" for them. They read numbers, never data.
+    api.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: [
+          'cloudwatch:GetMetricData',
+          'cloudwatch:DescribeAlarmHistory',
+          'ce:GetCostAndUsage',
+          'ce:GetCostForecast',
+        ],
+        resources: ['*'],
+      }),
     );
 
     // Public URL; the app rejects requests without CloudFront's secret origin header.
@@ -244,11 +281,117 @@ export class AppStack extends Stack {
       parameterName: `${API_PARAMETER_PATH}PUBLIC_ORIGIN`,
       stringValue: siteUrl,
     });
+    // Same reason: the admin page's CloudFront numbers need the distribution id.
+    new ssm.StringParameter(this, 'StatsDistributionId', {
+      parameterName: `${API_PARAMETER_PATH}STATS_DISTRIBUTION_ID`,
+      stringValue: distribution.distributionId,
+    });
+
+    // Alerts (decision 29): one topic; the owners subscribe their emails once from the CLI, so no
+    // address is ever in the repo.
+    const alerts = new sns.Topic(this, 'Alerts', { topicName: 'circle-alerts', displayName: 'Circle alerts' });
+    const notify = new cwActions.SnsAction(alerts);
+
+    // Site errors: 10 or more failed API invocations in 5 minutes.
+    new cloudwatch.Alarm(this, 'ApiErrorsAlarm', {
+      alarmName: `${ALARM_PREFIX}api-errors`,
+      alarmDescription: 'Circle API: 10 or more errors in 5 minutes.',
+      metric: api.metricErrors({ period: Duration.minutes(5), statistic: cloudwatch.Stats.SUM }),
+      threshold: 10,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(notify);
+    // No CloudFront 5xx-rate alarm: CloudFront's metrics exist only in us-east-1 and an alarm must
+    // live in its metric's region, while this stack is in ap-south-1. The health check below
+    // covers "the site doesn't answer" through CloudFront instead.
+
+    // Site down: every 5 minutes a small Lambda GETs /api/health through CloudFront and publishes
+    // Circle/Health Up (1 or 0). Two bad checks in a row, or no checks at all, raise the alarm.
+    const healthCheck = new nodejs.NodejsFunction(this, 'HealthCheck', {
+      entry: props.healthCheckEntry ?? path.join(repoRoot, 'apps/api/src/jobs/healthCheck.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 128,
+      timeout: Duration.seconds(20),
+      logGroup: new logs.LogGroup(this, 'HealthCheckLogs', { retention: logs.RetentionDays.TWO_WEEKS }),
+      environment: { HEALTH_URL: `${siteUrl}/api/health`, NODE_OPTIONS: '--enable-source-maps' },
+      bundling: BUNDLING,
+    });
+    healthCheck.addToRolePolicy(
+      new iam.PolicyStatement({
+        // PutMetricData has no resource-level permissions ("*" only); the condition limits it to
+        // the health namespace.
+        actions: ['cloudwatch:PutMetricData'],
+        resources: ['*'],
+        conditions: { StringEquals: { 'cloudwatch:namespace': HEALTH_NAMESPACE } },
+      }),
+    );
+    new events.Rule(this, 'HealthCheckSchedule', {
+      schedule: events.Schedule.rate(Duration.minutes(5)),
+      targets: [new targets.LambdaFunction(healthCheck)],
+    });
+    new cloudwatch.Alarm(this, 'SiteDownAlarm', {
+      alarmName: `${ALARM_PREFIX}site-down`,
+      alarmDescription: 'Circle does not answer /api/health through CloudFront.',
+      metric: new cloudwatch.Metric({
+        namespace: HEALTH_NAMESPACE,
+        metricName: HEALTH_METRIC,
+        statistic: cloudwatch.Stats.MINIMUM,
+        period: Duration.minutes(5),
+      }),
+      threshold: 1,
+      evaluationPeriods: 2,
+      datapointsToAlarm: 2,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    }).addAlarmAction(notify);
+
+    // Daily report at 09:00 IST (03:30 UTC): yesterday's counts, account milestones and the
+    // database 80% check, to the alerts topic. Reads only the identity database URL.
+    const identityUrlParameter = `${API_PARAMETER_PATH}IDENTITY_DATABASE_URL`;
+    const dailyReport = new nodejs.NodejsFunction(this, 'DailyReport', {
+      entry: props.dailyReportEntry ?? path.join(repoRoot, 'apps/api/src/jobs/dailyReport.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(60),
+      logGroup: new logs.LogGroup(this, 'DailyReportLogs', { retention: logs.RetentionDays.TWO_WEEKS }),
+      environment: {
+        TOPIC_ARN: alerts.topicArn,
+        API_FUNCTION_NAME: api.functionName,
+        IDENTITY_DATABASE_URL_PARAMETER: identityUrlParameter,
+        MILESTONE_PARAMETER,
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+      bundling: BUNDLING,
+    });
+    dailyReport.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['ssm:GetParameter'],
+        resources: [parameterArn(identityUrlParameter.slice(1)), parameterArn(MILESTONE_PARAMETER.slice(1))],
+      }),
+    );
+    dailyReport.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ['ssm:PutParameter'], resources: [parameterArn(MILESTONE_PARAMETER.slice(1))] }),
+    );
+    // Yesterday's API errors and the month's cost: no resource-level permissions, "*" only.
+    dailyReport.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ['cloudwatch:GetMetricData', 'ce:GetCostAndUsage'], resources: ['*'] }),
+    );
+    alerts.grantPublish(dailyReport);
+    new events.Rule(this, 'DailyReportSchedule', {
+      schedule: events.Schedule.cron({ minute: '30', hour: '3' }),
+      targets: [new targets.LambdaFunction(dailyReport)],
+    });
 
     new CfnOutput(this, 'SiteUrl', { value: siteUrl });
     new CfnOutput(this, 'ApiFunctionName', { value: api.functionName });
     new CfnOutput(this, 'WebBucketName', { value: webBucket.bucketName });
     new CfnOutput(this, 'MediaBucketName', { value: mediaBucket.bucketName });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
+    new CfnOutput(this, 'AlertsTopicArn', { value: alerts.topicArn });
   }
 }

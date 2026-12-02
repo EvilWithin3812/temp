@@ -90,18 +90,21 @@ export function createMemoryFeedRepository(): FeedRepository {
       const r = posts.get(postId);
       if (!r || r.status !== 'published') return null;
       const key = `${postId}:${authorId}`;
-      if (on !== upvotes.has(key)) {
+      const changed = on !== upvotes.has(key);
+      if (changed) {
         if (on) upvotes.add(key);
         else upvotes.delete(key);
         r.upvotes += on ? 1 : -1;
         r.hotScore = rescore(r.upvotes, r.createdAt);
       }
-      return copy(r);
+      return { post: copy(r), changed };
     },
     async setSave(postId, authorId, on, at) {
       const key = `${authorId}:${postId}`;
-      if (!on) saves.delete(key);
-      else if (!saves.has(key)) saves.set(key, at);
+      if (!on) return saves.delete(key);
+      if (saves.has(key)) return false;
+      saves.set(key, at);
+      return true;
     },
     async marksOf(authorId, postIds) {
       return {

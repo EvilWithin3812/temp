@@ -109,9 +109,12 @@ db:seed` (the seed adds a thread under the library question and a mess-day poll)
 ### Notifications and New posts ↑
 
 The bell (`GET /api/notifications` → newest 50, `POST /api/notifications/read` → 204 marks all
-mine read) needs migration `009_notifications.sql`. A reply to your post or to your reply
-notifies you (never says who); "Your poll ended" is created when you open the bell, once per
-poll (no scheduled jobs yet). `GET /api/feed/posts/new-count?since=<ISO>&flair=` → `{ count }`
+mine read) needs migrations `009_notifications.sql` and `016_notifications_v2.sql`. 13 kinds:
+replies to your post or reply, upvotes on them, DM messages, ride and game requests and answers,
+Lost & Found claims, and "Your poll ended" (created when you open the bell, once per poll). Never
+says who, never for your own action, deleted 7 days after creation. Switches:
+`GET` / `PUT /api/me/notification-settings` (`{ "upvotes": false }` turns one group off).
+"Plan members see": `PUT /api/me/visibility` with any of `course`, `year`, `interests`. `GET /api/feed/posts/new-count?since=<ISO>&flair=` → `{ count }`
 of newer published posts; every feed page carries `asOf` to use as `since`. After `npm run
 db:migrate && npm run db:seed`, Kabir has two: `curl -H "X-Dev-User: E23BBAU0107"
 http://localhost:3000/api/notifications`.
@@ -152,6 +155,8 @@ npm run db:migrate && npm run db:seed
 | `ORIGIN_VERIFY_SECRET` | (unset) | Production only: CloudFront's secret header; requests without it get 403. Required with `NODE_ENV=production`, which also needs an https `PUBLIC_ORIGIN` |
 | `MEDIA_BUCKET` | (unset) | S3 bucket for photos (required in production). Unset: files go to `MEDIA_DIR` and the API serves `/media/*` and a dev upload route |
 | `MEDIA_DIR` | `apps/api/.media` | Local photo files (git-ignored) |
+| `ADMIN_ACCOUNT_IDS` | (unset) | Comma-separated account ids that may open `/admin`; empty = nobody |
+| `STATS_DISTRIBUTION_ID` / `STATS_ALARM_PREFIX` | (unset) | AWS only (set by the stack): which CloudFront numbers and alarms the System tab reads |
 | `AUTH_MODE` | `off` | `dev` also accepts `X-Dev-User` (no live session only) and enables `/api/dev/*`. Refused with `NODE_ENV=production` |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | (unset) | Both needed for real sign-in; otherwise it answers 503 |
 
@@ -178,6 +183,9 @@ Config errors name the bad variables, never their values.
     their own machine: sports' join request plus `accepted → left → requested`). First names only. Exposes `getSummary` / `getRequestOf` / `canReply` for chat.
   - `lostfound`: Lost & Found posts, photos (`photo.ts` strips JPEG metadata) and `itemState.ts`
     (`open → resolved`, derived `expired`). Opens DMs through `DmDirectory`; exposes `getSummary` for chat.
+  - `stats`: activity counters (`StatsCounter`, never throws), registry in `packages/shared/src/stats.ts`.
+  - `admin`: `/api/admin/*` behind `requireAdmin` (exact 404 for non-admins), overview, people (identity only), activity (counters only), system (AWS numbers, cached).
+  - `jobs/` (in `src`): `healthCheck` (every 5 minutes) and `dailyReport` (09:00 IST email) Lambdas.
   - `media`: photo uploads (`mediaState.ts`: requested → ready → attached), `jpeg.ts` (strip metadata, read size), `ObjectStore` (S3 or local disk). Feed and market attach photos through its `MediaAttacher` port.
   - `chat`: DMs about a subject (listing, match, ride or lost & found post), read cursors, `canReply`. Owns
     `DmDirectory`, which market, sports, rides and lostfound use to open DMs; reads subjects through its own

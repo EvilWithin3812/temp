@@ -33,15 +33,24 @@ export function createMemoryThreadsRepository(): ThreadsRepository {
       const r = replies.get(replyId);
       if (!r || r.status !== 'published') return null;
       const key = `${replyId}:${authorId}`;
-      if (on !== upvotes.has(key)) {
+      const changed = on !== upvotes.has(key);
+      if (changed) {
         if (on) upvotes.add(key);
         else upvotes.delete(key);
         r.upvotes += on ? 1 : -1;
       }
-      return view(r);
+      return { reply: view(r), changed };
     },
     async upvotedBy(authorId, replyIds) {
       return new Set(replyIds.filter((id) => upvotes.has(`${id}:${authorId}`)));
+    },
+    async publishedTexts(replyIds) {
+      const out = new Map<string, string>();
+      for (const id of replyIds) {
+        const r = replies.get(id);
+        if (r && r.status === 'published') out.set(id, r.text);
+      }
+      return out;
     },
     async countPublished(postIds) {
       const wanted = new Set(postIds);

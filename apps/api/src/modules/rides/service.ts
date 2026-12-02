@@ -4,10 +4,12 @@ import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { DmDirectory } from '../chat';
+import type { NotificationSender, RideSubject } from '../notifications';
 import type { RidesRepository } from './repository';
 import { transitionSeatRequest } from './requestState';
 import { transitionRide } from './rideState';
 import type { RideRecord, RideSummary, SeatRequestRecord } from './types';
+import type { StatsCounter } from '../stats';
 
 export type SeatDecision = 'accept' | 'decline';
 
@@ -32,6 +34,9 @@ export const RIDE_LIST_GRACE_MS = 2 * 60 * 60 * 1000;
  * - "Upcoming" = open, full or closed, and departing less than `RIDE_LIST_GRACE_MS` ago.
  * - Privacy: rides and ride DMs show first names only, never an enrollment number. People are
  *   author ids (`viewer.authorId`), never account ids.
+ * - The bell (through `NotificationSender`, after the change commits, never failing it): a new
+ *   seat request rings the owner; accepting or declining (auto-declines too) rings the rider. Each
+ *   links to the DM and names the ride (destination and time), never a person.
  * - Staff and faculty: unlike Buy & Sell, nothing in Rides shows an enrollment number, so staff
  *   (who have none) may offer and ask for seats like students. No `viewer.enrollment` check.
  */
@@ -69,6 +74,10 @@ export interface RidesServiceDeps {
   repo: RidesRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
   dms: DmDirectory;
+  /** Admin page counters: rides, seats filled, rides filled up, Rides opened. */
+  stats: StatsCounter;
+  /** The bell: seat requests and decisions. */
+  notifications: NotificationSender;
   now: Clock;
 }
 
@@ -96,7 +105,9 @@ function parseTime(value: string, field: string): Date {
 const notOpenMessage = (status: RideStatus) =>
   status === 'full' ? 'This ride is full' : "This ride isn't taking riders";
 
-export function createRidesService({ repo, accounts, dms, now }: RidesServiceDeps): RidesService {
+const rideSubject = (r: RideRecord): RideSubject => ({ kind: 'ride', destination: r.destination, departAt: r.departAt });
+
+export function createRidesService({ repo, accounts, dms, stats, notifications, now }: RidesServiceDeps): RidesService {
   const listSince = () => new Date(now().getTime() - RIDE_LIST_GRACE_MS);
   const isUpcoming = (r: RideRecord) =>
     (r.status === 'open' || r.status === 'full' || r.status === 'closed') && r.departAt > listSince();
@@ -166,9 +177,23 @@ export function createRidesService({ repo, accounts, dms, now }: RidesServiceDep
 
   const changed = () => new AppError('conflict', 'This request changed meanwhile; refresh and try again');
 
+  /** Rings the rider's bell about the owner's decision, linking to their DM with the owner. */
+  const tellRider = (kind: 'ride_accepted' | 'ride_declined', ride: RideRecord, riderAuthorId: string) =>
+    notifications.conversationEvent({
+      kind,
+      recipientAuthorId: riderAuthorId,
+      actorAuthorId: ride.ownerAuthorId,
+      about: async () => {
+        const conversationId = await dms.findFor(subjectOf(ride.id), riderAuthorId);
+        return conversationId ? { conversationId, subject: rideSubject(ride) } : null;
+      },
+    });
+
   return {
     async list(viewer) {
-      return toRides(viewer, await repo.listUpcoming(listSince()));
+      const rides = await toRides(viewer, await repo.listUpcoming(listSince()));
+      await stats.count('open.rides');
+      return rides;
     },
 
     async get(viewer, rideId) {
@@ -198,6 +223,7 @@ export function createRidesService({ repo, accounts, dms, now }: RidesServiceDep
         status: input.seatsTotal <= 1 ? 'full' : 'open',
         createdAt: now(),
       });
+      await stats.count('ride.created');
       return toRide(viewer, row);
     },
 
@@ -217,11 +243,19 @@ export function createRidesService({ repo, accounts, dms, now }: RidesServiceDep
         const next = transitionSeatRequest(existing.status, 'requested');
         if (!(await repo.updateRequestStatus(existing.id, existing.status, next, null))) throw changed();
       } else if (!(await repo.insertRequest({ rideId, riderAuthorId: viewer.authorId, createdAt: now() }))) {
-        // Lost a race with a parallel "Ask for a seat" from the same rider: theirs created it.
+        // Lost a race with a parallel "Ask for a seat" from the same rider: theirs created it (and rings the bell).
         const raced = await repo.findRequestFor(rideId, viewer.authorId);
         if (raced?.status !== 'requested') throw changed();
+        return openDm(viewer, ride);
       }
-      return openDm(viewer, ride);
+      const dm = await openDm(viewer, ride);
+      await notifications.conversationEvent({
+        kind: 'ride_request',
+        recipientAuthorId: ride.ownerAuthorId,
+        actorAuthorId: viewer.authorId,
+        about: async () => ({ conversationId: dm.conversationId, subject: rideSubject(ride) }),
+      });
+      return dm;
     },
 
     async decide(viewer, requestId, decision) {
@@ -229,21 +263,28 @@ export function createRidesService({ repo, accounts, dms, now }: RidesServiceDep
       if (decision === 'decline') {
         const next = transitionSeatRequest(request.status, 'declined');
         if (!(await repo.updateRequestStatus(request.id, request.status, next, now()))) throw changed();
+        await tellRider('ride_declined', ride, request.riderAuthorId);
         return;
       }
       transitionSeatRequest(request.status, 'accepted'); // 409 unless requested
       // Accept takes one seat; the last one makes the ride full and declines everyone still
       // waiting. One transaction with the ride locked, so concurrent accepts can't overfill it.
-      await repo.withLockedRide(ride.id, async (locked, tx) => {
+      // Returns the riders declined because the ride filled up (null if it didn't fill).
+      const outcome = await repo.withLockedRide(ride.id, async (locked, tx) => {
         if (locked.status !== 'open') throw new AppError('conflict', notOpenMessage(locked.status));
         const at = now();
         if (!(await tx.updateRequestStatus(request.id, 'requested', 'accepted', at))) throw changed();
-        if (seatsTaken(locked) + 1 >= locked.seatsTotal) {
-          const next = transitionRide(locked.status, 'full');
-          if (!(await tx.updateRideStatus(locked.status, next))) throw changed();
-          await tx.declineWaiting(at);
-        }
+        if (seatsTaken(locked) + 1 < locked.seatsTotal) return { autoDeclined: null };
+        const next = transitionRide(locked.status, 'full');
+        if (!(await tx.updateRideStatus(locked.status, next))) throw changed();
+        return { autoDeclined: await tx.declineWaiting(at) };
       });
+      if (outcome === null) return; // the ride is gone
+      // After the commit: a seat taken, and maybe the ride filled up.
+      await stats.count('ride.seat_filled');
+      if (outcome.autoDeclined) await stats.count('ride.full');
+      await tellRider('ride_accepted', ride, request.riderAuthorId);
+      for (const riderAuthorId of outcome.autoDeclined ?? []) await tellRider('ride_declined', ride, riderAuthorId);
     },
 
     async withdraw(viewer, requestId) {

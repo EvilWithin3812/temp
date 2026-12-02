@@ -192,6 +192,7 @@ describe('threads privacy', () => {
       posts: createPostLookup(h.repos.feed),
       accounts: { getPublicProfiles },
       notifications: h.services.notifications,
+      stats: h.stats,
       now: h.clock.now,
     });
     const [kabir, aarav, meera] = [KABIR, AARAV, MEERA].map((e) => h.seeded.find((r) => r.enrollment === e)!) as [Viewer, Viewer, Viewer];

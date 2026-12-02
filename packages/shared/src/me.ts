@@ -25,3 +25,7 @@ export const me = z.object({
 });
 export type Me = z.infer<typeof me>;
 export type Visibility = Me['visibility'];
+
+/** PUT /api/me/visibility: any subset of the switches → the updated `Me`. */
+export const visibilityPatch = me.shape.visibility.partial();
+export type VisibilityPatch = z.infer<typeof visibilityPatch>;

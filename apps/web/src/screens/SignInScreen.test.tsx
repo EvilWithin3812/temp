@@ -21,11 +21,14 @@ describe('Sign in', () => {
     expect(screen.getByText(/Currently for Bennett accounts only/)).toBeInTheDocument();
     const promises = screen.getByRole('list', { name: 'Your privacy' });
     expect(within(promises).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Anonymous by default', 'Not even we can see who posted', 'No location in your photos or videos',
+      'Anonymous by default', 'Not even we can see who posted', 'Every student is verified',
     ]);
+    expect(within(promises).getAllByRole('listitem')[2]!.querySelector('svg')).toHaveAttribute('data-icon', 'shieldCheck');
     await user.click(screen.getByRole('button', { name: 'How anonymity works' }));
     const how = screen.getByRole('dialog', { name: 'How anonymity works' });
-    expect(within(how).getByText(/not students, not faculty, not us/)).toBeInTheDocument();
+    expect(within(how).getByText(/not other students, not the university, not us/)).toBeInTheDocument();
+    expect(within(how).getByText(/Photos and videos have their location removed/)).toBeInTheDocument();
+    expect(how.textContent).not.toMatch(/staff|faculty/i);
     expect(within(how).getByText(/can still give you away/)).toBeInTheDocument();
     await user.click(within(how).getByRole('button', { name: 'Got it' }));
 

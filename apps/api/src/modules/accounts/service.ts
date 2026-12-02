@@ -1,6 +1,8 @@
-import type { ConfirmDetailsInput, Me, PendingDetails } from '@circle/shared';
+import type { ConfirmDetailsInput, Me, PendingDetails, VisibilityPatch } from '@circle/shared';
+import { campusDay } from '../../campusTime';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
+import type { StatsCounter } from '../stats';
 import { assertTransition, signInGate, type AccountStatus, type SignInGate } from './accountMachine';
 import { classifyEmail, courseName, maskEmail, yearOfStudy } from './enrollment';
 import type { AccountsRepository } from './repository';
@@ -35,9 +37,13 @@ export function createAccountsService(deps: {
    * deactivated). The owner of sessions ends them here; accounts never touches sessions itself.
    */
   onRevoked: (accountId: string) => Promise<void>;
+  /** Counts sign-ups (`account.created`) for the admin page. */
+  stats: StatsCounter;
 }) {
-  const { repo } = deps;
+  const { repo, stats } = deps;
   const now = deps.now ?? (() => new Date());
+  /** Accounts already marked seen today by this server, so each is written at most once a day. */
+  let seenToday = { day: '', ids: new Set<string>() };
 
   function studentFields(a: Account) {
     if (a.kind !== 'student' || a.batchYear === null || a.programmeCode === null) {
@@ -114,6 +120,8 @@ export function createAccountsService(deps: {
         await tx.insertAuthorLink();
         return updated;
       });
+      // The sign-up moment (docs/TECH.md decision 29): an account counts once it confirms its details.
+      await stats.count('account.created');
       return toMe(account);
     },
 
@@ -128,6 +136,36 @@ export function createAccountsService(deps: {
         await tx.updateStatus(to);
       });
       if (signInGate(to) !== 'allowed') await deps.onRevoked(accountId);
+    },
+
+    /**
+     * You → "Plan members see": changes the given switches (course, year, interests) of an active
+     * account and returns the updated `Me` (what `/api/auth/session` returns from then on).
+     */
+    async updateVisibility(accountId: string, patch: VisibilityPatch): Promise<Me> {
+      const account = await repo.withLockedAccount(accountId, async (current, tx) => {
+        if (!current || current.status !== 'active') throw new AppError('not_found', 'Account not found.');
+        return tx.updateVisibility({ ...current.visibility, ...patch });
+      });
+      return toMe(account);
+    },
+
+    /**
+     * Marks the account active today (IST) for the admin page's active users, at most once per
+     * account per day per server. Throws only if storing fails (the next request tries again);
+     * auth calls it without ever failing a request.
+     */
+    async markSeen(accountId: string): Promise<void> {
+      const day = campusDay(now());
+      if (seenToday.day !== day) seenToday = { day, ids: new Set() };
+      if (seenToday.ids.has(accountId)) return;
+      seenToday.ids.add(accountId);
+      try {
+        await repo.markSeen(accountId, day);
+      } catch (err) {
+        seenToday.ids.delete(accountId);
+        throw err;
+      }
     },
 
     toPendingDetails(a: Account): PendingDetails {

@@ -182,7 +182,7 @@ export function LostSheet({ submitting, error, onClose }: CreateSheetProps) {
 
       <div className={cx(found ? x.afterPanel : s.section, s.panel)}>
         {isStaff ? (
-          <div className={s.hint}>Staff and faculty posts are always anonymous. People reply to you privately.</div>
+          <div className={s.hint}>Your posts are always anonymous. People reply to you privately.</div>
         ) : (
           <Switch
             label="Post anonymously"

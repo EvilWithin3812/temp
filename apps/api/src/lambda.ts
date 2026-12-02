@@ -22,7 +22,14 @@ async function start(): Promise<Handler> {
   if (!path) throw new Error('SSM_PARAMETER_PATH is not set.');
   const secrets = await readSsmParameters(new SSMClient({}), path);
   // The Lambda's own settings (NODE_ENV, AUTH_MODE) win over anything stored in SSM.
-  const config = loadConfig({ DB_POOL_MAX: '2', ...secrets, ...process.env });
+  // The admin page reads this function's own CloudWatch numbers (an env var set by Lambda itself;
+  // the stack can't pass its own name without a circular reference).
+  const config = loadConfig({
+    DB_POOL_MAX: '2',
+    STATS_FUNCTION_NAME: process.env.AWS_LAMBDA_FUNCTION_NAME,
+    ...secrets,
+    ...process.env,
+  });
   return toLambdaHandler(createRuntime(config).app);
 }
 

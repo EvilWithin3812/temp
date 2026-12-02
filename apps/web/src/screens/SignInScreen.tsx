@@ -35,7 +35,7 @@ export function SignInScreen() {
         <WelcomeStep
           notice={state.status === 'welcome' ? state.notice : undefined}
           onMicrosoft={flow.continueWithMicrosoft}
-          footer={<TestingAs onlyWhenAvailable label="Dev only · test as a seeded student" hint="Local API in AUTH_MODE=dev. Per browser tab." />}
+          footer={import.meta.env.DEV ? <TestingAs onlyWhenAvailable label="Dev only · test as a seeded student" hint="Local API in AUTH_MODE=dev. Per browser tab." /> : undefined}
         />
       )}
 

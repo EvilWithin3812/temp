@@ -1,5 +1,5 @@
 import {
-  authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, post, reply,
+  adminActivity, adminOverview, adminPeople, adminSystem, authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, notificationSettings, post, reply,
   ride, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
   type CreateReplyInput, type CreateRideInput,
@@ -67,7 +67,8 @@ async function readJson(res: Response): Promise<unknown> {
  */
 /** Sends a request with the session cookie (and `X-Dev-User` when a dev user is picked). Throws `ApiError` on failure. */
 async function send(url: string, init: { method: string; headers?: Record<string, string>; body?: BodyInit }): Promise<Response> {
-  const devUser = getDevUser();
+  // Local development only: a live build never sends X-Dev-User (and drops this code).
+  const devUser = import.meta.env.DEV ? getDevUser() : null;
   let res: Response;
   try {
     res = await fetch(url, {
@@ -148,18 +149,10 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
   return makeRequest(baseUrl)('GET', '/dev/accounts', arrayOf(stringFields('enrollment', 'name')));
 }
 
-/**
- * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides`, `lostFound`, `feed`,
- * `notifications` and `media` are what the backend has; `me` reports `unavailable` (createApi keeps it on the mock).
- */
+/** Real HTTP client against VITE_API_URL: every module of the contract, nothing mocked. */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
   const root = baseUrl.replace(/\/+$/, '');
-  const unavailable = (): never => {
-    throw new ApiError('unavailable', `The Circle API at ${baseUrl} is not available yet.`);
-  };
-  const stub = <T extends object>(keys: Array<keyof T>): T =>
-    Object.fromEntries(keys.map((k) => [k, async () => unavailable()])) as T;
   const id = encodeURIComponent;
   const getSession = (): Promise<AuthSession> => request('GET', '/auth/session', authSession);
 
@@ -270,6 +263,20 @@ export function createHttpApi(baseUrl: string): CircleApi {
         return request('POST', `/media/${id(ticket.mediaId)}/complete`, mediaReady);
       },
     },
-    me: stub(['updateVisibility']),
+    me: {
+      updateVisibility: (patch) => request('PUT', '/me/visibility', meSchema, patch),
+      notificationSettings: () => request('GET', '/me/notification-settings', notificationSettings),
+      updateNotificationSettings: (patch) => request('PUT', '/me/notification-settings', notificationSettings, patch),
+    },
+    admin: {
+      overview: (range) => request('GET', `/admin/overview?${new URLSearchParams({ range })}`, adminOverview),
+      people: (query) => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value));
+        return request('GET', `/admin/people?${params}`, adminPeople);
+      },
+      activity: (range) => request('GET', `/admin/activity?${new URLSearchParams({ range })}`, adminActivity),
+      system: () => request('GET', '/admin/system', adminSystem),
+    },
   };
 }

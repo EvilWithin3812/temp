@@ -1,15 +1,17 @@
-import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { flairLabel, type Post } from '@circle/shared';
+import { NOTIFICATION_TTL_DAYS } from '@circle/shared';
 import { useMe, useSignOut, useSignOutEverywhere } from '../features/session/hooks';
-import { useMyPosts, useSavedPosts, useUpdateVisibility } from '../features/me/hooks';
+import {
+  useMyPosts, useNotificationSettings, useSavedPosts, useUpdateNotificationSettings, useUpdateVisibility,
+} from '../features/me/hooks';
+import { NOTIFICATION_SWITCHES } from '../features/me/notificationSettings';
 import { TestingAs } from '../features/me/TestingAs';
 import { ordinalYear, planName, VISIBILITY_FIELDS, visibilityPreview } from '../features/me/visibility';
-import { Icon, Screen, Switch, VerifiedCheck } from '../ui';
-import { plural, timeAgo } from '../lib/format';
+import { Icon, Screen, Switch, useToast, VerifiedCheck } from '../ui';
+import { plural } from '../lib/format';
 import s from './YouScreen.module.css';
 
-/** "You": what plan members see, what's never shown, your posts, saved posts, sign out. */
+/** "You": what plan members see, what's never shown, your posts, saved posts, notifications, sign out. */
 export function YouScreen() {
   const { data: me } = useMe();
   const posts = useMyPosts();
@@ -21,6 +23,7 @@ export function YouScreen() {
 
   if (!me) return null;
   const initials = me.fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
+  const sub = [me.course, me.year && ordinalYear(me.year)].filter(Boolean).join(' · ');
   const anonCount = posts.data?.filter((p) => p.author.kind === 'anonymous').length ?? 0;
   const signingOut = signOut.isPending || signOutEverywhere.isPending;
   const endSession = async (end: () => Promise<void>) => {
@@ -33,8 +36,8 @@ export function YouScreen() {
       <section className={s.hero}>
         <div className={s.avatar} role="img" aria-label="Profile photo">{initials}</div>
         <h1 className={s.name}>{me.fullName}</h1>
-        <div className={s.sub}>{me.kind === 'staff' ? 'Bennett staff' : [me.course, me.year && ordinalYear(me.year)].filter(Boolean).join(' · ')}</div>
-        <div className={s.verified}><VerifiedCheck size={18} /> {me.kind === 'staff' ? 'Verified Bennett staff' : 'Verified Bennett student'}</div>
+        {sub && <div className={s.sub}>{sub}</div>}
+        <div className={s.verified}><VerifiedCheck size={18} /> {me.kind === 'student' ? 'Verified Bennett student' : 'Verified Bennett account'}</div>
       </section>
 
       <h2 className={s.label}>Plan members see</h2>
@@ -71,20 +74,25 @@ export function YouScreen() {
       </div>
 
       <h2 className={s.label}>Your posts</h2>
-      <PostList
-        posts={posts.data}
-        summary={posts.data ? `${plural(posts.data.length, 'post')} · ${anonCount} anonymous` : 'Your posts'}
-        hint="Only you can see which anonymous posts are yours"
-        meta={(p) => (p.author.kind === 'anonymous' ? 'Anonymous' : 'As your enrollment number')}
-      />
+      <div className={s.group}>
+        <LinkRow
+          to="/you/posts"
+          summary={posts.data ? `${plural(posts.data.length, 'post')} · ${anonCount} anonymous` : 'Your posts'}
+          hint="Only you can see which anonymous posts are yours"
+        />
+      </div>
 
       <h2 className={s.label}>Saved</h2>
-      <PostList
-        posts={saved.data}
-        summary={saved.data ? plural(saved.data.length, 'saved post') : 'Saved posts'}
-        hint="Only you can see what you saved"
-        empty="Nothing saved yet. Use ••• → Save on any post."
-      />
+      <div className={s.group}>
+        <LinkRow
+          to="/you/saved"
+          summary={saved.data ? plural(saved.data.length, 'saved post') : 'Saved posts'}
+          hint="Only you can see what you saved"
+        />
+      </div>
+
+      <h2 className={s.label}>Notifications</h2>
+      <NotificationSwitches />
 
       <TestingAs />
 
@@ -110,44 +118,40 @@ export function YouScreen() {
   );
 }
 
-interface PostListProps {
-  posts: Post[] | undefined;
-  summary: string;
-  hint: string;
-  /** Extra detail after flair · time. */
-  meta?: (post: Post) => ReactNode;
-  /** Shown when the list is open and has no posts. */
-  empty?: string;
+/** A row on You that opens a page of its own. */
+function LinkRow({ to, summary, hint }: { to: string; summary: string; hint: string }) {
+  return (
+    <Link to={to} className={s.row}>
+      <span className={s.info} style={{ padding: '14px 0' }}>
+        <span className={s.infoMain} style={{ fontWeight: 600 }}>{summary}</span>
+        <span className={s.infoHint}>{hint}</span>
+      </span>
+      <Icon name="chevronRight" size={16} strokeWidth={2} />
+    </Link>
+  );
 }
 
-/** A row that opens a short list of posts, each linking to its thread. */
-function PostList({ posts, summary, hint, meta, empty }: PostListProps) {
-  const [open, setOpen] = useState(false);
+/** One switch per kind of bell item. Flips at once; goes back with a toast if the server says no. */
+function NotificationSwitches() {
+  const settings = useNotificationSettings();
+  const update = useUpdateNotificationSettings();
+  const toast = useToast();
   return (
     <div className={s.group}>
-      <button type="button" className={s.row} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span className={s.info} style={{ padding: '14px 0' }}>
-          <span className={s.infoMain} style={{ fontWeight: 600 }}>{summary}</span>
-          <span className={s.infoHint}>{hint}</span>
-        </span>
-        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} strokeWidth={2} />
-      </button>
-      {open && posts?.length === 0 && empty && <p className={s.empty}>{empty}</p>}
-      {open && posts && posts.length > 0 && (
-        <ul className={s.posts}>
-          {posts.map((p) => (
-            <li key={p.id} className={s.post}>
-              <Link to={`/post/${p.id}`} className={s.postLink}>
-                {p.text}
-                <span className={s.postMeta}>
-                  {flairLabel(p.flair)} · {timeAgo(p.createdAt)}
-                  {meta && <> · {meta(p)}</>}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      {settings.data
+        ? NOTIFICATION_SWITCHES.map((f) => (
+            <div key={f.key} className={s.switchRow}>
+              <Switch
+                label={<span style={{ fontWeight: 400 }}>{f.label}</span>}
+                checked={settings.data[f.key]}
+                onChange={(on) =>
+                  update.mutate({ [f.key]: on }, { onError: () => toast("Couldn't change that. Try again.") })
+                }
+              />
+            </div>
+          ))
+        : settings.isError && <div className={s.info}><span className={s.infoHint}>Couldn't load your notification settings.</span></div>}
+      <div className={s.preview}>Notifications are cleared after {NOTIFICATION_TTL_DAYS} days.</div>
     </div>
   );
 }

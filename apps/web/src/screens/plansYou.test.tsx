@@ -96,33 +96,102 @@ describe('You', () => {
     expect(preview('As Kabir · 4th year')).toBeInTheDocument();
   });
 
-  it('lists my posts and my saved posts; no Blocked row', async () => {
-    const api = createMockApi({ signedIn: true });
-    const { user } = renderApp({ path: '/you', api });
-    await user.click(await screen.findByRole('button', { name: /1 post · 1 anonymous/ }));
-    expect(screen.getByRole('link', { name: /geyser in B-block/ })).toHaveAttribute('href', '/post/p3');
-
-    await user.click(await screen.findByRole('button', { name: /0 saved posts/ }));
-    expect(screen.getByText('Nothing saved yet. Use ••• → Save on any post.')).toBeInTheDocument();
+  it('links to my posts and my saved posts with their summaries; no Blocked row', async () => {
+    renderApp({ path: '/you' });
+    expect(await screen.findByRole('link', { name: /1 post · 1 anonymous/ })).toHaveAttribute('href', '/you/posts');
+    expect(screen.getByRole('link', { name: /Only you can see which anonymous posts are yours/ })).toHaveAttribute('href', '/you/posts');
+    expect(await screen.findByRole('link', { name: /0 saved posts/ })).toHaveAttribute('href', '/you/saved');
     expect(screen.queryByRole('button', { name: /Blocked/ })).not.toBeInTheDocument();
   });
 
-  it('shows saved posts, most recently saved first, linking to each thread', async () => {
+  it('opens Your posts as a page with only my posts, and back returns to You', async () => {
+    const { user, router } = renderApp({ path: '/you' });
+    await user.click(await screen.findByRole('link', { name: /1 post · 1 anonymous/ }));
+    expect(router.state.location.pathname).toBe('/you/posts');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your posts' })).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Your posts' });
+    const cards = within(list).getAllByRole('article');
+    expect(cards).toHaveLength(1);
+    expect(within(cards[0]!).getByRole('link', { name: /geyser in B-block/ })).toHaveAttribute('href', '/post/p3');
+    // The normal post card: save, share and (mine) options.
+    expect(within(cards[0]!).getByRole('button', { name: 'Save post' })).toBeInTheDocument();
+    expect(within(cards[0]!).getByRole('button', { name: 'Share post' })).toBeInTheDocument();
+    expect(within(cards[0]!).getByRole('button', { name: 'Post options' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(router.state.location.pathname).toBe('/you');
+    expect(await screen.findByText('Plan members see')).toBeInTheDocument();
+  });
+
+  it('opens Saved as a page with my saved posts, most recently saved first', async () => {
     const api = createMockApi({ signedIn: true });
     await api.feed.setSaved('p5', true);
     await api.feed.setSaved('p2', true);
-    const { user } = renderApp({ path: '/you', api });
-    await user.click(await screen.findByRole('button', { name: /2 saved posts/ }));
-    const links = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/post/'));
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/post/p2', '/post/p5']);
-    expect(screen.queryByText(/Nothing saved yet/)).not.toBeInTheDocument();
+    const { user, router } = renderApp({ path: '/you', api });
+    await user.click(await screen.findByRole('link', { name: /2 saved posts/ }));
+    expect(router.state.location.pathname).toBe('/you/saved');
+    const list = await screen.findByRole('list', { name: 'Saved' });
+    const cards = within(list).getAllByRole('article');
+    expect(cards.map((c) => within(c).getAllByRole('link')[0]!.getAttribute('href'))).toEqual(['/post/p2', '/post/p5']);
+    expect(within(list).getAllByRole('button', { name: 'Save post', pressed: true })).toHaveLength(2);
+    expect(screen.queryByText('Nothing saved yet.')).not.toBeInTheDocument();
   });
 
-  it('shows staff as Bennett staff, with no enrollment number', async () => {
+  it('shows empty states, and back goes to You when opened directly', async () => {
+    const { user, router } = renderApp({ path: '/you/saved' });
+    expect(await screen.findByText('Nothing saved yet.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(router.state.location.pathname).toBe('/you');
+
+    const api = createMockApi({ signedIn: true });
+    api.feed.mine = async () => [];
+    renderApp({ path: '/you/posts', api });
+    expect(await screen.findByText("You haven't posted yet.")).toBeInTheDocument();
+  });
+
+  it('shows a staff account as a verified Bennett account, with no course, enrollment number or staff label', async () => {
     renderApp({ path: '/you', api: mockApiWithAuth({ getMe: async () => staffMe }) });
-    expect(await screen.findByText('Bennett staff')).toBeInTheDocument();
-    expect(screen.getByText('Verified Bennett staff')).toBeInTheDocument();
+    expect(await screen.findByText('Verified Bennett account')).toBeInTheDocument();
+    expect(screen.queryByText(/staff|faculty/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Buy & Sell/)).not.toBeInTheDocument();
+  });
+
+  describe('Notifications', () => {
+    const ALL_ON = { replies: true, upvotes: true, polls: true, messages: true, plans: true, lostFound: true };
+
+    it('shows a switch per kind (all on by default) and the 7-day note', async () => {
+      renderApp({ path: '/you' });
+      for (const name of ['Replies', 'Upvotes', 'Polls', 'Messages', 'Rides & sports', 'Lost & Found']) {
+        expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true');
+      }
+      expect(screen.getByText('Notifications are cleared after 7 days.')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['Replies', 'replies'], ['Upvotes', 'upvotes'], ['Polls', 'polls'], ['Messages', 'messages'],
+      ['Rides & sports', 'plans'], ['Lost & Found', 'lostFound'],
+    ])('%s sends { %s: false } and stays off', async (name, key) => {
+      const api = createMockApi({ signedIn: true });
+      const update = vi.spyOn(api.me, 'updateNotificationSettings');
+      const { user } = renderApp({ path: '/you', api });
+      await user.click(await screen.findByRole('switch', { name }));
+      expect(update).toHaveBeenCalledExactlyOnceWith({ [key]: false });
+      await waitFor(() => expect(screen.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'false'));
+      expect(await api.me.notificationSettings()).toEqual({ ...ALL_ON, [key]: false });
+    });
+
+    it('flips at once, then rolls back with a toast when the server says no', async () => {
+      const api = createMockApi({ signedIn: true });
+      let fail!: (e: Error) => void;
+      api.me.updateNotificationSettings = () => new Promise((_, reject) => { fail = reject; });
+      const { user } = renderApp({ path: '/you', api });
+      const upvotes = await screen.findByRole('switch', { name: 'Upvotes' });
+      await user.click(upvotes);
+      expect(upvotes).toHaveAttribute('aria-checked', 'false'); // optimistic
+      await act(async () => fail(new Error('nope')));
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Upvotes' })).toHaveAttribute('aria-checked', 'true'));
+      expect(await screen.findByText("Couldn't change that. Try again.")).toBeInTheDocument();
+    });
   });
 
   it('signs out from all devices', async () => {

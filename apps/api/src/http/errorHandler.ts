@@ -8,7 +8,10 @@ function bodyParserType(err: unknown): unknown {
   return typeof err === 'object' && err !== null && 'type' in err ? err.type : undefined;
 }
 
-export const notFound: RequestHandler = (_req, _res, next) => next(new AppError('not_found', 'Not found.'));
+/** The error every unknown address answers with (and anything that must look like one, e.g. `/api/admin` for non-admins). */
+export const notFoundError = () => new AppError('not_found', 'Not found.');
+
+export const notFound: RequestHandler = (_req, _res, next) => next(notFoundError());
 
 /**
  * The one place errors become responses: `{ error: { code, message } }`. Internals never leak,
