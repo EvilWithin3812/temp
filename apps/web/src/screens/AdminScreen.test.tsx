@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { AdminOverview, AdminSystem } from '@circle/shared';
+import { FLAIRS, type AdminOverview, type AdminSystem } from '@circle/shared';
 import type { CircleApi } from '../api';
 import { createMockApi } from '../api/mock';
 import { renderApp } from '../test/render';
@@ -166,7 +166,7 @@ describe('Admin · Activity', () => {
     expect(posts).toHaveAttribute('aria-expanded', 'true');
     expect(within(totals).getByRole('img', { name: /Posts over the range: low \d+, high \d+/ })).toBeInTheDocument();
 
-    expect(within(screen.getByRole('region', { name: 'Top flairs' })).getAllByRole('listitem')).toHaveLength(10);
+    expect(within(screen.getByRole('region', { name: 'Top flairs' })).getAllByRole('listitem')).toHaveLength(FLAIRS.length);
     expect(container.querySelectorAll('[data-heat-cell]')).toHaveLength(168);
     expect(screen.getByRole('img', { name: /Busiest: (Mon|Tue|Wed|Thu|Fri|Sat|Sun) around/ })).toBeInTheDocument();
     const mostUsed = within(screen.getByRole('region', { name: 'Most used' })).getAllByRole('listitem');

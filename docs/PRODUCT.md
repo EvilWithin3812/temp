@@ -90,7 +90,7 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   **or 1 video**, **or a poll** (never two of these together). Anonymous by default; staff and
   faculty always anonymous. You can delete your own post (gone for everyone; replies stay).
 - **Flairs** (fixed list, we manage it): Question, Discussion, Rant, Confession, Meme, Help,
-  Event, Academics, Hostel, Food. They replace topics; there is no Marketplace or Lost & Found
+  Event, Academics, Hostel, Food, Other (last, for anything else). They replace topics; there is no Marketplace or Lost & Found
   flair (Explore has both).
 - **Feed order:** **Hot** (default: recent upvotes rise, old posts sink) and **New**. Flair
   filters work on both. 20 posts at a time, more as you scroll. When new posts arrive, a

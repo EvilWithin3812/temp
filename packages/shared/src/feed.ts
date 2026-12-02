@@ -13,6 +13,7 @@ export const FLAIRS = [
   { id: 'academics', label: 'Academics' },
   { id: 'hostel', label: 'Hostel' },
   { id: 'food', label: 'Food' },
+  { id: 'other', label: 'Other' },
 ] as const;
 
 export const flairId = z.enum(FLAIRS.map((f) => f.id) as [FlairId, ...FlairId[]]);
