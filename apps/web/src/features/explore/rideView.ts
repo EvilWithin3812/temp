@@ -4,16 +4,18 @@ import { clock } from '../../lib/format';
 /**
  * What a student can do with a ride card or detail, derived (never stored) from the Ride state
  * machine (open ⇄ full, open/full ⇄ closed, → cancelled, → completed) and my side of its seat
- * request (none / requested / accepted / declined; left and withdrawn show as none; both owned by the
- * rides module).
+ * request (none / requested / accepted / declined / removed; left, withdrawn and promoted show as
+ * none; both owned by the rides module).
  *
- * - `yours`: my own ride; seat requests arrive in Messages.
- * - `request`: "Ask for a seat" (files a request and opens the DM with the owner). Also after a decline.
- * - `requested` / `accepted`: open that DM ("Requested" / "You're in").
- * - `full`: every seat is taken and I'm not in it. No way to contact the owner.
+ * - `yours`: I'm the host; seat requests arrive in Messages, and the group chat is mine to open.
+ * - `request`: "Ask for a seat" (files a request and opens the DM with the host). Also after a decline.
+ * - `requested`: open that DM ("Requested").
+ * - `accepted`: I'm in: open the group chat (or the DM with the host).
+ * - `removed`: the host removed me. Final: no way to ask again.
+ * - `full`: every seat is taken and I'm not in it. No way to contact the host.
  * - `closed` / `cancelled` / `completed`: muted labels.
  */
-export type RideAction = 'yours' | 'request' | 'requested' | 'accepted' | 'full' | 'closed' | 'cancelled' | 'completed';
+export type RideAction = 'yours' | 'request' | 'requested' | 'accepted' | 'removed' | 'full' | 'closed' | 'cancelled' | 'completed';
 
 export function rideAction(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest'>): RideAction {
   if (ride.status === 'cancelled') return 'cancelled';
@@ -21,6 +23,7 @@ export function rideAction(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest'>):
   if (ride.isMine) return 'yours';
   if (ride.myRequest === 'accepted') return 'accepted';
   if (ride.myRequest === 'requested') return 'requested';
+  if (ride.myRequest === 'removed') return 'removed';
   switch (ride.status) {
     case 'open':
       return 'request';
@@ -32,16 +35,26 @@ export function rideAction(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest'>):
 }
 
 /**
- * Whether I can leave this ride (Seat request: accepted → left): I'm an accepted rider and it hasn't
- * departed, been cancelled or completed. Works for a Ride and for a ride DM subject.
+ * Whether I can leave this ride: I'm in it (the host, or an accepted rider: accepted → left) and it
+ * hasn't departed, been cancelled or completed. The same rule lets the host remove a rider. Works
+ * for a Ride and for a ride DM subject.
  */
 export function canLeaveRide(
-  r: { status: Ride['status']; departAt: string; accepted: boolean },
+  r: { status: Ride['status']; departAt: string; inRide: boolean },
   now: Date = new Date(),
 ): boolean {
-  if (!r.accepted || r.status === 'cancelled' || r.status === 'completed') return false;
+  if (!r.inRide || r.status === 'cancelled' || r.status === 'completed') return false;
   return new Date(r.departAt).getTime() > now.getTime();
 }
+
+/**
+ * Who becomes the host if the host leaves: the rider accepted first (`members[1]`), or null when
+ * nobody else is in it (the ride is then cancelled).
+ */
+export const nextHostName = (r: Pick<Ride, 'members'>): string | null => r.members.find((m) => !m.isOrganizer)?.name ?? null;
+
+/** The group chat of a ride (`/rides/:id/chat`). Members only: the host and accepted riders. */
+export const rideChatPath = (rideId: string) => `/rides/${encodeURIComponent(rideId)}/chat`;
 
 /** Seat counts as both a Ride and a ride DM subject carry them. `seatsTaken` counts the owner. */
 export interface SeatCount {
@@ -80,8 +93,8 @@ export function seatStatusLabel(c: SeatCount): string {
   }
 }
 
-/** The ride owner's first name (members always start with the owner). */
-export const ownerName = (r: Pick<Ride, 'members'>) => r.members.find((m) => m.isOrganizer)?.name ?? 'the owner';
+/** The host's first name (members always start with the host). */
+export const ownerName = (r: Pick<Ride, 'members'>) => r.members.find((m) => m.isOrganizer)?.name ?? 'the host';
 
 /** "5:30 AM" → { time: "5:30", ampm: "AM" } for the big time-first layout. */
 export function splitClock(iso: string): { time: string; ampm: string } {

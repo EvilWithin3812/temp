@@ -43,6 +43,7 @@ function toRecord(r: MediaRow): MediaRecord {
 const LINKS: Record<MediaPurpose, { table: string; owner: string }> = {
   post: { table: 'content.post_media', owner: 'post_id' },
   listing: { table: 'content.listing_photos', owner: 'listing_id' },
+  lost: { table: 'content.lost_photos', owner: 'item_id' },
 };
 
 /** Connected as `circle_content`. `attach` joins the caller's unit of work (a post or listing and its media). */

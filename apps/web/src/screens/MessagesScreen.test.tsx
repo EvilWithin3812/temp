@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createMockApi } from '../api/mock';
 import { renderApp } from '../test/render';
@@ -28,18 +28,67 @@ describe('Plans → Messages', () => {
     expect(row).toHaveAttribute('href', '/messages/dm1');
   });
 
-  it('counts DM unread in the nav Plans badge', async () => {
+  it('counts DM and group chat unread in the nav Plans badge', async () => {
     renderApp({ path: '/plans?tab=messages' });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    // Unread DMs only (no group chats): 1 Buy & Sell + 1 Sports + 1 Rides.
-    expect(await within(nav).findByRole('link', { name: 'Plans, 3 unread' })).toBeInTheDocument();
+    // 1 Buy & Sell + 1 Sports + 1 ride DM, and Meera's message in the Cyber Hub group chat.
+    expect(await within(nav).findByRole('link', { name: 'Plans, 4 unread' })).toBeInTheDocument();
   });
 
   it('shows an empty state when there are no conversations', async () => {
     const api = createMockApi({ signedIn: true });
     api.messages.list = async () => [];
+    api.rides.chats = async () => [];
+    api.sports.chats = async () => [];
     renderApp({ path: '/plans?tab=messages', api });
     expect(await screen.findByText('No messages yet. Ask for a seat in Rides, message a seller in Buy & Sell, or join a match in Sports.')).toBeInTheDocument();
+  });
+});
+
+describe('Plans → Messages: ride group chats', () => {
+  /** A group chat's row (a ride DM about the same ride has the same destination). */
+  const groupRow = (list: HTMLElement, rideId: string) => {
+    const row = list.querySelector<HTMLElement>(`a[href="/rides/${rideId}/chat"]`);
+    if (!row) throw new Error(`no group row for ${rideId}`);
+    return row;
+  };
+
+  it('lists group chats with the DMs by latest activity, with a Group label, the last line and unread', async () => {
+    renderApp({ path: '/plans?tab=messages' });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const group = await waitFor(() => groupRow(list, 'ride6'));
+    expect(group).toHaveTextContent('Cyber Hub, Gurugram');
+    expect(group).toHaveTextContent('Group');
+    expect(group).toHaveTextContent('2 people');
+    expect(group).toHaveTextContent('Meera: Cab is booked, about 300 each.');
+    expect(within(group).getByLabelText('1 unread')).toBeInTheDocument();
+    const mine = groupRow(list, 'ride5');
+    expect(mine).toHaveTextContent('You: Sure, works for me.');
+    expect(within(mine).queryByLabelText(/unread/)).not.toBeInTheDocument();
+    // Newest first: the ride DM (15 min), the lamp DM (25 min), Cricket (40 min), the Cyber Hub chat (50 min), my Cricket game chat (2 h), my Noida chat (3 h).
+    const hrefs = within(list).getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(hrefs.slice(0, 4)).toEqual(['/messages/dm3', '/messages/dm1', '/messages/dm2', '/rides/ride6/chat']);
+    expect(hrefs.indexOf('/games/m3/chat')).toBeGreaterThan(hrefs.indexOf('/rides/ride6/chat'));
+    expect(hrefs.indexOf('/rides/ride5/chat')).toBeGreaterThan(hrefs.indexOf('/games/m3/chat'));
+    expect(screen.getByText('8 conversations · 4 unread messages')).toBeInTheDocument();
+  });
+
+  it('opening a group chat clears its unread badge', async () => {
+    const { user, router } = renderApp({ path: '/plans?tab=messages' });
+    await user.click(await waitFor(() => groupRow(screen.getByRole('list', { name: 'Conversations' }), 'ride6')));
+    expect(router.state.location.pathname).toBe('/rides/ride6/chat');
+    await screen.findByText('You joined');
+    await act(() => router.navigate('/plans?tab=messages'));
+    await waitFor(() => expect(within(groupRow(screen.getByRole('list', { name: 'Conversations' }), 'ride6')).queryByLabelText(/unread/)).not.toBeInTheDocument());
+  });
+
+  it('still lists the DMs if the group chats fail to load', async () => {
+    const api = createMockApi({ signedIn: true });
+    api.rides.chats = async () => { throw new Error('down'); };
+    renderApp({ path: '/plans?tab=messages', api });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
+    expect(within(list).getByRole('link', { name: /Study lamp/ })).toBeInTheDocument();
+    expect(list.querySelector('a[href^="/rides/"]')).toBeNull();
   });
 });
 
@@ -108,5 +157,38 @@ describe('Buy & Sell privacy', () => {
     renderApp({ path: '/messages/dm1' });
     await within(await screen.findByRole('log', { name: 'Messages' })).findByText('Could I pick it up from B-block tonight?');
     noEmail();
+  });
+});
+
+describe('Plans → Messages: game group chats', () => {
+  it('lists my game chat with a Group label, the last line and unread; opening it clears the badge', async () => {
+    const api = createMockApi({
+      signedIn: true,
+      matchChat: (rows) => [...rows, { id: 'mc_new', matchId: 'm3', authorId: 'a_118', kind: 'text', text: 'Pads too?', sentAt: new Date().toISOString() }],
+    });
+    const { user, router } = renderApp({ path: '/plans?tab=messages', api });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const row = await waitFor(() => {
+      const el = list.querySelector<HTMLElement>('a[href="/games/m3/chat"]');
+      if (!el) throw new Error('no game row');
+      return el;
+    });
+    expect(row).toHaveTextContent('Cricket');
+    expect(row).toHaveTextContent('Group');
+    expect(row).toHaveTextContent('2 people');
+    expect(row).toHaveTextContent('Dev: Pads too?');
+    expect(within(row).getByLabelText('1 unread')).toBeInTheDocument();
+    // Newest activity: first in the list. The unread counts in the nav badge too.
+    expect(within(list).getAllByRole('link')[0]).toBe(row);
+    expect(await screen.findByRole('link', { name: 'Plans, 5 unread' })).toBeInTheDocument();
+
+    await user.click(row);
+    expect(router.state.location.pathname).toBe('/games/m3/chat');
+    await screen.findByText('Pads too?');
+    await act(() => router.navigate('/plans?tab=messages'));
+    await waitFor(() => {
+      const again = screen.getByRole('list', { name: 'Conversations' }).querySelector<HTMLElement>('a[href="/games/m3/chat"]');
+      expect(again && within(again).queryByLabelText(/unread/)).toBeNull();
+    });
   });
 });

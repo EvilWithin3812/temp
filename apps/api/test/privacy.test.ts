@@ -149,7 +149,15 @@ describe('circle_content can use content tables, never identity', () => {
   });
 
   it('cannot delete content (nothing is ever deleted)', async () => {
-    for (const table of ['content.listings', 'content.matches', 'content.match_requests', 'content.rides', 'content.ride_requests']) {
+    for (const table of [
+      'content.listings',
+      'content.matches',
+      'content.match_requests',
+      'content.rides',
+      'content.ride_requests',
+      'content.ride_chat_messages',
+      'content.ride_chat_reads',
+    ]) {
       await expect(asRole(testEnv.contentDatabaseUrl, `DELETE FROM ${table}`)).rejects.toMatchObject({ code: '42501' });
     }
   });
@@ -163,6 +171,8 @@ describe('circle_content can use content tables, never identity', () => {
     'content.match_requests',
     'content.rides',
     'content.ride_requests',
+    'content.ride_chat_messages',
+    'content.ride_chat_reads',
     'content.notifications',
     'content.notification_settings',
   ])(
@@ -326,14 +336,25 @@ describe('Rides responses (real sessions, Postgres)', () => {
     expect((await post(`/api/messages/${lateCid}/messages`, late, { text: 'Still room?' })).status).toBe(409);
     await get(`/api/messages/${lateCid}`, late);
     // Leave: refusals, then the rider gives the seat back (full → open).
-    expect((await post(`/api/rides/${rideId}/leave`, owner)).status).toBe(403);
+    // The group chat, then refusals, then the rider gives the seat back.
+    expect((await post(`/api/rides/${rideId}/chat/messages`, rider, { text: 'On my way' })).status).toBe(201);
+    for (const token of [owner, rider, staff]) {
+      expect((await get(`/api/rides/${rideId}/chat`, token)).status).toBe(200);
+      await get(`/api/rides/${rideId}/chat/messages`, token);
+      await get('/api/rides/chats', token);
+    }
+    expect((await get(`/api/rides/${rideId}/chat`, late)).status).toBe(404);
     expect((await post(`/api/rides/${UNKNOWN}/leave`, rider)).status).toBe(404);
     expect((await post(`/api/rides/${rideId}/leave`, late)).status).toBe(409);
     expect((await post(`/api/rides/${rideId}/leave`, rider)).status).toBe(204);
     expect((await get(`/api/rides/${rideId}`, rider)).body.status).toBe('open');
     await get(`/api/messages/${cid}`, rider);
     await get(`/api/messages/${lateCid}`, late);
+    // The host leaves: staff (accepted first now) becomes the host.
+    expect((await post(`/api/rides/${rideId}/leave`, owner)).status).toBe(204);
     for (const token of [owner, rider, other, late, staff]) {
+      await get('/api/rides/chats', token);
+      await get(`/api/rides/${rideId}/chat`, token);
       await get('/api/rides', token);
       await get('/api/rides/mine', token);
       await get(`/api/rides/${rideId}`, token);

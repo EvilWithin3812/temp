@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { LOST_MAX_PHOTOS } from '@circle/shared';
 import { useCreateFlow } from '../../app/create/CreateFlowProvider';
 import { ChipGroup, Sheet, Switch, TextField, useToast } from '../../ui';
 import { cx } from '../../lib/cx';
 import { useCreateLostItem } from '../lostfound/hooks';
-import { PhotoError, preparePhoto } from '../lostfound/photo';
+import { PhotoFileInput, PhotoStrip } from '../media/PhotoPicker';
+import type { PhotoUpload } from '../media/photoUploads';
+import { usePhotoUploads } from '../media/usePhotoUploads';
 import { useMe } from '../session/hooks';
 import {
   checkLost, initialLostDraft, LOST_CHECK_MAX, LOST_WHAT_MAX, LOST_WHERE_MAX, LOST_WHENS, lostSummary, type LostDraft,
@@ -19,17 +22,20 @@ const KINDS = [
   { value: 'found', title: 'I found something', hint: 'Help it get back home' },
 ] as const;
 
-interface Photo {
-  blob: Blob;
-  preview: string;
-}
+/** The photo row's title for the (single) photo's upload state. */
+const PHOTO_TITLE: Record<PhotoUpload['status'] | 'none', string> = {
+  none: 'Add a photo',
+  shrinking: 'Adding photo…',
+  uploading: 'Adding photo…',
+  ready: 'Photo added',
+  failed: "Photo didn't upload",
+};
 
 /** Lost or found (design: PNewLost). Anonymous by default (docs/PRODUCT.md → Privacy). */
 export function LostSheet({ submitting, error, onClose }: CreateSheetProps) {
   const [now] = useState(() => new Date());
   const [draft, setDraft] = useState<LostDraft>(initialLostDraft);
-  const [photo, setPhoto] = useState<Photo | null>(null);
-  const [preparing, setPreparing] = useState(false);
+  const photos = usePhotoUploads('lost', LOST_MAX_PHOTOS);
   const fileInput = useRef<HTMLInputElement>(null);
   const { submit } = useCreateFlow();
   const createItem = useCreateLostItem();
@@ -38,29 +44,14 @@ export function LostSheet({ submitting, error, onClose }: CreateSheetProps) {
   // Staff and faculty have no enrollment number to show, so they always post anonymously.
   const isStaff = useMe().data?.kind === 'staff';
 
-  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.preview); }, [photo]);
-
   const set = <K extends keyof LostDraft>(key: K, value: LostDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const check = checkLost({ ...draft, anonymous: draft.anonymous || isStaff }, now);
+  const check = checkLost({ ...draft, anonymous: draft.anonymous || isStaff }, now, photos.gate);
   const found = draft.kind === 'found';
-
-  const pickPhoto = async (file: File | undefined) => {
-    if (!file) return;
-    setPreparing(true);
-    try {
-      const blob = await preparePhoto(file);
-      setPhoto({ blob, preview: URL.createObjectURL(blob) });
-    } catch (err) {
-      toast(err instanceof PhotoError ? err.message : "Couldn't use that photo.");
-    } finally {
-      setPreparing(false);
-      if (fileInput.current) fileInput.current.value = '';
-    }
-  };
+  const photo = photos.items[0];
 
   const onSubmit = async () => {
-    if (!check.ok || preparing) return;
-    const item = await submit(() => createItem.mutateAsync({ input: check.input, photo: photo?.blob }));
+    if (!check.ok) return;
+    const item = await submit(() => createItem.mutateAsync(check.input));
     if (!item) return;
     toast(found ? 'Found item posted' : 'Lost item posted');
     navigate(`/lost/${item.id}`);
@@ -77,7 +68,7 @@ export function LostSheet({ submitting, error, onClose }: CreateSheetProps) {
           summary={lostSummary(draft)}
           check={check}
           cta={found ? 'Post found item' : 'Post lost item'}
-          submitting={submitting || preparing}
+          submitting={submitting}
           error={error}
           onSubmit={onSubmit}
         />
@@ -118,37 +109,22 @@ export function LostSheet({ submitting, error, onClose }: CreateSheetProps) {
       </div>
 
       <div className={cx(s.section, x.photoRow)}>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          hidden
-          aria-hidden="true"
-          tabIndex={-1}
-          data-testid="lost-photo-input"
-          onChange={(e) => void pickPhoto(e.target.files?.[0])}
-        />
-        <button
-          type="button"
-          className={cx(x.photo, photo && x.photoOn)}
-          aria-label={photo ? 'Remove photo' : 'Add a photo'}
-          aria-busy={preparing}
-          onClick={() => (photo ? setPhoto(null) : fileInput.current?.click())}
-        >
-          {photo ? (
-            <img src={photo.preview} alt="" className={x.photoPreview} />
-          ) : (
+        <PhotoFileInput ref={fileInput} multiple={false} onPick={photos.add} />
+        {photo ? (
+          <PhotoStrip uploads={photos} label="Photo" className={x.photoStrip} />
+        ) : (
+          <button type="button" className={x.photo} aria-label="Add a photo" onClick={() => fileInput.current?.click()}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
               <circle cx="12" cy="13" r="3.5" />
             </svg>
-          )}
-        </button>
+          </button>
+        )}
         <span className={x.photoText}>
-          <span className={x.photoTitle}>{preparing ? 'Adding photo…' : photo ? 'Photo added' : 'Add a photo'}</span>
+          <span className={x.photoTitle}>{PHOTO_TITLE[photo?.status ?? 'none']}</span>
           <span className={s.hint}>
             {photo
-              ? 'Tap to remove. Location and camera details are removed.'
+              ? 'Location and camera details are removed.'
               : found
                 ? 'Optional. Blur anything personal like names on IDs.'
                 : 'Optional. An old photo helps people recognise it.'}

@@ -120,7 +120,7 @@ describe('threads service', () => {
     expect((await texts('top')).slice(3)).toEqual(['a', 'a1', 'c']);
   });
 
-  it('only the author deletes; a deleted reply keeps its place, author and children', async () => {
+  it('only the author deletes; a deleted reply leaves the thread, its children keep its place', async () => {
     const top = await say(aarav, { text: 'secret' });
     await threads.setUpvote(meera, postId, top.id, true);
     const child = await say(meera, { replyToId: top.id });
@@ -132,8 +132,8 @@ describe('threads service', () => {
     await expect(threads.remove(aarav, postId, top.id)).rejects.toMatchObject({ code: 'not_found' });
 
     const list = await threads.list(riya, postId, 'top');
-    expect(list.map((r) => r.id)).toEqual([top.id, child.id]);
-    expect(list[0]).toMatchObject({ deleted: true, text: '', author: { kind: 'anonymous' }, upvotes: 1 });
+    expect(list.map((r) => r.id)).toEqual([child.id]);
+    expect(list[0]).toMatchObject({ deleted: false, parentId: top.id });
     expect(JSON.stringify(list)).not.toContain('secret');
     // Replying to a deleted reply is allowed.
     expect((await say(riya, { replyToId: top.id })).replyingTo).toEqual({ author: { kind: 'anonymous' }, isOp: false });
@@ -179,7 +179,7 @@ describe('threads service', () => {
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 
     const list = await threads.list(riya, postId, 'top');
-    expect(list.map((r) => [r.id, r.deleted, r.text])).toEqual([[top.id, true, ''], [child.id, false, 'Yes, till 2 am']]);
+    expect(list.map((r) => [r.id, r.deleted, r.text])).toEqual([[child.id, false, 'Yes, till 2 am']]);
   });
 });
 
@@ -240,7 +240,7 @@ describe('threads API', () => {
 
     expect((await h.delete(`${base()}/${id}`, RIYA)).status).toBe(403);
     expect((await h.delete(`${base()}/${id}`, AARAV)).status).toBe(204);
-    expect((await h.get(base(), RIYA)).body[0]).toMatchObject({ id, deleted: true, text: '' });
+    expect((await h.get(base(), RIYA)).body.map((r: { id: string }) => r.id)).not.toContain(id);
     const deletedUpvote = await h.put(`${base()}/${id}/upvote`, RIYA);
     expect(deletedUpvote.status).toBe(404);
     expect(deletedUpvote.body.error.message).toBe('This reply was deleted.');

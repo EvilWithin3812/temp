@@ -154,7 +154,7 @@ export function useSetReplyUpvote(postId: string) {
   });
 }
 
-/** Delete my own reply: it shows "deleted" and replies under it stay, so the thread refetches. */
+/** Delete my own reply: it disappears and replies under it stay, so the thread refetches. */
 export function useRemoveReply(postId: string) {
   const api = useApi();
   const qc = useQueryClient();

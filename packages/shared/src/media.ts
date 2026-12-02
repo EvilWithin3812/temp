@@ -8,8 +8,8 @@ import { z } from 'zod';
  *    storage (S3 on AWS; the API itself locally). The file never passes through the API on AWS.
  * 3. `POST /api/media/:mediaId/complete` → `MediaReady`: the API checks it's a JPEG, strips every
  *    metadata segment again, stores the clean copy and returns where it's served (`/media/…`).
- * 4. The post or listing is created with the ready ids (`photoIds`); each id is used once, only by
- *    the person who uploaded it.
+ * 4. The post, listing or Lost & Found item is created with the ready ids (`photoIds`); each id is
+ *    used once, only by the person who uploaded it.
  * Videos (decision 23): the phone makes a 720p H.264 MP4 copy (WebCodecs; re-muxing also drops
  * metadata) and a JPEG cover from the first frame. The cover is a normal photo upload; the video
  * is a `kind: 'video'` upload. The API checks it's an MP4 with no location atoms, reads its real
@@ -17,8 +17,8 @@ import { z } from 'zod';
  * Phones that can't encode get a friendly message for now (the Lambda fallback comes later).
  */
 
-/** Where an upload will be used. */
-export const MEDIA_PURPOSES = ['post', 'listing'] as const;
+/** Where an upload will be used: a feed post, a Buy & Sell listing or a Lost & Found item. */
+export const MEDIA_PURPOSES = ['post', 'listing', 'lost'] as const;
 export const mediaPurpose = z.enum(MEDIA_PURPOSES);
 export type MediaPurpose = z.infer<typeof mediaPurpose>;
 

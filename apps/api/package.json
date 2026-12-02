@@ -9,6 +9,7 @@
     "migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "seed:dev": "tsx --env-file-if-exists=.env src/db/seedDevCli.ts",
     "admin:remove": "tsx --env-file-if-exists=.env src/db/adminRemoveCli.ts",
+    "lost:move-photos": "tsx --env-file-if-exists=.env src/db/lostMovePhotosCli.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

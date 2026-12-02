@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import type { ChatRepository } from './repository';
-import type { ConversationOverview, ConversationRecord, MessageRecord, SubjectKind, SubjectRef } from './types';
+import type { ConversationOverview, ConversationRecord, MessageRecord, SubjectKind } from './types';
 
 interface ConversationRow {
   id: string;
@@ -42,6 +42,18 @@ const SUBJECT_COLUMN: Record<SubjectKind, 'listing_id' | 'match_id' | 'ride_id' 
   lost: 'lost_item_id',
 };
 const M_COLUMNS = 'id, conversation_id, sender_author_id, text, sent_at';
+
+/**
+ * Each kind's partial unique index (migrations 003, 004, 005, 018, 019): one DM per (subject,
+ * starter), and for rides and matches per (subject, starter, owner), since a ride's host and a
+ * match's organizer can change.
+ */
+const CONFLICT_TARGET: Record<SubjectKind, string> = {
+  listing: '(listing_id, starter_author_id) WHERE listing_id IS NOT NULL',
+  match: '(match_id, starter_author_id, owner_author_id) WHERE match_id IS NOT NULL',
+  ride: '(ride_id, starter_author_id, owner_author_id) WHERE ride_id IS NOT NULL',
+  lost: '(lost_item_id, starter_author_id) WHERE lost_item_id IS NOT NULL',
+};
 
 /** Conversations with their last message and the unread count for author $1. */
 const OVERVIEW_SQL = `
@@ -98,22 +110,23 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
       const { rows } = await pool.query<ConversationRow>(`SELECT ${C_COLUMNS} FROM content.dm_conversations c WHERE c.id = $1`, [id]);
       return rows[0] ? toConversation(rows[0]) : null;
     },
-    async findBySubjectAndStarter(subject: SubjectRef, starterAuthorId: string) {
+    async findByKey({ subject, starterAuthorId, ownerAuthorId }) {
       const col = SUBJECT_COLUMN[subject.kind];
       const { rows } = await pool.query<ConversationRow>(
         `SELECT ${C_COLUMNS} FROM content.dm_conversations c
-         WHERE c.subject_kind = $1 AND c.${col} = $2 AND c.starter_author_id = $3`,
-        [subject.kind, subject.id, starterAuthorId],
+         WHERE c.subject_kind = $1 AND c.${col} = $2 AND c.starter_author_id = $3 AND c.owner_author_id = $4`,
+        [subject.kind, subject.id, starterAuthorId, ownerAuthorId],
       );
       return rows[0] ? toConversation(rows[0]) : null;
     },
-    async idsByStarter(starterAuthorId, kind) {
-      const col = SUBJECT_COLUMN[kind];
-      const { rows } = await pool.query<{ id: string; subject_id: string }>(
-        `SELECT id, ${col} AS subject_id FROM content.dm_conversations WHERE starter_author_id = $1 AND subject_kind = $2`,
+    async listByStarter(starterAuthorId, kind) {
+      const { rows } = await pool.query<ConversationRow>(
+        `SELECT ${C_COLUMNS} FROM content.dm_conversations c
+         WHERE c.starter_author_id = $1 AND c.subject_kind = $2
+         ORDER BY c.created_at, c.id`,
         [starterAuthorId, kind],
       );
-      return new Map(rows.map((r) => [r.subject_id, r.id]));
+      return rows.map(toConversation);
     },
     async getOrCreate(n) {
       const col = SUBJECT_COLUMN[n.subject.kind];
@@ -122,12 +135,12 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
       const inserted = await pool.query<ConversationRow>(
         `INSERT INTO content.dm_conversations AS c (subject_kind, ${col}, starter_author_id, owner_author_id, created_at)
          VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (${col}, starter_author_id) WHERE ${col} IS NOT NULL DO NOTHING
+         ON CONFLICT ${CONFLICT_TARGET[n.subject.kind]} DO NOTHING
          RETURNING ${C_COLUMNS}`,
         [n.subject.kind, n.subject.id, n.starterAuthorId, n.ownerAuthorId, n.createdAt],
       );
       if (inserted.rows[0]) return toConversation(inserted.rows[0]);
-      const existing = await repo.findBySubjectAndStarter(n.subject, n.starterAuthorId);
+      const existing = await repo.findByKey(n);
       if (!existing) throw new Error('Conversation get-or-create found no row');
       return existing;
     },

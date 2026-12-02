@@ -2,7 +2,7 @@ import { NavLink } from 'react-router';
 import { Icon, type IconName } from '../../ui';
 import { cx } from '../../lib/cx';
 import { useCreateFlow } from '../create/CreateFlowProvider';
-import { useDmUnread } from '../../features/messages/hooks';
+import { useMessagesUnread } from '../../features/messages/inbox';
 import s from './NavPill.module.css';
 import { useCompactOnScroll } from './useCompactOnScroll';
 
@@ -17,8 +17,8 @@ const TABS: Array<{ to: string; label: string; icon: IconName; end?: boolean }> 
 export function NavPill() {
   const { state, openMenu } = useCreateFlow();
   const menuOpen = state.status === 'menu_open';
-  // Unread DMs (Buy & Sell, Sports, Rides): they live under Plans. There are no group chats.
-  const unread = useDmUnread();
+  // Unread DMs (Buy & Sell, Sports, Rides) and ride group chats: they live under Plans → Messages.
+  const unread = useMessagesUnread();
   const size = useCompactOnScroll();
   const compact = size === 'compact' && !menuOpen;
 

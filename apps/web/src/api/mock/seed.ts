@@ -1,8 +1,10 @@
-import type { JoinRequestStatus, Listing, LostItem, Match, NotificationKind, Ride, FlairId, PostMedia } from '@circle/shared';
+import type { JoinRequestStatus, Listing, LostItem, Match, MatchChatMessageKind, NotificationKind, Ride, RideChatMessageKind, FlairId, PostMedia } from '@circle/shared';
 import { at, hoursAgo, minutesAgo } from './clock';
 // Sample media for the preview (local files, mock only).
 import academicBlock from './media/academic-block.svg';
+import blueBottle from './media/blue-bottle.svg';
 import campusWalk from './media/campus-walk.svg';
+import earbudsCase from './media/earbuds-case.svg';
 import middaySun from './media/midday-sun.svg';
 import notesPage from './media/notes-page.svg';
 import clipPoster from './media/sample-clip-poster.jpg';
@@ -52,7 +54,7 @@ export interface PostRow {
   upvotedByMe: boolean;
 }
 
-/** Reply state machine (docs/TECH.md → State machines): published → removed (shows "deleted"; replies under it stay). */
+/** Reply state machine (docs/TECH.md → State machines): published → removed (left out of the thread; replies under it stay). */
 export type ReplyStatus = 'published' | 'removed';
 
 export interface ReplyRow {
@@ -145,53 +147,111 @@ export function seedReplies(): ReplyRow[] {
   return rows;
 }
 
-/** A ride as stored: the owner is an author id; `members`, `isMine`, `myRequest` etc. are projected per viewer. */
+/**
+ * A ride as stored: the owner (the current host) is an author id; `members`, `isMine`, `myRequest`
+ * etc. are projected per viewer. `createdAt` dates an empty group chat.
+ */
 export interface RideRow extends Pick<Ride, 'id' | 'direction' | 'destination' | 'departAt' | 'windowEnd' | 'seatsTotal' | 'note' | 'meetPoint' | 'status'> {
   ownerId: string;
+  createdAt: string;
 }
 
-/** A seat request: one per (ride, rider). Same machine as a join request (`@circle/shared` → sports). */
+/**
+ * A seat request: one per (ride, rider). Same statuses as a join request (`@circle/shared` → sports),
+ * plus the rides-only `removed` (final) and `promoted` (became the host). See docs/TECH.md → Seat request.
+ */
 export interface SeatRequestRow {
   id: string;
   rideId: string;
   riderId: string;
   status: JoinRequestStatus;
+  /** When the host answered it: the rider accepted first becomes the host if the host leaves. */
+  decidedAt?: string;
   /** Declined automatically because the last seat was taken. */
   declinedBecauseFull?: boolean;
+  /** Declined automatically because the host left the ride. */
+  declinedBecauseHostLeft?: boolean;
 }
 
 /**
  * `seatsTotal` counts the owner. Aarav's airport ride has Meera in it; my (Kabir's) DLF ride has
  * Riya's request waiting (see seedSeatRequests + dm3); Ishaan's station ride is full with Dev.
+ * My Noida ride has Aarav and Dev in it (a group chat going); I'm a rider in Meera's Cyber Hub ride.
  */
 export function seedRides(): RideRow[] {
   return [
     {
       id: 'ride1', direction: 'leaving', destination: 'IGI Airport, T3', departAt: at(2, 5, 30), windowEnd: at(2, 6, 0),
-      seatsTotal: 4, status: 'open', ownerId: 'a_451',
+      seatsTotal: 4, status: 'open', ownerId: 'a_451', createdAt: hoursAgo(30),
       note: 'Booking an Uber XL around 5:20. Small bags only.', meetPoint: 'Main gate, security cabin',
     },
     {
       id: 'ride2', direction: 'leaving', destination: 'Knowledge Park II Metro', departAt: at(1, 16, 45),
-      seatsTotal: 3, status: 'open', ownerId: 'a_213', meetPoint: 'Gate 2',
+      seatsTotal: 3, status: 'open', ownerId: 'a_213', meetPoint: 'Gate 2', createdAt: hoursAgo(28),
     },
     {
       id: 'ride3', direction: 'leaving', destination: 'DLF Mall of India', departAt: at(3, 18, 0), windowEnd: at(3, 18, 30),
-      seatsTotal: 4, status: 'open', ownerId: ME_AUTHOR_ID, meetPoint: 'Hostel circle',
+      seatsTotal: 4, status: 'open', ownerId: ME_AUTHOR_ID, meetPoint: 'Hostel circle', createdAt: hoursAgo(20),
     },
     {
       id: 'ride4', direction: 'leaving', destination: 'New Delhi Railway Stn', departAt: at(1, 21, 0),
-      seatsTotal: 2, status: 'full', ownerId: 'a_907', meetPoint: 'Main gate',
+      seatsTotal: 2, status: 'full', ownerId: 'a_907', meetPoint: 'Main gate', createdAt: hoursAgo(26),
+    },
+    {
+      id: 'ride5', direction: 'leaving', destination: 'Noida Sector 18', departAt: at(4, 10, 0),
+      seatsTotal: 4, status: 'open', ownerId: ME_AUTHOR_ID, meetPoint: 'Hostel circle', createdAt: hoursAgo(9),
+      note: 'Shopping trip, back by evening.',
+    },
+    {
+      id: 'ride6', direction: 'leaving', destination: 'Cyber Hub, Gurugram', departAt: at(5, 17, 30),
+      seatsTotal: 3, status: 'open', ownerId: 'a_213', meetPoint: 'Gate 2', createdAt: hoursAgo(10),
     },
   ];
 }
 
 export function seedSeatRequests(): SeatRequestRow[] {
   return [
-    { id: 'sr1', rideId: 'ride1', riderId: 'a_213', status: 'accepted' },
+    { id: 'sr1', rideId: 'ride1', riderId: 'a_213', status: 'accepted', decidedAt: hoursAgo(22) },
     { id: 'sr2', rideId: 'ride3', riderId: 'a_332', status: 'requested' },
-    { id: 'sr3', rideId: 'ride4', riderId: 'a_118', status: 'accepted' },
+    { id: 'sr3', rideId: 'ride4', riderId: 'a_118', status: 'accepted', decidedAt: hoursAgo(24) },
+    { id: 'sr4', rideId: 'ride5', riderId: 'a_451', status: 'accepted', decidedAt: hoursAgo(8) },
+    { id: 'sr5', rideId: 'ride5', riderId: 'a_118', status: 'accepted', decidedAt: hoursAgo(5) },
+    { id: 'sr6', rideId: 'ride6', riderId: ME_AUTHOR_ID, status: 'accepted', decidedAt: hoursAgo(7) },
   ];
+}
+
+/**
+ * A line in a ride's group chat: a message, or an event about `authorId` (joined, left, was
+ * removed, became the host). Author ids only; projected to first names.
+ */
+export interface RideChatRow {
+  id: string;
+  rideId: string;
+  authorId: string;
+  kind: RideChatMessageKind;
+  text: string | null;
+  sentAt: string;
+}
+
+/** My Noida ride (read up to date) and Meera's Cyber Hub ride (her last message unread). */
+export function seedRideChat(): RideChatRow[] {
+  const line = (id: string, rideId: string, authorId: string, kind: RideChatMessageKind, mins: number, text: string | null = null): RideChatRow =>
+    ({ id, rideId, authorId, kind, text, sentAt: minutesAgo(mins) });
+  return [
+    line('rc1', 'ride5', 'a_451', 'joined', 8 * 60),
+    line('rc2', 'ride5', 'a_451', 'text', 7 * 60, "Hey! I'll be at the hostel circle by 9:50."),
+    line('rc3', 'ride5', 'a_118', 'joined', 5 * 60),
+    line('rc4', 'ride5', 'a_118', 'text', 4 * 60, 'Can we stop at the metro on the way back?'),
+    line('rc5', 'ride5', ME_AUTHOR_ID, 'text', 3 * 60, 'Sure, works for me.'),
+    line('rc6', 'ride6', ME_AUTHOR_ID, 'joined', 7 * 60),
+    line('rc7', 'ride6', 'a_213', 'text', 6 * 60, 'Welcome! Leaving from Gate 2.'),
+    line('rc8', 'ride6', 'a_213', 'text', 50, 'Cab is booked, about 300 each.'),
+  ];
+}
+
+/** Group chat read cursors: the newest line each member has seen, by `${rideId}:${authorId}`. */
+export function seedRideChatReads(): Record<string, string> {
+  return { [`ride5:${ME_AUTHOR_ID}`]: minutesAgo(3 * 60), [`ride6:${ME_AUTHOR_ID}`]: minutesAgo(6 * 60) };
 }
 
 export function seedListings(): Listing[] {
@@ -212,7 +272,7 @@ export function seedListings(): Listing[] {
 }
 
 /**
- * A DM: one-to-one, about one subject. One per (listing, buyer), (match, player) or (ride, rider).
+ * A DM: one-to-one, about one subject. One per (listing, buyer), (match, player) or (ride, rider, host).
  * `starterId` is the buyer / player / rider, `ownerId` the seller / organizer / ride owner. Author ids, never emails.
  */
 export interface ConversationRow {
@@ -246,6 +306,7 @@ export function seedConversations(): ConversationRow[] {
     { id: 'dm1', subject: { kind: 'listing', listingId: 's5' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(180), readCount: { a_332: 2, [ME_AUTHOR_ID]: 1 } },
     { id: 'dm2', subject: { kind: 'match', matchId: 'm3' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(40), readCount: { a_332: 1, [ME_AUTHOR_ID]: 0 } },
     { id: 'dm3', subject: { kind: 'ride', rideId: 'ride3' }, starterId: 'a_332', ownerId: ME_AUTHOR_ID, createdAt: minutesAgo(15), readCount: { a_332: 1, [ME_AUTHOR_ID]: 0 } },
+    { id: 'dm4', subject: { kind: 'ride', rideId: 'ride6' }, starterId: ME_AUTHOR_ID, ownerId: 'a_213', createdAt: hoursAgo(9), readCount: { a_213: 1, [ME_AUTHOR_ID]: 1 } },
   ];
 }
 
@@ -255,20 +316,35 @@ export function seedDms(): DmRow[] {
     { id: 'd2', conversationId: 'dm1', senderId: 'a_332', text: 'Could I pick it up from B-block tonight?', sentAt: minutesAgo(25) },
     { id: 'd3', conversationId: 'dm2', senderId: 'a_332', text: 'Can I join? I bowl medium pace.', sentAt: minutesAgo(40) },
     { id: 'd4', conversationId: 'dm3', senderId: 'a_332', text: "Hi! Can I take a seat? I'll split the fare.", sentAt: minutesAgo(15) },
+    { id: 'd5', conversationId: 'dm4', senderId: ME_AUTHOR_ID, text: 'Hi Meera, is there room for one more?', sentAt: hoursAgo(9) },
   ];
 }
 
-/** A match as stored: the organizer is an author id; `organizer`, `isMine` etc. are projected per viewer. */
-export interface MatchRow extends Pick<Match, 'id' | 'sport' | 'startsAt' | 'playersTotal' | 'playersIn' | 'venue' | 'level' | 'status'> {
+/**
+ * A match as stored: the organizer is an author id; `organizer`, `members`, `isMine` etc. are
+ * projected per viewer. `playersAlreadyIn` = the organizer plus the guests they bring (fixed when
+ * the game is posted); `playersIn` = that plus accepted players, like the backend. `createdAt`
+ * dates an empty group chat.
+ */
+export interface MatchRow extends Pick<Match, 'id' | 'sport' | 'startsAt' | 'playersTotal' | 'venue' | 'level' | 'status'> {
   organizerId: string;
+  playersAlreadyIn: number;
+  createdAt: string;
 }
 
-/** A join request: one per (match, player). See `@circle/shared` → sports. */
+/**
+ * A join request: one per (match, player). See `@circle/shared` → sports: requested → accepted /
+ * declined / withdrawn; accepted → left / removed (final) / promoted (became the organizer).
+ */
 export interface JoinRequestRow {
   id: string;
   matchId: string;
   playerId: string;
   status: JoinRequestStatus;
+  /** When the organizer answered it: the player accepted first becomes the organizer if the organizer leaves. */
+  decidedAt?: string;
+  /** Declined automatically because the organizer left the game. */
+  declinedBecauseHostLeft?: boolean;
 }
 
 /**
@@ -282,33 +358,63 @@ function laterToday(hours: number, now = new Date()): string {
 
 export function seedMatches(): MatchRow[] {
   return [
-    { id: 'm1', sport: 'Badminton', startsAt: laterToday(19), playersTotal: 4, playersIn: 3, venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', organizerId: 'a_451' },
-    { id: 'm2', sport: 'Football', startsAt: at(1, 18, 30), playersTotal: 10, playersIn: 7, venue: 'Main ground', level: 'Any level', status: 'recruiting', organizerId: 'a_213' },
-    // Mine (Kabir's): Riya asked to join, see seedJoinRequests + dm2.
-    { id: 'm3', sport: 'Cricket', startsAt: at(3, 16, 0), playersTotal: 8, playersIn: 5, venue: 'Nets', level: 'Casual', status: 'recruiting', organizerId: ME_AUTHOR_ID },
+    { id: 'm1', sport: 'Badminton', startsAt: laterToday(19), playersTotal: 4, playersAlreadyIn: 3, venue: 'Indoor court 2', level: 'Intermediate', status: 'recruiting', organizerId: 'a_451', createdAt: hoursAgo(12) },
+    { id: 'm2', sport: 'Football', startsAt: at(1, 18, 30), playersTotal: 10, playersAlreadyIn: 7, venue: 'Main ground', level: 'Any level', status: 'recruiting', organizerId: 'a_213', createdAt: hoursAgo(20) },
+    // Mine (Kabir's): 3 friends with me, Dev is in (group chat going), and Riya asked to join (see dm2).
+    { id: 'm3', sport: 'Cricket', startsAt: at(3, 16, 0), playersTotal: 8, playersAlreadyIn: 4, venue: 'Nets', level: 'Casual', status: 'recruiting', organizerId: ME_AUTHOR_ID, createdAt: hoursAgo(10) },
     // Full: sorts below every recruiting match.
-    { id: 'm4', sport: 'Table tennis', startsAt: at(2, 17, 0), playersTotal: 2, playersIn: 2, venue: 'Sports complex', level: 'Any level', status: 'full', organizerId: 'a_907' },
+    { id: 'm4', sport: 'Table tennis', startsAt: at(2, 17, 0), playersTotal: 2, playersAlreadyIn: 2, venue: 'Sports complex', level: 'Any level', status: 'full', organizerId: 'a_907', createdAt: hoursAgo(30) },
   ];
 }
 
 export function seedJoinRequests(): JoinRequestRow[] {
-  return [{ id: 'jr1', matchId: 'm3', playerId: 'a_332', status: 'requested' }];
+  return [
+    { id: 'jr1', matchId: 'm3', playerId: 'a_332', status: 'requested' },
+    { id: 'jr2', matchId: 'm3', playerId: 'a_118', status: 'accepted', decidedAt: hoursAgo(6) },
+  ];
 }
 
-export interface LostRow extends Omit<LostItem, 'author' | 'isMine' | 'conversationId' | 'hasPhoto' | 'status'> {
+/**
+ * A line in a game's group chat: a message, or an event about `authorId` (joined, left, was
+ * removed, became the organizer). Author ids only; projected to first names.
+ */
+export interface MatchChatRow {
+  id: string;
+  matchId: string;
+  authorId: string;
+  kind: MatchChatMessageKind;
+  text: string | null;
+  sentAt: string;
+}
+
+/** My Cricket game: Dev joined and we sorted out the bat (read up to date). */
+export function seedMatchChat(): MatchChatRow[] {
+  const line = (id: string, matchId: string, authorId: string, kind: MatchChatMessageKind, mins: number, text: string | null = null): MatchChatRow =>
+    ({ id, matchId, authorId, kind, text, sentAt: minutesAgo(mins) });
+  return [
+    line('mc1', 'm3', 'a_118', 'joined', 6 * 60),
+    line('mc2', 'm3', 'a_118', 'text', 5 * 60, 'Thanks! Should I bring my bat?'),
+    line('mc3', 'm3', ME_AUTHOR_ID, 'text', 2 * 60, 'Yes please, we have only one.'),
+  ];
+}
+
+/** Game chat read cursors: the newest line each member has seen, by `${matchId}:${authorId}`. */
+export function seedMatchChatReads(): Record<string, string> {
+  return { [`m3:${ME_AUTHOR_ID}`]: minutesAgo(2 * 60) };
+}
+
+export interface LostRow extends Omit<LostItem, 'author' | 'isMine' | 'conversationId' | 'status'> {
   authorId: string;
   anonymous: boolean;
   status: 'open' | 'resolved';
-  /** A data URL, when a photo was added. */
-  photo?: string;
 }
 
 export function seedLostItems(): LostRow[] {
   return [
-    { id: 'l1', kind: 'found', what: 'Black earbuds case', where: 'Library stairs', when: hoursAgo(2), createdAt: hoursAgo(2), checkQuestion: 'What sticker is on the back?', authorId: 'a_907', anonymous: true, status: 'open' },
-    { id: 'l2', kind: 'lost', what: 'Blue steel bottle', where: 'Block C', when: hoursAgo(26), createdAt: hoursAgo(25), authorId: 'a_332', anonymous: true, status: 'open' },
-    { id: 'l3', kind: 'found', what: 'Student ID, CSE 2026', where: 'Mess counter', when: hoursAgo(5), createdAt: hoursAgo(5), checkQuestion: 'What is the enrollment number?', authorId: 'a_213', anonymous: false, status: 'open' },
-    { id: 'l4', kind: 'lost', what: 'Grey hoodie', where: 'Cricket nets', when: hoursAgo(50), createdAt: hoursAgo(48), authorId: 'a_118', anonymous: true, status: 'open' },
+    { id: 'l1', kind: 'found', what: 'Black earbuds case', where: 'Library stairs', when: hoursAgo(2), createdAt: hoursAgo(2), photoUrls: [earbudsCase], checkQuestion: 'What sticker is on the back?', authorId: 'a_907', anonymous: true, status: 'open' },
+    { id: 'l2', kind: 'lost', what: 'Blue steel bottle', where: 'Block C', when: hoursAgo(26), createdAt: hoursAgo(25), photoUrls: [blueBottle], authorId: 'a_332', anonymous: true, status: 'open' },
+    { id: 'l3', kind: 'found', what: 'Student ID, CSE 2026', where: 'Mess counter', when: hoursAgo(5), createdAt: hoursAgo(5), photoUrls: [], checkQuestion: 'What is the enrollment number?', authorId: 'a_213', anonymous: false, status: 'open' },
+    { id: 'l4', kind: 'lost', what: 'Grey hoodie', where: 'Cricket nets', when: hoursAgo(50), createdAt: hoursAgo(48), photoUrls: [], authorId: 'a_118', anonymous: true, status: 'open' },
   ];
 }
 
@@ -348,6 +454,8 @@ export function seedNotificationSamples(): Array<Omit<NotificationRow, 'id' | 'r
     { kind: 'lost_claim', subject: other('Blue steel bottle', '/lost/l2'), createdAt: hoursAgo(26), read: true },
     { kind: 'match_declined', subject: other('Football', '/explore/sports'), createdAt: hoursAgo(30), read: true },
     { kind: 'ride_declined', subject: other('Knowledge Park II Metro', '/rides/ride2'), createdAt: hoursAgo(50), read: true },
+    { kind: 'ride_removed', subject: other('New Delhi Railway Stn', '/rides/ride4'), createdAt: hoursAgo(54), read: true },
+    { kind: 'match_removed', subject: other('Table tennis', '/games/m4'), createdAt: hoursAgo(60), read: true },
     { kind: 'dm_message', subject: other('Old message', '/messages/dm1'), createdAt: hoursAgo(8 * 24), read: true },
   ];
 }

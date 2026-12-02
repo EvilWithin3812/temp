@@ -18,11 +18,6 @@ export function useConversations() {
   return useQuery({ queryKey: qk.conversations, queryFn: () => api.messages.list(), enabled: signedIn });
 }
 
-/** Unread DMs across all conversations (shown in Plans and the nav badge: the only unread there is). */
-export function useDmUnread(): number {
-  return useConversations().data?.reduce((n, c) => n + c.unread, 0) ?? 0;
-}
-
 /**
  * What of a conversation can change while it's open: a listing's SOLD, a match's request and Need N,
  * a ride's request, seats and whether I can still write.
@@ -43,10 +38,13 @@ export function useConversation(conversationId: string) {
       const c = await api.messages.get(conversationId);
       if (before !== undefined && before !== subjectKey(c)) {
         void qc.invalidateQueries({ queryKey: qk.matches });
+        void qc.invalidateQueries({ queryKey: ['match'] });
         void qc.invalidateQueries({ queryKey: qk.myMatches });
+        void qc.invalidateQueries({ queryKey: qk.matchChats }); // accepted: a new game group chat in Messages
         void qc.invalidateQueries({ queryKey: qk.rides });
         void qc.invalidateQueries({ queryKey: ['ride'] });
         void qc.invalidateQueries({ queryKey: qk.myRides });
+        void qc.invalidateQueries({ queryKey: qk.rideChats }); // accepted: a new group chat in Messages
         void qc.invalidateQueries({ queryKey: qk.conversations });
       }
       return c;

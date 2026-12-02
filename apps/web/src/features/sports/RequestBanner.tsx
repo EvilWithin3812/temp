@@ -4,6 +4,7 @@ import { Button, useToast } from '../../ui';
 import { cx } from '../../lib/cx';
 import { useDecideSeat, useRequestSeat, useWithdrawSeat } from '../rides/hooks';
 import { LeaveRideSheet } from '../rides/LeaveRideSheet';
+import { LeaveGameSheet } from './LeaveGameSheet';
 import { useDecideRequest, useRequestToJoin, useWithdrawRequest } from './hooks';
 import { requestBanner, type RequestAction, type RequestSubject } from './requestView';
 import s from './RequestBanner.module.css';
@@ -13,14 +14,18 @@ const LABELS: Record<RequestAction, string> = {
   decline: 'Decline',
   withdraw: 'Withdraw',
   ask_again: 'Ask again',
+  ask_new_host: 'Ask the new organizer',
   request: "I'm in",
-  leave: 'Leave ride',
+  leave: 'Leave game',
 };
+
+/** Where a ride says it differently. */
+const RIDE_LABELS: Partial<Record<RequestAction, string>> = { request: 'Ask for a seat', ask_new_host: 'Ask the new host', leave: 'Leave ride' };
 
 /**
  * The join request inside a match DM, or the seat request inside a ride DM. The organizer / ride
  * owner accepts (fills a spot or takes a seat) or declines; the player / rider sees where it
- * stands and can withdraw or ask again.
+ * stands and can withdraw, ask again, or leave once in.
  */
 export function RequestBanner({ conversation: c, subject }: { conversation: Conversation; subject: RequestSubject }) {
   // Both sets of hooks, so hook order never depends on the subject; only the matching one is used.
@@ -42,7 +47,7 @@ export function RequestBanner({ conversation: c, subject }: { conversation: Conv
   const { decide, withdraw, ask } = subject.kind === 'ride' ? rides : sports;
   const busy = decide.isPending || withdraw.isPending || ask.pendingId !== undefined;
   const requestId = subject.request?.id;
-  const label = (action: RequestAction) => (action === 'request' && subject.kind === 'ride' ? 'Ask for a seat' : LABELS[action]);
+  const label = (action: RequestAction) => (subject.kind === 'ride' ? RIDE_LABELS[action] : undefined) ?? LABELS[action];
 
   const run = async (action: RequestAction) => {
     try {
@@ -52,6 +57,8 @@ export function RequestBanner({ conversation: c, subject }: { conversation: Conv
         await withdraw.mutateAsync(requestId);
       } else if (action === 'ask_again' || action === 'request') {
         await ask.start(subject.id); // shows its own toast on failure
+      } else if (action === 'ask_new_host') {
+        await ask.start(subject.id, { openDm: true }); // a new DM, with the new host / organizer
       } else if (action === 'leave') {
         setLeaving(true); // confirm first
       }
@@ -78,9 +85,14 @@ export function RequestBanner({ conversation: c, subject }: { conversation: Conv
           ))}
         </div>
       )}
-      {subject.kind === 'ride' && (
+      {subject.kind === 'ride' ? (
         <LeaveRideSheet
-          target={leaving ? { rideId: subject.id, owner: c.other.name, conversationId: c.id } : null}
+          target={leaving ? { rideId: subject.id, role: 'rider', owner: c.other.name, conversationId: c.id } : null}
+          onClose={() => setLeaving(false)}
+        />
+      ) : (
+        <LeaveGameSheet
+          target={leaving ? { matchId: subject.id, role: 'player', organizer: c.other.name, conversationId: c.id } : null}
           onClose={() => setLeaving(false)}
         />
       )}

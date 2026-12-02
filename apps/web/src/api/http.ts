@@ -1,6 +1,6 @@
 import {
   adminActivity, adminOverview, adminPeople, adminSystem, authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, notificationSettings, post, reply,
-  ride, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
+  matchChat, matchChatMessage, ride, rideChat, rideChatMessage, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
   type CreateReplyInput, type CreateRideInput,
 } from '@circle/shared';
@@ -209,8 +209,13 @@ export function createHttpApi(baseUrl: string): CircleApi {
       requestSeat: (rideId) => request('POST', `/rides/${id(rideId)}/requests`, stringFields('conversationId')),
       decideRequest: (requestId, decision) => request('POST', `/rides/requests/${id(requestId)}/${decision}`, ignored),
       withdrawRequest: (requestId) => request('POST', `/rides/requests/${id(requestId)}/withdraw`, ignored),
+      removeRider: (requestId) => request('POST', `/rides/requests/${id(requestId)}/remove`, ignored),
       leave: (rideId) => request('POST', `/rides/${id(rideId)}/leave`, ignored),
       mine: () => request('GET', '/rides/mine', arrayOf(ride)),
+      chats: () => request('GET', '/rides/chats', arrayOf(rideChat)),
+      chat: (rideId) => request('GET', `/rides/${id(rideId)}/chat`, rideChat),
+      chatMessages: (rideId) => request('GET', `/rides/${id(rideId)}/chat/messages`, arrayOf(rideChatMessage)),
+      sendChat: (rideId, text) => request('POST', `/rides/${id(rideId)}/chat/messages`, rideChatMessage, { text }),
     },
     market: {
       list: () => request('GET', '/market/listings', arrayOf(listing)),
@@ -233,22 +238,19 @@ export function createHttpApi(baseUrl: string): CircleApi {
         request('POST', `/sports/matches/${id(matchId)}/conversation`, stringFields('conversationId')),
       decideRequest: (requestId, decision) => request('POST', `/sports/requests/${id(requestId)}/${decision}`, ignored),
       withdrawRequest: (requestId) => request('POST', `/sports/requests/${id(requestId)}/withdraw`, ignored),
+      get: (matchId) => request('GET', `/sports/matches/${id(matchId)}`, match),
+      removePlayer: (requestId) => request('POST', `/sports/requests/${id(requestId)}/remove`, ignored),
+      leave: (matchId) => request('POST', `/sports/matches/${id(matchId)}/leave`, ignored),
       mine: () => request('GET', '/sports/mine', arrayOf(match)),
+      chats: () => request('GET', '/sports/chats', arrayOf(matchChat)),
+      chat: (matchId) => request('GET', `/sports/matches/${id(matchId)}/chat`, matchChat),
+      chatMessages: (matchId) => request('GET', `/sports/matches/${id(matchId)}/chat/messages`, arrayOf(matchChatMessage)),
+      sendChat: (matchId, text) => request('POST', `/sports/matches/${id(matchId)}/chat/messages`, matchChatMessage, { text }),
     },
     lostFound: {
       list: () => request('GET', '/lost/items', arrayOf(lostItem)),
       get: (itemId) => request('GET', `/lost/items/${id(itemId)}`, lostItem),
-      create: async (input: CreateLostItemInput, photo?: Blob) => {
-        const item = await request('POST', '/lost/items', lostItem, input);
-        if (!photo) return item;
-        await send(`${root}/lost/items/${id(item.id)}/photo`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo });
-        return { ...item, hasPhoto: true };
-      },
-      // An <img> can't send X-Dev-User, so the photo is fetched here and handed over as an object URL.
-      photoUrl: async (itemId) => {
-        const res = await send(`${root}/lost/items/${id(itemId)}/photo`, { method: 'GET' });
-        return URL.createObjectURL(await res.blob());
-      },
+      create: (input: CreateLostItemInput) => request('POST', '/lost/items', lostItem, input),
       resolve: (itemId) => request('POST', `/lost/items/${id(itemId)}/resolve`, lostItem),
       contact: (itemId, answer) =>
         request('POST', `/lost/items/${id(itemId)}/conversation`, stringFields('conversationId'), answer ? { answer } : {}),

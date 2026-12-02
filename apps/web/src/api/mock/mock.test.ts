@@ -144,6 +144,27 @@ describe('mock API privacy', () => {
     expect((await api.market.list())[0]!.photoUrls).toEqual([forListing.url]);
   });
 
+  it('attaches a Lost & Found photo with the item, all or nothing, only if uploaded for `lost`', async () => {
+    const api = createMockApi({ signedIn: true });
+    const jpeg = () => new Blob(['jpeg'], { type: 'image/jpeg' });
+    const base = { kind: 'found', what: 'Ring', where: 'Gym', when: new Date().toISOString(), anonymous: true } as const;
+    const before = (await api.lostFound.list()).length;
+
+    const forListing = await api.media.upload(jpeg(), 'listing');
+    await expect(api.lostFound.create({ ...base, photoIds: [forListing.mediaId] })).rejects.toMatchObject({ code: 'invalid' });
+    expect(await api.lostFound.list()).toHaveLength(before); // nothing posted
+
+    const photo = await api.media.upload(jpeg(), 'lost');
+    const item = await api.lostFound.create({ ...base, photoIds: [photo.mediaId] });
+    expect(item.photoUrls).toEqual([photo.url]);
+    expect(item).not.toHaveProperty('photoIds');
+    expect((await api.lostFound.get(item.id)).photoUrls).toEqual([photo.url]);
+    // Used already.
+    await expect(api.lostFound.create({ ...base, photoIds: [photo.mediaId] })).rejects.toMatchObject({ code: 'invalid' });
+
+    expect((await api.lostFound.create(base)).photoUrls).toEqual([]);
+  });
+
   it('limits photo size and photos per day', async () => {
     const api = createMockApi({ signedIn: true });
     await expect(api.media.upload(new Blob([new Uint8Array(PHOTO_MAX_BYTES + 1)]), 'post')).rejects.toMatchObject({ code: 'invalid' });

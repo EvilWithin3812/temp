@@ -128,6 +128,38 @@ describe('rides', () => {
   });
 });
 
+describe('rides: removal and the host leaving', () => {
+  const requestIdOf = async (owner: string, cid: string) =>
+    (await h.get(`/api/messages/${cid}`, owner)).body.subject.request.id as string;
+
+  it('removing rings the rider (their DM with the host); the host hears nothing', async () => {
+    const ride = (await h.post('/api/rides', KABIR, rideInput(h))).body as { id: string; departAt: string };
+    const body = `IGI Airport, T3 · ${campusWhen(new Date(ride.departAt))}`;
+    const cid = (await h.post(`/api/rides/${ride.id}/requests`, RIYA)).body.conversationId as string;
+    const requestId = await requestIdOf(KABIR, cid);
+    await h.post(`/api/rides/requests/${requestId}/accept`, KABIR);
+    expect((await h.post(`/api/rides/requests/${requestId}/remove`, KABIR)).status).toBe(204);
+    expect((await bell(RIYA))[0]).toEqual(
+      item({ kind: 'ride_removed', title: 'You were removed from a ride', body, href: `/messages/${cid}` }),
+    );
+    expect(await kindsOf(KABIR)).toEqual(['ride_request']);
+  });
+
+  it('the host leaving rings every waiting rider (their DM with the host who left), not the new host', async () => {
+    const ride = (await h.post('/api/rides', KABIR, rideInput(h))).body as { id: string; departAt: string };
+    const body = `IGI Airport, T3 · ${campusWhen(new Date(ride.departAt))}`;
+    const riyaDm = (await h.post(`/api/rides/${ride.id}/requests`, RIYA)).body.conversationId as string;
+    await h.post(`/api/rides/requests/${await requestIdOf(KABIR, riyaDm)}/accept`, KABIR);
+    const meeraDm = (await h.post(`/api/rides/${ride.id}/requests`, MEERA)).body.conversationId as string;
+    expect((await h.post(`/api/rides/${ride.id}/leave`, KABIR)).status).toBe(204);
+    expect((await bell(MEERA))[0]).toEqual(
+      item({ kind: 'ride_declined', title: 'Your seat request was declined', body, href: `/messages/${meeraDm}` }),
+    );
+    expect(await kindsOf(RIYA)).toEqual(['ride_accepted']);
+    expect(await kindsOf(KABIR)).toEqual(['ride_request', 'ride_request']);
+  });
+});
+
 describe('sports', () => {
   const requestIdOf = async (cid: string) => (await h.get(`/api/messages/${cid}`, KABIR)).body.subject.request.id as string;
 

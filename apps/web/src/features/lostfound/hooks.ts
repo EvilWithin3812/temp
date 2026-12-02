@@ -7,8 +7,9 @@ import { qk } from '../queryKeys';
 import { dmPath } from '../sports/hooks';
 
 /**
- * Lost & Found: the list, one post, its photo, replying ("This is mine" / "I found it", which
- * opens a private DM with the poster) and closing a post. No public replies.
+ * Lost & Found: the list, one post, posting (the photo uploads first, via `media/usePhotoUploads`),
+ * replying ("This is mine" / "I found it", which opens a private DM with the poster) and closing a
+ * post. No public replies.
  */
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
@@ -21,19 +22,6 @@ export function useLostItems() {
 export function useLostItem(itemId: string) {
   const api = useApi();
   return useQuery({ queryKey: qk.lostItem(itemId), queryFn: () => api.lostFound.get(itemId) });
-}
-
-/** The photo as an `<img>` URL. Photos never change, so it's fetched once per item. */
-export function useLostPhoto(itemId: string, hasPhoto: boolean) {
-  const api = useApi();
-  return useQuery({
-    queryKey: qk.lostPhoto(itemId),
-    queryFn: () => api.lostFound.photoUrl(itemId),
-    enabled: hasPhoto,
-    staleTime: Infinity,
-    gcTime: 30 * 60 * 1000,
-    retry: false,
-  });
 }
 
 function useRefreshLost() {
@@ -49,7 +37,7 @@ export function useCreateLostItem() {
   const api = useApi();
   const refresh = useRefreshLost();
   return useMutation({
-    mutationFn: ({ input, photo }: { input: CreateLostItemInput; photo?: Blob }) => api.lostFound.create(input, photo),
+    mutationFn: (input: CreateLostItemInput) => api.lostFound.create(input),
     onSuccess: () => refresh(),
   });
 }

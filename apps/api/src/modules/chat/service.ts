@@ -1,4 +1,4 @@
-import type { Conversation, DmMessage, DmParticipant, DmSubject } from '@circle/shared';
+import type { Conversation, DmMessage, DmParticipant, DmSubject, JoinRequest } from '@circle/shared';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
@@ -19,12 +19,14 @@ import type { ConversationSubject, NotificationSender } from '../notifications';
 /**
  * DMs (docs/TECH.md → State machines → DM conversation). Owned by the chat module.
  * - One-to-one, about one subject: a listing (one per listing and buyer), a match (one per
- *   match and player) or a ride (one per ride and rider). Opened get-or-create through
- *   `DmDirectory` (see `./directory`) by the subject's own module, which decides whether a new
- *   one may be opened.
- * - `canReply`: listing and match DMs always; a ride DM only while the ride is `open` or the rider
- *   was accepted (rule owned by rides, read through `RideSubjects`). Applies to both sides, and
- *   `send` refuses with 409 when it's false.
+ *   match and player), a Lost & Found item (one per item and replier) or a ride (one per ride,
+ *   rider and host: after the host leaves, asking the new host opens a new DM). Opened
+ *   get-or-create through `DmDirectory` (see `./directory`) by the subject's own module, which
+ *   decides whether a new one may be opened. A ride's group chat is not a DM: the rides module
+ *   owns it (`rides/groupChat.ts`).
+ * - `canReply`: listing, match and Lost & Found DMs always; a ride DM only while its owner is still
+ *   the ride's host and the ride is `open` or the rider was accepted (rule owned by rides, read
+ *   through `RideSubjects`). Applies to both sides, and `send` refuses with 409 when it's false.
  * - Per participant `unread ⇄ read`, kept as a read cursor (`dm_reads.last_read_at`).
  * - People are author ids; names and enrollment numbers come from accounts' public profiles.
  * - Each message rings the other participant's bell ("New message", naming the subject, never the
@@ -121,10 +123,23 @@ export function createChatService({
     return item;
   }
 
+  /**
+   * The starter's request as this DM should show it. A ride or match has one request per person,
+   * which follows the current host: in a DM with a former host (organizer) it would show a later
+   * request, filed with the new host, as if it were made here (with Accept / Decline that can only
+   * fail). So there, only what happened in this DM is shown: declined because the host left, or
+   * this person became the host. Otherwise none.
+   */
+  function requestInThisDm(c: ConversationRecord, request: JoinRequest | null, currentOwner: string): JoinRequest | null {
+    if (!request || c.ownerAuthorId === currentOwner) return request;
+    if (request.status === 'promoted' || (request.status === 'declined' && request.declinedBecauseHostLeft)) return request;
+    return null;
+  }
+
   async function subjectOf(c: ConversationRecord): Promise<DmSubject> {
     if (c.subject.kind === 'lost') {
       const item = await lostItemOf(c);
-      return { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, hasPhoto: item.hasPhoto, status: item.status };
+      return { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, photoUrl: item.photoUrl, status: item.status };
     }
     if (c.subject.kind === 'listing') {
       const l = await listings.getSummary(c.subject.id);
@@ -146,7 +161,7 @@ export function createChatService({
         seatsTotal: r.seatsTotal,
         seatsTaken: r.seatsTaken,
         status: r.status,
-        request,
+        request: requestInThisDm(c, request, r.ownerAuthorId),
       };
     }
     const [m, request] = await Promise.all([
@@ -162,13 +177,27 @@ export function createChatService({
       playersTotal: m.playersTotal,
       playersIn: m.playersIn,
       status: m.status,
-      request,
+      request: requestInThisDm(c, request, m.organizerAuthorId),
     };
   }
 
-  /** Listing and match DMs: always. Ride DMs: as the rides module says (both sides alike). */
+  /**
+   * Listing and Lost & Found DMs: always. Ride and match DMs: as the rides / sports module says
+   * (both sides alike).
+   */
   function canReplyIn(c: ConversationRecord): Promise<boolean> {
-    return c.subject.kind === 'ride' ? rides.canReply(c.subject.id, c.starterAuthorId) : Promise.resolve(true);
+    if (c.subject.kind === 'ride') return rides.canReply(c.subject.id, c.starterAuthorId, c.ownerAuthorId);
+    if (c.subject.kind === 'match') return matches.canReply(c.subject.id, c.starterAuthorId, c.ownerAuthorId);
+    return Promise.resolve(true);
+  }
+
+  /** Why a ride or match DM is read-only: the host (organizer) changed, or the ride stopped taking riders. */
+  async function cantReplyMessage(c: ConversationRecord): Promise<string> {
+    if (c.subject.kind === 'match') return 'This game has a new organizer. This chat is read-only now.';
+    const ride = await rides.getSummary(c.subject.id);
+    return ride && ride.ownerAuthorId !== c.ownerAuthorId
+      ? 'This ride has a new host. This chat is read-only now.'
+      : 'This ride is full. Only riders in it can still message.';
   }
 
   async function toConversation(viewer: Viewer, o: ConversationOverview): Promise<Conversation> {
@@ -243,9 +272,7 @@ export function createChatService({
       const c = await participantConversation(viewer, conversationId);
       const body = text.trim();
       if (body.length === 0) throw new AppError('invalid', 'Message is empty');
-      if (!(await canReplyIn(c))) {
-        throw new AppError('conflict', 'This ride is full. Only riders in it can still message.');
-      }
+      if (!(await canReplyIn(c))) throw new AppError('conflict', await cantReplyMessage(c));
       const m = await repo.insertMessage({ conversationId, senderAuthorId: viewer.authorId, text: body, sentAt: now() });
       await stats.count('dm.message');
       await notifications.conversationEvent({

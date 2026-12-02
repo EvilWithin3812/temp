@@ -121,7 +121,7 @@ describe('Thread', () => {
     expect(screen.queryByText(/Report/)).not.toBeInTheDocument();
   });
 
-  it('deletes my reply after a confirm; it shows deleted and the reply under it stays', async () => {
+  it('deletes my reply after a confirm; it disappears (no placeholder) and the reply under it stays', async () => {
     const api = createMockApi({ signedIn: true });
     const mine = await api.feed.reply('p5', { replyToId: null, text: 'Wrong thread, sorry.', anonymous: true });
     await api.feed.reply('p5', { replyToId: mine.id, text: 'No worries.', anonymous: true });
@@ -132,14 +132,14 @@ describe('Thread', () => {
     await user.click(within(item).getAllByRole('button', { name: 'Reply options' })[0]!);
     await user.click(screen.getByRole('button', { name: 'Delete reply' }));
     const confirm = screen.getByRole('dialog', { name: 'Delete this reply?' });
-    expect(confirm).toHaveTextContent('It shows as deleted. Replies under it stay.');
+    expect(confirm).toHaveTextContent('It disappears from the thread. Replies under it stay.');
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByText('Reply deleted')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Wrong thread, sorry.')).not.toBeInTheDocument());
-    const deleted = screen.getByText('deleted').closest('li')!;
-    expect(within(deleted).getByText('No worries.')).toBeInTheDocument();
-    expect(within(deleted).getAllByRole('button', { name: /Upvote reply/ })).toHaveLength(1); // only the child's
+    expect(screen.queryByText('deleted')).not.toBeInTheDocument();
+    const child = replyItem('No worries.');
+    expect(within(child).getAllByRole('button', { name: /Upvote reply/ })).toHaveLength(1);
   });
 
   it('deleting my post goes back to the feed, where it is gone', async () => {

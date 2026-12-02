@@ -1,5 +1,13 @@
 import type { JoinRequestStatus, RideStatus } from '@circle/shared';
-import type { NewRide, NewSeatRequest, RideRecord, SeatRequestRecord } from './types';
+import type {
+  NewRide,
+  NewRideChatMessage,
+  NewSeatRequest,
+  RideChatMessageRecord,
+  RideChatOverview,
+  RideRecord,
+  SeatRequestRecord,
+} from './types';
 
 /** Writes allowed while a ride row is locked (see `RidesRepository.withLockedRide`). */
 export interface LockedRideTx {
@@ -7,11 +15,22 @@ export interface LockedRideTx {
   updateRequestStatus(id: string, from: JoinRequestStatus, to: JoinRequestStatus, decidedAt: Date | null): Promise<SeatRequestRecord | null>;
   /** Sets the locked ride's status if it is still `from`. Returns whether it changed. */
   updateRideStatus(from: RideStatus, to: RideStatus): Promise<boolean>;
+  /** Hands the locked ride to a new owner (host) if `from` still owns it. Returns whether it changed. */
+  setOwner(from: string, to: string): Promise<boolean>;
+  /** The locked ride's accepted requests, in the order they were accepted (current as of the lock). */
+  listAccepted(): Promise<SeatRequestRecord[]>;
   /**
    * Declines every still-`requested` request on the locked ride with `declinedBecauseFull`
    * (the last seat was taken). Returns the declined riders' author ids.
    */
   declineWaiting(decidedAt: Date): Promise<string[]>;
+  /**
+   * Declines every still-`requested` request on the locked ride with `declinedBecauseHostLeft`
+   * (the host left). Returns the declined riders' author ids.
+   */
+  declineWaitingBecauseHostLeft(decidedAt: Date): Promise<string[]>;
+  /** Adds a line (message or event) to the locked ride's group chat. */
+  insertChatMessage(m: Omit<NewRideChatMessage, 'rideId'>): Promise<RideChatMessageRecord>;
 }
 
 export interface RidesRepository {
@@ -32,10 +51,24 @@ export interface RidesRepository {
   /** Inserts a `requested` request; null when the (ride, rider) already has one. */
   insertRequest(request: NewSeatRequest): Promise<SeatRequestRecord | null>;
   /**
-   * Sets the status only if it is still `from` (no lost updates) and clears `declinedBecauseFull`.
-   * Returns the updated row, or null when the request is missing or changed meanwhile.
+   * Sets the status only if it is still `from` (no lost updates) and clears `declinedBecauseFull`
+   * and `declinedBecauseHostLeft`. Returns the updated row, or null when the request is missing or
+   * changed meanwhile.
    */
   updateRequestStatus(id: string, from: JoinRequestStatus, to: JoinRequestStatus, decidedAt: Date | null): Promise<SeatRequestRecord | null>;
+
+  // Group chats. Lines are only ever added under the ride lock (`LockedRideTx.insertChatMessage`).
+  /**
+   * Rides whose group chat the author is in (they own it or hold an accepted seat), not cancelled
+   * and departing after `since`. Any order.
+   */
+  listChatRidesFor(authorId: string, since: Date): Promise<RideRecord[]>;
+  /** The ride's chat lines, oldest first. */
+  listChatMessages(rideId: string): Promise<RideChatMessageRecord[]>;
+  /** ride id → the author's overview, for each of `rideIds`. */
+  chatOverviews(rideIds: readonly string[], authorId: string): Promise<Map<string, RideChatOverview>>;
+  /** Moves the author's read cursor in the ride's chat forward to `at` (never backwards). */
+  advanceChatRead(rideId: string, authorId: string, at: Date): Promise<void>;
 
   /**
    * Runs `work` in one transaction with the ride row locked (Postgres: `SELECT … FOR UPDATE`),

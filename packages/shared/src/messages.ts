@@ -4,10 +4,10 @@ import { listingStatus, lostItemStatus, matchStatus, rideStatus, SPORTS } from '
 import { joinRequest } from './sports';
 
 /**
- * DMs: private one-to-one conversations, never group chats. Each is about one subject:
+ * DMs: private one-to-one conversations (a ride's group chat is separate: `rideChat.ts`). Each is about one subject:
  * - a Buy & Sell listing: one per (listing, buyer). Both sides see name + enrollment number.
  * - a Sports match: one per (match, player). Both sides see the first name only.
- * - a Ride: one per (ride, rider). First name only. Once the ride isn't open, only accepted riders
+ * - a Ride: one per (ride, rider, host): asking the new host after a host change opens a new one. First name only. Once the ride isn't open, only accepted riders
  *   (and the owner, with them) can still write; other DMs about it become read-only (`canReply`).
  * - a Lost & Found item: one per (item, person who replies). The replier sees the poster as
  *   "Anonymous" (anonymous posts) or first name + enrollment number; the poster sees the replier's
@@ -61,7 +61,8 @@ export const dmSubject = z.discriminatedUnion('kind', [
     id: z.string(),
     itemKind: z.enum(['lost', 'found']),
     what: z.string(),
-    hasPhoto: z.boolean(),
+    /** The item's photo (`/media/<id>.jpg`), or null. */
+    photoUrl: z.string().min(1).nullable(),
     status: lostItemStatus,
   }),
 ]);

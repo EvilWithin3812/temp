@@ -1,7 +1,10 @@
 import type { LostItem } from '@circle/shared';
 import type { StoredLostStatus } from './itemState';
 
-/** An item as stored. The poster is a random author id, which never leaves the server. */
+/**
+ * An item as stored. The poster is a random author id, which never leaves the server. Its photo
+ * lives in the media module (`content.lost_photos`), read through `MediaAttacher`.
+ */
 export interface LostItemRecord {
   id: string;
   posterAuthorId: string;
@@ -15,7 +18,6 @@ export interface LostItemRecord {
   status: StoredLostStatus;
   createdAt: Date;
   resolvedAt: Date | null;
-  hasPhoto: boolean;
 }
 
-export type NewLostItem = Omit<LostItemRecord, 'id' | 'status' | 'resolvedAt' | 'hasPhoto'>;
+export type NewLostItem = Omit<LostItemRecord, 'id' | 'status' | 'resolvedAt'>;
