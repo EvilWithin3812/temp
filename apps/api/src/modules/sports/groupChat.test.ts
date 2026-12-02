@@ -264,6 +264,9 @@ describe('game group chat, leaving and hand-over', () => {
       const fresh = await askAndGetRequest(AARAV, RIYA, m.id);
       expect(fresh.conversationId).not.toBe(waiting.conversationId);
       expect((await get(AARAV, m.id)).conversationId).toBe(fresh.conversationId);
+      // The old DM with Kabir doesn't show the new request (no Accept / Decline for Kabir to fail on).
+      for (const who of [KABIR, AARAV]) expect((await dm(who, waiting.conversationId)).subject).toMatchObject({ request: null });
+      expect((await dm(RIYA, fresh.conversationId)).subject).toMatchObject({ request: { status: 'requested' } });
       expect((await act(RIYA, fresh.requestId, 'accept')).status).toBe(204);
       // Riya's old DM with Kabir (as a player) is read-only too.
       expect((await dm(RIYA, riya.conversationId)).canReply).toBe(false);

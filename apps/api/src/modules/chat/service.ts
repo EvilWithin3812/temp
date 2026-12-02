@@ -1,4 +1,4 @@
-import type { Conversation, DmMessage, DmParticipant, DmSubject } from '@circle/shared';
+import type { Conversation, DmMessage, DmParticipant, DmSubject, JoinRequest } from '@circle/shared';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
@@ -123,6 +123,19 @@ export function createChatService({
     return item;
   }
 
+  /**
+   * The starter's request as this DM should show it. A ride or match has one request per person,
+   * which follows the current host: in a DM with a former host (organizer) it would show a later
+   * request, filed with the new host, as if it were made here (with Accept / Decline that can only
+   * fail). So there, only what happened in this DM is shown: declined because the host left, or
+   * this person became the host. Otherwise none.
+   */
+  function requestInThisDm(c: ConversationRecord, request: JoinRequest | null, currentOwner: string): JoinRequest | null {
+    if (!request || c.ownerAuthorId === currentOwner) return request;
+    if (request.status === 'promoted' || (request.status === 'declined' && request.declinedBecauseHostLeft)) return request;
+    return null;
+  }
+
   async function subjectOf(c: ConversationRecord): Promise<DmSubject> {
     if (c.subject.kind === 'lost') {
       const item = await lostItemOf(c);
@@ -148,7 +161,7 @@ export function createChatService({
         seatsTotal: r.seatsTotal,
         seatsTaken: r.seatsTaken,
         status: r.status,
-        request,
+        request: requestInThisDm(c, request, r.ownerAuthorId),
       };
     }
     const [m, request] = await Promise.all([
@@ -164,7 +177,7 @@ export function createChatService({
       playersTotal: m.playersTotal,
       playersIn: m.playersIn,
       status: m.status,
-      request,
+      request: requestInThisDm(c, request, m.organizerAuthorId),
     };
   }
 

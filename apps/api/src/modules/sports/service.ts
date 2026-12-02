@@ -277,8 +277,8 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       return waiting;
     });
     // After the commit: each waiting player hears from their DM with the organizer who left.
+    // The organizer leaving isn't counted as a player leaving (`match.left`), like Rides.
     for (const playerAuthorId of declined ?? []) await tellPlayer('match_declined', match, viewer.authorId, playerAuthorId);
-    if (declined) await stats.count('match.left');
   }
 
   return {
