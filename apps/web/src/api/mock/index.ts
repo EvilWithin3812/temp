@@ -3,6 +3,7 @@ import {
   type FeedSort, type JoinRequest, type Listing, type LostItem, type Match, type MediaPurpose, type Me, type Notification, type NotificationKind, type PollView, type Post, type PublicAuthor, type Reply,
   type ReplySort, type Ride,
 } from '@circle/shared';
+import { createMockAdmin } from './admin';
 import { ApiError, type CircleApi, type PendingDetails, type SignInResult } from '../types';
 import {
   IDENTITIES, ME_AUTHOR_ID, seedConversations, seedDms, seedJoinRequests, seedListings, seedLostItems, seedMatches,
@@ -976,6 +977,14 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         return wait(me);
       },
     },
+    admin: createMockAdmin({
+      now,
+      // MOCK ONLY: any signed-in mock user is an admin, so /admin shows on localhost. Signed out → not_found, like the API.
+      isAdmin: () => db.me !== null,
+      adminName: () => db.me?.firstName ?? '',
+      wait,
+      notFound: () => fail('not_found', 'Not found.'),
+    }),
   };
 }
 

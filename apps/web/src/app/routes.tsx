@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router';
+import { AdminRoute } from './AdminRoute';
 import { AppLayout, SignedOutOnly } from './AppLayout';
 import { ComposeScreen } from '../screens/ComposeScreen';
 import { DmScreen } from '../screens/DmScreen';
@@ -35,5 +36,7 @@ export const routes: RouteObject[] = [
       { path: '/messages/:conversationId', element: <DmScreen /> },
     ],
   },
+  // Private admin page: lazy-loaded, never linked; everyone but admins sees the not-found below.
+  { path: '/admin/*', element: <AdminRoute /> },
   { path: '*', element: <AppLayout withNav /> },
 ];

@@ -20,7 +20,7 @@ export function liveApiUrl(env: ApiEnv = import.meta.env): string | null {
 
 /**
  * Full mock by default. With VITE_API_URL set, the modules the backend has (`auth`, `feed`,
- * `notifications`, `market`, `messages`, `sports`, `rides`, `lostFound`, `media`) use HTTP and only `me`
+ * `notifications`, `market`, `messages`, `sports`, `rides`, `lostFound`, `media`, `admin`) use HTTP and only `me`
  * (profile visibility) uses a signed-in mock.
  */
 export function createApi(env: ApiEnv = import.meta.env): CircleApi {
@@ -39,5 +39,6 @@ export function createApi(env: ApiEnv = import.meta.env): CircleApi {
     rides: http.rides,
     lostFound: http.lostFound,
     media: http.media,
+    admin: http.admin,
   };
 }

@@ -1,5 +1,5 @@
 import type {
-  ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
+  AdminActivity, AdminOverview, AdminPeople, AdminPeopleQuery, AdminRange, AdminSystem, ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
   CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MediaPurpose, MediaReady, Me,
   Notification, PendingDetails, Post, Reply, Ride, FlairId, Visibility,
 } from '@circle/shared';
@@ -187,6 +187,18 @@ export interface CircleApi {
   };
   me: {
     updateVisibility(patch: Partial<Visibility>): Promise<Me>;
+  };
+  /**
+   * The private admin page (`/admin`, `@circle/shared` → stats). Read-only. For anyone who isn't an
+   * admin (or isn't signed in) every call fails with `not_found`, exactly like an unknown address.
+   */
+  admin: {
+    overview(range: AdminRange): Promise<AdminOverview>;
+    /** One page of the accounts list (dates only, never times) plus the people counts. */
+    people(query: AdminPeopleQuery): Promise<AdminPeople>;
+    activity(range: AdminRange): Promise<AdminActivity>;
+    /** AWS and database numbers (the server caches them 5 minutes). */
+    system(): Promise<AdminSystem>;
   };
 }
 

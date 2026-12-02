@@ -588,3 +588,48 @@ describe('HTTP client · media', () => {
     await expect(createHttpApi(BASE).media.upload(new Blob(['x']), 'post')).rejects.toMatchObject({ code: 'rate_limited' });
   });
 });
+
+describe('HTTP client · admin', () => {
+  const overview = {
+    range: '7d', accounts: { value: 412, previous: 400 }, newAccounts: { value: 12, previous: 0 }, activeUsers: { value: 80, previous: 90 },
+    posts: { value: 30, previous: null }, errors24h: null, databaseBytes: 1, databaseLimitBytes: 2, mediaBytes: null,
+    costUsd: null, costForecastUsd: null, series: [{ at: '2026-12-01T18:30:00.000Z', signups: 2, active: 40 }],
+  };
+  const people = {
+    counts: { total: 1, byKind: [{ kind: 'student', n: 1 }], byCourse: [{ course: 'CSE', n: 1 }], byBatch: [{ batch: 2023, n: 1 }] },
+    returning: { cohort: 0, returned: 0 },
+    users: [{ name: 'Diya Verma', enrollment: 'E23CSEU0001', kind: 'student', course: 'CSE', year: 3, status: 'active', joinedOn: '2026-12-01', lastSeenOn: null }],
+    matching: 1, nextCursor: null,
+  };
+
+  it('reads each tab from /admin/… and parses it with the shared schemas', async () => {
+    const fetchMock = stubFetch(json(200, overview), json(200, people));
+    const api = createHttpApi(BASE);
+    expect(await api.admin.overview('7d')).toEqual(overview);
+    expect(await api.admin.people({ q: 'diya', kind: 'student', batch: 2023, cursor: '50', course: undefined })).toEqual(people);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${BASE}/admin/overview?range=7d`,
+      `${BASE}/admin/people?q=diya&kind=student&batch=2023&cursor=50`,
+    ]);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'GET', credentials: 'include' });
+  });
+
+  it('asks for activity and system numbers', async () => {
+    const fetchMock = stubFetch(json(200, { nope: true }), json(200, { nope: true }));
+    const api = createHttpApi(BASE);
+    // A reply that doesn't match the contract is `unavailable`, never shown half-parsed.
+    await expect(api.admin.activity('30d')).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(api.admin.system()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${BASE}/admin/activity?range=30d`, `${BASE}/admin/system`]);
+  });
+
+  it('rejects an accounts row that is missing a field', async () => {
+    stubFetch(json(200, { ...people, users: [{ ...people.users[0], joinedOn: undefined }] }));
+    await expect(createHttpApi(BASE).admin.people({})).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it("turns the API's 404 for non-admins into not_found", async () => {
+    stubFetch(json(404, { error: { code: 'not_found', message: 'Not found.' } }));
+    await expect(createHttpApi(BASE).admin.overview('7d')).rejects.toMatchObject({ code: 'not_found' });
+  });
+});

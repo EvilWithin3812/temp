@@ -1,4 +1,6 @@
+import type { AdminRange } from '@circle/shared';
 import type { FeedQuery, ReplySort } from '../api';
+import type { PeopleFilters } from './admin/adminUrl';
 
 /** Every React Query key in one place, so invalidation stays consistent. */
 export const qk = {
@@ -29,4 +31,9 @@ export const qk = {
   conversation: (id: string) => ['conversation', id] as const,
   dmMessages: (id: string) => ['dmMessages', id] as const,
   devAccounts: ['devAccounts'] as const,
+  /** The admin page (admins only; everyone else gets `not_found`). */
+  adminOverview: (range: AdminRange) => ['admin', 'overview', range] as const,
+  adminPeople: (filters: PeopleFilters) => ['admin', 'people', filters] as const,
+  adminActivity: (range: AdminRange) => ['admin', 'activity', range] as const,
+  adminSystem: ['admin', 'system'] as const,
 };

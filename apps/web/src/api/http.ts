@@ -1,5 +1,5 @@
 import {
-  authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, post, reply,
+  adminActivity, adminOverview, adminPeople, adminSystem, authSession, conversation, dmMessage, feedPage, listing, lostItem, match, me as meSchema, mediaReady, newPostsCount, notification, post, reply,
   ride, uploadTicket, type AuthSession, type CreateUploadInput, type MediaPurpose,
   type ConfirmDetailsInput, type CreateListingInput, type CreateLostItemInput, type CreateMatchInput, type CreatePostInput,
   type CreateReplyInput, type CreateRideInput,
@@ -150,7 +150,7 @@ export function devAccounts(baseUrl: string): Promise<DevAccount[]> {
 
 /**
  * Real HTTP client against VITE_API_URL. `auth`, `market`, `messages`, `sports`, `rides`, `lostFound`, `feed`,
- * `notifications` and `media` are what the backend has; `me` reports `unavailable` (createApi keeps it on the mock).
+ * `notifications`, `media` and `admin` are what the backend has; `me` reports `unavailable` (createApi keeps it on the mock).
  */
 export function createHttpApi(baseUrl: string): CircleApi {
   const request = makeRequest(baseUrl);
@@ -271,5 +271,15 @@ export function createHttpApi(baseUrl: string): CircleApi {
       },
     },
     me: stub(['updateVisibility']),
+    admin: {
+      overview: (range) => request('GET', `/admin/overview?${new URLSearchParams({ range })}`, adminOverview),
+      people: (query) => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value));
+        return request('GET', `/admin/people?${params}`, adminPeople);
+      },
+      activity: (range) => request('GET', `/admin/activity?${new URLSearchParams({ range })}`, adminActivity),
+      system: () => request('GET', '/admin/system', adminSystem),
+    },
   };
 }

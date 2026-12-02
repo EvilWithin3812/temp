@@ -48,4 +48,11 @@ describe('createApi', () => {
     expect((await api.me.updateVisibility({ course: false })).visibility.course).toBe(false); // signed-in mock: no "sign in first"
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('with an API URL, the admin page reads the real API (never the mock admin)', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createApi(env({ VITE_API_URL: '/api' })).admin.system()).rejects.toMatchObject({ code: 'not_found' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/admin/system']);
+  });
 });
