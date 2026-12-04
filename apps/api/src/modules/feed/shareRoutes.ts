@@ -4,12 +4,12 @@ import { rateLimit, type RateLimitStore } from '../../http/rateLimit';
 import type { FeedService } from './service';
 import { flairLabel } from '@circle/shared';
 import { drawCard } from '../../http/shareCard';
+import { SHARE_PREVIEW_LIMIT } from '../../http/sharePage';
 import { cardText, FLAIR_CARD_COLOURS, LOGO_CARD_PATH, SHARE_CACHE_CONTROL, sharePage } from './sharePreview';
 
 /** Shared post links live at `/p/<id>`, outside `/api` (CloudFront sends `/p/*` to the API). */
 export const SHARE_BASE_PATH = '/p';
-/** Per IP: plenty for chat apps' crawlers (CloudFront caches each page 5 minutes anyway). */
-export const SHARE_PREVIEW_LIMIT = { name: 'share-preview', max: 120, windowSec: 60 } as const;
+export { SHARE_PREVIEW_LIMIT };
 
 const postId = z.uuid();
 

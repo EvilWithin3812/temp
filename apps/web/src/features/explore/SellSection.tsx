@@ -6,6 +6,8 @@ import { cx } from '../../lib/cx';
 import { rupees, timeAgo } from '../../lib/format';
 import { categoryLabel } from '../create/sellDraft';
 import { useMe } from '../session/hooks';
+import { useShareLink } from '../share/shareLink';
+import { listingShare } from '../share/targets';
 import { useListings, useMessageSeller } from './hooks';
 import { ListState } from './ListState';
 import { MarkSoldSheet } from './MarkSoldSheet';
@@ -103,6 +105,9 @@ interface ListingCardProps {
 
 function ListingCard({ listing, saved, onToggleSave, opening, onMessage, onMarkSold }: ListingCardProps) {
   const sold = listing.status === 'sold';
+  const share = useShareLink();
+  // Only while it's for sale: never on a sold listing.
+  const shareTarget = listingShare(listing);
   // The first real photo is the cover; until there is one, a plain placeholder.
   const cover = listing.photoUrls[0];
   return (
@@ -117,6 +122,11 @@ function ListingCard({ listing, saved, onToggleSave, opening, onMessage, onMarkS
         <button type="button" className={s.saveButton} aria-pressed={saved} aria-label={`Save ${listing.title}`} onClick={onToggleSave}>
           <Icon name="heart" size={16} strokeWidth={2} fill={saved ? 'currentColor' : 'none'} />
         </button>
+        {shareTarget && (
+          <button type="button" className={cx(s.saveButton, s.shareButton)} aria-label={`Share ${listing.title}`} onClick={() => void share(shareTarget)}>
+            <Icon name="share" size={16} strokeWidth={2} />
+          </button>
+        )}
       </div>
       <div className={s.listingBody}>
         <span className={s.price}>{rupees(listing.pricePaise)}</span>

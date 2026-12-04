@@ -272,6 +272,14 @@ export class AppStack extends Stack {
           cachePolicy: sharePreviewCache,
           originRequestPolicy: apiOriginRequest,
         },
+        // Shared rides, games, listings and Lost & Found (`/s/<kind>/<id>`, decision 43): same as /p/*.
+        '/s/*': {
+          origin: apiOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: sharePreviewCache,
+          originRequestPolicy: apiOriginRequest,
+        },
         // Checked copies only (`media/<id>.jpg`, `media/<id>.mp4`); raw `uploads/` are never served.
         // CloudFront answers byte-range requests from S3 itself (and caches the parts), so a
         // `<video>` can seek: no extension filter, function or header policy may get in the way.

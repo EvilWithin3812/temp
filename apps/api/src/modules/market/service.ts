@@ -1,5 +1,6 @@
 import { isListingVisible, SOLD_LISTING_VISIBLE_MS, type CreateListingInput, type Listing } from '@circle/shared';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
@@ -30,6 +31,11 @@ export interface MarketService {
    */
   openConversation(viewer: Viewer, listingId: string): Promise<{ conversationId: string }>;
   getSummary(listingId: string): Promise<ListingSummary | null>;
+  /**
+   * What a shared link may show (decision 43): an active listing's title, price and first photo.
+   * Never the seller (no name or enrollment number). Null once sold, withdrawn or expired.
+   */
+  linkPreview(listingId: string): Promise<LinkPreview | null>;
 }
 
 export interface MarketServiceDeps {
@@ -148,6 +154,19 @@ export function createMarketService({ repo, accounts, dms, media, transaction, s
       if (existing) return { conversationId: existing };
       if (listing.status !== 'active') throw new AppError('conflict', 'This listing is no longer available');
       return dms.openFor({ subject, starterAuthorId: viewer.authorId, ownerAuthorId: listing.sellerAuthorId });
+    },
+
+    async linkPreview(listingId) {
+      const r = await repo.findById(listingId);
+      if (!r || r.status !== 'active') return null;
+      const photo = (await media.urlsFor('listing', [r.id])).get(r.id)?.[0] ?? null;
+      const price = `₹${Math.round(r.pricePaise / 100).toLocaleString('en-IN')}`;
+      return {
+        title: r.title,
+        description: `${price} · Buy & Sell`,
+        imageUrl: photo,
+        card: { chip: 'Buy & Sell', text: `${r.title} · ${price}`, colours: { fill: '#FAC775', text: '#633806' } },
+      };
     },
 
     async getSummary(listingId) {

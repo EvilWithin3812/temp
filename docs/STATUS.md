@@ -4,6 +4,14 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-04 (sharing phase 4: rides, games, listings, Lost & Found; committed locally, not pushed)**
+- Done: Share on ride and game pages, listing cards and Lost & Found pages. Links `/s/<kind>/<id>`,
+  previews from each module's `linkPreview` (never a person; Lost & Found never shows its photo or
+  check question). One page renderer for all shared links (`http/sharePage.ts`). CloudFront `/s/*`
+  (needs a deploy). Decision 43.
+- Notes for Nitesh: rides, sports, market and lostfound services each gained `linkPreview(id)`; the
+  ride/game/item pages and listing cards have a Share button. `campusWhen` moved to `campusTime.ts`.
+
 **2026-12-04 (sharing phases 2 and 3: share message, post cards; committed locally, not pushed)**
 - Done: sharing sends `On Cirxle: "…"` with the link (decision 41); a text post's preview is a drawn
   card of the post (decision 42, `/p/<id>/card.png`, satori + resvg-wasm, files copied into the API

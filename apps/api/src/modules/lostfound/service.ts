@@ -7,6 +7,7 @@ import {
   type PublicAuthor,
 } from '@circle/shared';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
 import { namedAuthor, type AccountsService } from '../accounts';
@@ -51,6 +52,11 @@ export interface LostFoundService extends LostItemSubjects {
    * (unless the DM exists), 400 when the check question isn't answered.
    */
   contact(viewer: Viewer, itemId: string, answer?: string): Promise<{ conversationId: string }>;
+  /**
+   * What a shared link may show (decision 43): an open item's kind, what and where. Never the poster,
+   * never the photo (it could be an ID card or a phone) and never the check question. Null once closed.
+   */
+  linkPreview(itemId: string): Promise<LinkPreview | null>;
 }
 
 export interface LostFoundServiceDeps {
@@ -202,6 +208,18 @@ export function createLostFoundService({
         about: async () => ({ conversationId: dm.conversationId, subject: { kind: 'lost', itemKind: row.kind, what: row.what } }),
       });
       return dm;
+    },
+
+    async linkPreview(itemId) {
+      const r = await repo.findById(itemId);
+      if (!r || statusAt(r, now()) !== 'open') return null;
+      const title = `${r.kind === 'lost' ? 'Lost' : 'Found'}: ${r.what}`;
+      return {
+        title,
+        description: r.place,
+        imageUrl: null,
+        card: { chip: 'Lost & Found', text: `${title} · ${r.place}`, colours: { fill: '#F5C4B3', text: '#712B13' } },
+      };
     },
 
     async getSummary(itemId) {

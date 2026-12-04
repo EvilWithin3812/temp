@@ -1,6 +1,8 @@
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api';
 import { EmptyState, IconButton, Screen, TopBar } from '../ui';
+import { ShareButton } from '../features/share/ShareButton';
+import { gameShare } from '../features/share/targets';
 import { MatchDetail } from '../features/explore/MatchDetail';
 import { useMatch } from '../features/sports/hooks';
 
@@ -15,7 +17,10 @@ export function MatchDetailScreen() {
 
   return (
     <Screen nav={false}>
-      <TopBar left={<IconButton icon="back" label="Back" tone="card" onClick={back} />} />
+      <TopBar
+        left={<IconButton icon="back" label="Back" tone="card" onClick={back} />}
+        right={match.data && <ShareButton label="Share game" target={gameShare(match.data)} />}
+      />
       {match.isPending ? (
         <EmptyState>Loading game…</EmptyState>
       ) : match.isError ? (

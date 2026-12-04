@@ -1,6 +1,8 @@
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api';
 import { EmptyState, IconButton, Screen, TopBar } from '../ui';
+import { ShareButton } from '../features/share/ShareButton';
+import { rideShare } from '../features/share/targets';
 import { useRide } from '../features/rides/hooks';
 import { RideDetail } from '../features/explore/RideDetail';
 
@@ -15,7 +17,10 @@ export function RideDetailScreen() {
 
   return (
     <Screen nav={false}>
-      <TopBar left={<IconButton icon="back" label="Back" tone="card" onClick={back} />} />
+      <TopBar
+        left={<IconButton icon="back" label="Back" tone="card" onClick={back} />}
+        right={ride.data && <ShareButton label="Share ride" target={rideShare(ride.data)} />}
+      />
       {ride.isPending ? (
         <EmptyState>Loading ride…</EmptyState>
       ) : ride.isError ? (

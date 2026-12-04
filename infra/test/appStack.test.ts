@@ -240,11 +240,11 @@ describe('AppStack', () => {
     });
   });
 
-  it('sends shared post links (/p/*) to the API origin: GET/HEAD, https, secret header, no SPA rewrite', () => {
+  it.each(['/p/*', '/s/*'])('sends shared links (%s) to the API origin: GET/HEAD, https, secret header, no SPA rewrite', (path) => {
     const dist = only(template, 'AWS::CloudFront::Distribution');
     const config = dist.Properties.DistributionConfig as Record<string, unknown>;
     const behaviors = config.CacheBehaviors as Record<string, unknown>[];
-    const share = behaviors.find((b) => b.PathPattern === '/p/*')!;
+    const share = behaviors.find((b) => b.PathPattern === path)!;
     const apiBehavior = behaviors.find((b) => b.PathPattern === '/api/*')!;
     expect(share).toMatchObject({
       AllowedMethods: ['GET', 'HEAD'],

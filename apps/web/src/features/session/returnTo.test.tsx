@@ -29,7 +29,8 @@ describe('return to a shared link after sign-in', () => {
     saveReturnTo('/post/p2');
     const { router } = renderApp({ path: '/' });
     await waitFor(() => expect(router.state.location.pathname).toBe('/post/p2'));
-    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    // The post itself, not the feed's heading from before the jump.
+    expect(await screen.findByRole('heading', { level: 1, name: /one-page summary/ })).toBeInTheDocument();
     expect(takeReturnTo()).toBeNull();
   });
 });

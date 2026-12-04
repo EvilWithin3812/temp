@@ -6,7 +6,9 @@ import {
   type Match,
   type MyJoinRequest,
 } from '@circle/shared';
+import { campusWhen } from '../../campusTime';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
@@ -77,6 +79,9 @@ export interface SportsService extends MatchGroupChat {
   getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
   /** The DM's owner (`ownerAuthorId`) still organizes the match. A DM with a former organizer is read-only. */
   canReply(matchId: string, playerAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+
+  /** What a shared link may show (decision 43): a game still recruiting that hasn't started, or null when it's no longer available. Never a person. */
+  linkPreview(matchId: string): Promise<LinkPreview | null>;
 }
 
 export interface SportsServiceDeps {
@@ -422,6 +427,20 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       if (!request || request.playerAuthorId !== viewer.authorId) throw notFoundRequest();
       const next = transitionRequest(request.status, 'withdrawn');
       if (!(await repo.updateRequestStatus(request.id, request.status, next, now()))) throw changed();
+    },
+
+    async linkPreview(matchId) {
+      const m = await repo.findMatch(matchId);
+      if (!m || m.status !== 'recruiting' || m.startsAt <= now()) return null;
+      const need = Math.max(0, m.playersTotal - playersIn(m));
+      const needs = `need ${need} ${need === 1 ? 'player' : 'players'}`;
+      const when = campusWhen(m.startsAt);
+      return {
+        title: m.sport,
+        description: [when, m.venue, needs].filter(Boolean).join(' · '),
+        imageUrl: null,
+        card: { chip: 'Game', text: `${m.sport} · ${when} · ${needs}`, colours: { fill: '#C0DD97', text: '#27500A' } },
+      };
     },
 
     async leave(viewer, matchId) {

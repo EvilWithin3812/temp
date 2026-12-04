@@ -1,5 +1,5 @@
 import type { NotificationKind } from '@circle/shared';
-import { IST_OFFSET_MS } from '../../campusTime';
+import { campusWhen } from '../../campusTime';
 import type { ConversationEvent, ConversationNotificationKind, ConversationSubject, GroupNotificationKind, GroupRef } from './types';
 
 /**
@@ -47,17 +47,7 @@ export function bodyOf(text: string): string {
   return chars.length > BODY_MAX ? `${chars.slice(0, BODY_MAX).join('')}…` : text;
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** Campus time (IST), e.g. "Mon 2 Nov, 3:30 pm". */
-export function campusWhen(at: Date): string {
-  const t = new Date(at.getTime() + IST_OFFSET_MS);
-  const h = t.getUTCHours();
-  const minutes = String(t.getUTCMinutes()).padStart(2, '0');
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${WEEKDAYS[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}, ${hour12}:${minutes} ${h < 12 ? 'am' : 'pm'}`;
-}
+export { campusWhen };
 
 /** The subject's name: what the body of a DM-linked item says. */
 export function subjectLine(s: ConversationSubject): string {

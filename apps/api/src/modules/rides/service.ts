@@ -1,5 +1,7 @@
 import type { CreateRideInput, JoinRequest, MyJoinRequest, Ride, RideStatus } from '@circle/shared';
+import { campusWhen } from '../../campusTime';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
@@ -95,6 +97,9 @@ export interface RidesService extends RideGroupChat {
    * written in: they are still the host, and the ride is `open` or the rider accepted.
    */
   canReply(rideId: string, riderAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+
+  /** What a shared link may show (decision 43): an open ride that hasn't left, or null when it's no longer available. Never a person. */
+  linkPreview(rideId: string): Promise<LinkPreview | null>;
 }
 
 export interface RidesServiceDeps {
@@ -473,6 +478,21 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
     async getRequestOf(rideId, riderAuthorId) {
       const r = await repo.findRequestFor(rideId, riderAuthorId);
       return r ? toJoinRequest(r) : null;
+    },
+
+    async linkPreview(rideId) {
+      const r = await repo.findRide(rideId);
+      if (!r || r.status !== 'open' || r.departAt <= now()) return null;
+      const left = r.seatsTotal - seatsTaken(r);
+      const title = r.direction === 'returning' ? `Cab from ${r.destination} to campus` : `Cab to ${r.destination}`;
+      const seats = `${left} ${left === 1 ? 'seat' : 'seats'} left`;
+      const when = campusWhen(r.departAt);
+      return {
+        title,
+        description: [when, r.meetPoint ? `from ${r.meetPoint}` : null, seats].filter(Boolean).join(' · '),
+        imageUrl: null,
+        card: { chip: 'Ride', text: `${title} · ${when} · ${seats}`, colours: { fill: '#B5D4F4', text: '#0C447C' } },
+      };
     },
 
     async canReply(rideId, riderAuthorId, ownerAuthorId) {
