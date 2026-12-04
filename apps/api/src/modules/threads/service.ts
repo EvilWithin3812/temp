@@ -19,14 +19,18 @@ import type { ReplyRecord } from './types';
  * - Anonymous replies always show just "Anonymous", so no one can tell anonymous repliers apart or
  *   link one person's replies; the post's author is also marked OP. Staff and faculty always reply
  *   anonymously.
- * - The author deletes (published → removed): it shows "deleted", replies under it stay. An admin
- *   removes any reply the same way, with no viewer and no lookup of who wrote it (step 7).
+ * - The author deletes (published → removed): it disappears from the thread (no "deleted"
+ *   placeholder); replies under it stay, in its place. An admin removes any reply the same way, with
+ *   no viewer and no lookup of who wrote it (step 7).
  * - A new reply notifies the author of what it answers, and an upvote turned on notifies the
  *   reply's author, through the `NotificationSender` port (after the write; it never throws).
  * Rate limits are per account, in the routes (`accountRateLimit`).
  */
 export interface ThreadsService {
-  /** 404 if the post is unknown or removed. First-level replies in `sort` order, each followed by its replies, oldest first. */
+  /**
+   * 404 if the post is unknown or removed. First-level replies in `sort` order, each followed by its
+   * replies, oldest first. Removed replies are left out; replies under a removed one keep its place.
+   */
   list(viewer: Viewer, postId: string, sort: ReplySort): Promise<Reply[]>;
   /** 404 if the post is unknown or removed; 400 if `replyToId` isn't a reply of this post. */
   create(viewer: Viewer, postId: string, input: CreateReplyInput): Promise<Reply>;
@@ -136,7 +140,10 @@ export function createThreadsService({ repo, posts, accounts, notifications, sta
     async list(viewer, postId, sort) {
       const op = await mustFindPost(postId);
       const rows = await repo.listForPost(postId);
-      return toReplies(viewer, op, orderThread(rows, sort), new Map(rows.map((r) => [r.id, r])));
+      // Ordered with the removed ones so their replies keep the spot, then removed ones left out.
+      // They stay targets, so a reply to one still shows who it answered.
+      const shown = orderThread(rows, sort).filter((r) => r.status === 'published');
+      return toReplies(viewer, op, shown, new Map(rows.map((r) => [r.id, r])));
     },
 
     async create(viewer, postId, input) {

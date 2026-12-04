@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { LockedRideTx, RidesRepository } from './repository';
-import type { RideRecord, SeatRequestRecord } from './types';
+import type { RideChatMessageRecord, RideRecord, SeatRequestRecord } from './types';
 
 type StoredRide = Omit<RideRecord, 'acceptedCount'>;
 
 export function createMemoryRidesRepository(): RidesRepository {
   let rides = new Map<string, StoredRide>();
   let requests = new Map<string, SeatRequestRecord>();
+  /** Group chat lines, insertion order = send order. Append-only. */
+  let chat: RideChatMessageRecord[] = [];
+  const reads = new Map<string, Date>(); // `${rideId}:${authorId}` → last read
   /** Per-ride lock: a promise chain, so `withLockedRide` calls for one ride run sequentially. */
   const locks = new Map<string, Promise<unknown>>();
 
@@ -14,9 +17,16 @@ export function createMemoryRidesRepository(): RidesRepository {
     [...requests.values()].filter((r) => r.rideId === rideId && r.status === 'accepted').length;
   const withCount = (r: StoredRide): RideRecord => ({ ...r, acceptedCount: acceptedCount(r.id) });
   const copyR = (r: SeatRequestRecord): SeatRequestRecord => ({ ...r });
+  const copyM = (m: RideChatMessageRecord): RideChatMessageRecord => ({ ...m });
   const soonestFirst = (a: StoredRide, b: StoredRide) => a.departAt.getTime() - b.departAt.getTime();
   const isUpcoming = (r: StoredRide, since: Date) =>
     (r.status === 'open' || r.status === 'full' || r.status === 'closed') && r.departAt > since;
+  const acceptedIn = (rideIds: ReadonlySet<string>) =>
+    [...requests.values()]
+      .filter((r) => rideIds.has(r.rideId) && r.status === 'accepted')
+      .sort((a, b) => (a.decidedAt?.getTime() ?? 0) - (b.decidedAt?.getTime() ?? 0));
+  const ridesAcceptedFor = (authorId: string) =>
+    new Set([...requests.values()].filter((r) => r.riderAuthorId === authorId && r.status === 'accepted').map((r) => r.rideId));
 
   const updateRequestStatus: RidesRepository['updateRequestStatus'] = async (id, from, to, decidedAt) => {
     const r = requests.get(id);
@@ -24,6 +34,7 @@ export function createMemoryRidesRepository(): RidesRepository {
     r.status = to;
     r.decidedAt = decidedAt;
     r.declinedBecauseFull = false;
+    r.declinedBecauseHostLeft = false;
     return copyR(r);
   };
 
@@ -41,11 +52,9 @@ export function createMemoryRidesRepository(): RidesRepository {
       return [...rides.values()].filter((r) => isUpcoming(r, since)).sort(soonestFirst).map(withCount);
     },
     async listUpcomingFor(authorId, since) {
-      const acceptedIn = new Set(
-        [...requests.values()].filter((r) => r.riderAuthorId === authorId && r.status === 'accepted').map((r) => r.rideId),
-      );
+      const accepted = ridesAcceptedFor(authorId);
       return [...rides.values()]
-        .filter((r) => isUpcoming(r, since) && (r.ownerAuthorId === authorId || acceptedIn.has(r.id)))
+        .filter((r) => isUpcoming(r, since) && (r.ownerAuthorId === authorId || accepted.has(r.id)))
         .sort(soonestFirst)
         .map(withCount);
     },
@@ -68,21 +77,52 @@ export function createMemoryRidesRepository(): RidesRepository {
       return [...requests.values()].filter((r) => r.riderAuthorId === riderAuthorId && ids.has(r.rideId)).map(copyR);
     },
     async listAccepted(rideIds) {
-      const ids = new Set(rideIds);
-      return [...requests.values()]
-        .filter((r) => ids.has(r.rideId) && r.status === 'accepted')
-        .sort((a, b) => (a.decidedAt?.getTime() ?? 0) - (b.decidedAt?.getTime() ?? 0))
-        .map(copyR);
+      return acceptedIn(new Set(rideIds)).map(copyR);
     },
     async insertRequest(n) {
       for (const r of requests.values()) {
         if (r.rideId === n.rideId && r.riderAuthorId === n.riderAuthorId) return null;
       }
-      const r: SeatRequestRecord = { ...n, id: randomUUID(), status: 'requested', declinedBecauseFull: false, decidedAt: null };
+      const r: SeatRequestRecord = {
+        ...n,
+        id: randomUUID(),
+        status: 'requested',
+        declinedBecauseFull: false,
+        declinedBecauseHostLeft: false,
+        decidedAt: null,
+      };
       requests.set(r.id, r);
       return copyR(r);
     },
     updateRequestStatus,
+
+    async listChatRidesFor(authorId, since) {
+      const accepted = ridesAcceptedFor(authorId);
+      return [...rides.values()]
+        .filter((r) => r.status !== 'cancelled' && r.departAt > since && (r.ownerAuthorId === authorId || accepted.has(r.id)))
+        .map(withCount);
+    },
+    async listChatMessages(rideId) {
+      return chat.filter((m) => m.rideId === rideId).map(copyM);
+    },
+    async chatOverviews(rideIds, authorId) {
+      const overviews = new Map<string, { lastMessage: RideChatMessageRecord | null; unread: number }>();
+      for (const rideId of rideIds) {
+        const lines = chat.filter((m) => m.rideId === rideId);
+        const cursor = reads.get(`${rideId}:${authorId}`);
+        const last = lines[lines.length - 1];
+        overviews.set(rideId, {
+          lastMessage: last ? copyM(last) : null,
+          unread: lines.filter((m) => m.authorId !== authorId && (!cursor || m.sentAt > cursor)).length,
+        });
+      }
+      return overviews;
+    },
+    async advanceChatRead(rideId, authorId, at) {
+      const key = `${rideId}:${authorId}`;
+      const current = reads.get(key);
+      if (!current || at > current) reads.set(key, at);
+    },
 
     async withLockedRide(rideId, work) {
       const previous = locks.get(rideId) ?? Promise.resolve();
@@ -91,10 +131,23 @@ export function createMemoryRidesRepository(): RidesRepository {
         // Snapshot for rollback if `work` throws (the memory stand-in for a transaction).
         const savedRides = new Map([...rides].map(([k, v]) => [k, { ...v }]));
         const savedRequests = new Map([...requests].map(([k, v]) => [k, { ...v }]));
+        const savedChat = [...chat];
         const ride = () => {
           const r = rides.get(rideId);
           if (!r) throw new Error('Locked ride vanished');
           return r;
+        };
+        const declineWaiting = (decidedAt: Date, because: 'full' | 'hostLeft') => {
+          const declined: string[] = [];
+          for (const r of requests.values()) {
+            if (r.rideId !== rideId || r.status !== 'requested') continue;
+            r.status = 'declined';
+            r.declinedBecauseFull = because === 'full';
+            r.declinedBecauseHostLeft = because === 'hostLeft';
+            r.decidedAt = decidedAt;
+            declined.push(r.riderAuthorId);
+          }
+          return declined;
         };
         const tx: LockedRideTx = {
           updateRequestStatus,
@@ -104,16 +157,25 @@ export function createMemoryRidesRepository(): RidesRepository {
             r.status = to;
             return true;
           },
+          async setOwner(from, to) {
+            const r = ride();
+            if (r.ownerAuthorId !== from) return false;
+            r.ownerAuthorId = to;
+            return true;
+          },
+          async listAccepted() {
+            return acceptedIn(new Set([rideId])).map(copyR);
+          },
           async declineWaiting(decidedAt) {
-            const declined: string[] = [];
-            for (const r of requests.values()) {
-              if (r.rideId !== rideId || r.status !== 'requested') continue;
-              r.status = 'declined';
-              r.declinedBecauseFull = true;
-              r.decidedAt = decidedAt;
-              declined.push(r.riderAuthorId);
-            }
-            return declined;
+            return declineWaiting(decidedAt, 'full');
+          },
+          async declineWaitingBecauseHostLeft(decidedAt) {
+            return declineWaiting(decidedAt, 'hostLeft');
+          },
+          async insertChatMessage(n) {
+            const m: RideChatMessageRecord = { ...n, rideId, id: randomUUID() };
+            chat.push(m);
+            return copyM(m);
           },
         };
         try {
@@ -121,6 +183,7 @@ export function createMemoryRidesRepository(): RidesRepository {
         } catch (err) {
           rides = savedRides;
           requests = savedRequests;
+          chat = savedChat;
           throw err;
         }
       });

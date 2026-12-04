@@ -20,9 +20,9 @@ export function LostItemDetail({ item }: { item: LostItem }) {
   return (
     <>
       <div className={s.body}>
-        {item.hasPhoto && (
+        {item.photoUrls[0] && (
           <div className={s.photo}>
-            <LostPhoto item={item} />
+            <LostPhoto photoUrl={item.photoUrls[0]} what={item.what} />
           </div>
         )}
         <div className={s.eyebrow}>

@@ -8,13 +8,13 @@ import { useRequestSeat, useRides } from '../rides/hooks';
 import { dmPath } from '../sports/hooks';
 import { DESTINATION_FILTERS, matchesDestination, matchesWhen, WHEN_FILTERS, type DestinationFilter, type WhenFilter } from './filters';
 import { ListState } from './ListState';
-import { rideAction, seatCount, seatsLeftLabel, shortDay, splitClock } from './rideView';
+import { rideAction, rideChatPath, seatCount, seatsLeftLabel, shortDay, splitClock } from './rideView';
 import { SeatDots } from './SeatDots';
 import s from './Explore.module.css';
 
 /**
- * Rides: time-first cards. "Join" files a seat request and opens a private DM with the
- * owner. No group chat. A full ride offers no way to contact the owner.
+ * Rides: time-first cards. "Join" files a seat request and opens a private DM with the host.
+ * A full ride offers no way to contact the host. Riders who are in share the ride's group chat.
  */
 export function RidesSection() {
   const [now] = useState(() => new Date());
@@ -117,7 +117,9 @@ function RideCardAction({ ride, busy, onRequest }: Omit<RideCardProps, 'now'>) {
     case 'requested':
       return toDm('Requested');
     case 'accepted':
-      return toDm("You're in");
+      return <Link to={rideChatPath(ride.id)} className={cx(s.pill, s.pillSoft)} aria-label="You're in · open the group chat">You're in</Link>;
+    case 'removed':
+      return <span className={cx(s.pill, s.pillMuted)}>Removed</span>;
     case 'full':
       return <span className={cx(s.pill, s.pillMuted)}>Full</span>;
     case 'closed':

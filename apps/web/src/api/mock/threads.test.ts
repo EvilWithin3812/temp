@@ -74,7 +74,7 @@ describe('mock threads: authors', () => {
 });
 
 describe('mock threads: delete, upvotes and limits', () => {
-  it('lets only the author delete a reply; it shows deleted and its children stay', async () => {
+  it('lets only the author delete a reply; it leaves the thread and its children stay', async () => {
     const api = createMockApi({ signedIn: true });
     await expect(api.feed.removeReply('p5', 'r1')).rejects.toMatchObject({ code: 'forbidden' });
     const mine = await api.feed.reply('p5', { replyToId: null, text: 'Oops', ...anon });
@@ -83,7 +83,7 @@ describe('mock threads: delete, upvotes and limits', () => {
 
     await api.feed.removeReply('p5', mine.id);
     const replies = await api.feed.replies('p5', 'newest');
-    expect(byId(replies, mine.id)).toMatchObject({ deleted: true, text: '' });
+    expect(replies.find((r) => r.id === mine.id)).toBeUndefined();
     expect(byId(replies, kid.id)).toMatchObject({ deleted: false, text: 'Under it', parentId: mine.id });
     expect((await api.feed.get('p5')).replyCount).toBe(9);
     // Answering a deleted reply is allowed (the app hides the button); upvoting it isn't.

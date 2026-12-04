@@ -100,7 +100,7 @@ describe('Messages list with both kinds of DM', () => {
     expect(lamp).toHaveTextContent('E24BBAU0332');
     expect(within(lamp).getByRole('img', { name: 'Verified student' })).toBeInTheDocument();
 
-    const cricket = within(list).getByRole('link', { name: /Cricket/ });
+    const cricket = within(list).getByRole('link', { name: /^Riya.*Cricket/ });
     expect(cricket).toHaveTextContent('Riya');
     expect(cricket).toHaveTextContent('Need 3');
     expect(cricket).toHaveTextContent('Can I join? I bowl medium pace.');
@@ -109,5 +109,50 @@ describe('Messages list with both kinds of DM', () => {
     expect(within(cricket).queryByRole('img', { name: 'Verified student' })).not.toBeInTheDocument();
     expect(within(cricket).getByLabelText('1 unread')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
+  });
+});
+
+describe('Sports DM: leaving and organizer hand-over', () => {
+  it('an accepted player can leave the game from the DM, after confirming', async () => {
+    const api = createMockApi({
+      signedIn: true,
+      joinRequests: (rows) => [...rows, { id: 'jr_a', matchId: 'm2', playerId: 'a_me', status: 'accepted' }],
+    });
+    const { conversationId } = await api.sports.messageOrganizer('m2');
+    const { user } = renderApp({ path: `/messages/${conversationId}`, api });
+    const banner = await screen.findByRole('region', { name: 'Join request' });
+    await user.click(within(banner).getByRole('button', { name: 'Leave game' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Leave this game?' })).getByRole('button', { name: 'Leave game' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Join request' })).toHaveTextContent('You left this game'));
+    expect(within(screen.getByRole('region', { name: 'Join request' })).getByRole('button', { name: 'Ask again' })).toBeInTheDocument();
+  });
+
+  it('after I leave my game, my DMs about it are read-only and say why', async () => {
+    const api = createMockApi({ signedIn: true });
+    await api.sports.leave('m3'); // Dev becomes the organizer; Riya's request is declined
+    renderApp({ path: '/messages/dm2', api });
+    expect(await screen.findByText('This game has a new organizer. This chat is read-only now.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Join request' })).toHaveTextContent('You left the game before answering Riya');
+  });
+
+  it('a player who was waiting is told to ask the new organizer', async () => {
+    const api = createMockApi({
+      signedIn: true,
+      joinRequests: (rows) => [
+        ...rows,
+        { id: 'jr_me', matchId: 'm2', playerId: 'a_me', status: 'declined', declinedBecauseHostLeft: true },
+        { id: 'jr_riya', matchId: 'm2', playerId: 'a_332', status: 'promoted' },
+      ],
+      matches: (rows) => rows.map((m) => (m.id === 'm2' ? { ...m, organizerId: 'a_332' } : m)),
+      conversations: (rows) => [...rows, { id: 'dm_old', subject: { kind: 'match', matchId: 'm2' }, starterId: 'a_me', ownerId: 'a_213', createdAt: new Date().toISOString(), readCount: {} }],
+    });
+    const { user, router } = renderApp({ path: '/messages/dm_old', api });
+    const banner = await screen.findByRole('region', { name: 'Join request' });
+    expect(banner).toHaveTextContent('The organizer left. Ask again to join with the new organizer.');
+    expect(screen.getByText('This game has a new organizer. This chat is read-only now.')).toBeInTheDocument();
+    await user.click(within(banner).getByRole('button', { name: 'Ask the new organizer' }));
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/messages/dm_old'));
+    expect(await screen.findByRole('heading', { name: 'Riya' })).toBeInTheDocument();
   });
 });

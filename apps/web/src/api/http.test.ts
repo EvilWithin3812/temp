@@ -198,7 +198,8 @@ describe('HTTP client · Buy & Sell', () => {
 describe('HTTP client · Sports', () => {
   const match = {
     id: 'm1', sport: 'Badminton', startsAt: '2026-11-29T13:30:00.000Z', playersTotal: 4, playersIn: 3, venue: 'Court 2',
-    status: 'recruiting', organizer: { name: 'Aarav' }, isMine: false, myRequest: 'none', conversationId: null,
+    status: 'recruiting', organizer: { name: 'Aarav' }, members: [{ name: 'Aarav', isOrganizer: true, isMe: false }], guests: 2,
+    isMine: false, myRequest: 'none', conversationId: null, inGroupChat: false,
   };
 
   it('lists, creates and loads my matches', async () => {
@@ -260,7 +261,8 @@ describe('HTTP client · Sports', () => {
 describe('HTTP client · Rides', () => {
   const ride = {
     id: 'ride1', direction: 'leaving', destination: 'IGI Airport, T3', departAt: '2026-12-01T00:00:00.000Z', seatsTotal: 4,
-    members: [{ name: 'Aarav', isOrganizer: true }], status: 'open', isMine: false, myRequest: 'none', conversationId: null,
+    members: [{ name: 'Aarav', isOrganizer: true, isMe: false }], status: 'open', isMine: false, myRequest: 'none', conversationId: null,
+    inGroupChat: false,
   };
 
   it('lists, loads, creates and loads my rides', async () => {
@@ -322,6 +324,50 @@ describe('HTTP client · Rides', () => {
     ]);
   });
 
+  it('removes a rider with a 204; anyone but the host gets not_found', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }), json(404, { error: { code: 'not_found', message: 'Gone' } }));
+    const api = createHttpApi('/api');
+    await expect(api.rides.removeRider('sr 1')).resolves.toBeUndefined();
+    await expect(api.rides.removeRider('sr1')).rejects.toMatchObject({ code: 'not_found' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/rides/requests/sr%201/remove', 'POST'],
+      ['/api/rides/requests/sr1/remove', 'POST'],
+    ]);
+  });
+
+  it('reads and writes a group chat; a closed chat is a conflict', async () => {
+    const line = { id: 'm1', rideId: 'ride1', kind: 'text', from: 'Aarav', mine: false, text: 'On my way', sentAt: '2026-12-01T00:00:00.000Z' };
+    const chat = {
+      rideId: 'ride1',
+      ride: { direction: 'leaving', destination: 'IGI Airport, T3', departAt: '2026-12-01T00:00:00.000Z', seatsTotal: 4, seatsTaken: 2, status: 'open' },
+      members: [{ name: 'Aarav', isOrganizer: true, isMe: false }, { name: 'Kabir', isOrganizer: false, isMe: true }],
+      amHost: false, lastMessage: line, unread: 1, updatedAt: line.sentAt, canSend: true,
+    };
+    const fetchMock = stubFetch(
+      json(200, [chat]), json(200, chat), json(200, [line]), json(201, { ...line, id: 'm2', mine: true, text: 'Same' }),
+      json(409, { error: { code: 'conflict', message: 'Read-only' } }),
+    );
+    const api = createHttpApi('/api');
+    expect(await api.rides.chats()).toEqual([chat]);
+    expect(await api.rides.chat('ride 1')).toEqual(chat);
+    expect(await api.rides.chatMessages('ride1')).toEqual([line]);
+    expect((await api.rides.sendChat('ride1', 'Same')).mine).toBe(true);
+    await expect(api.rides.sendChat('ride1', 'Late')).rejects.toMatchObject({ code: 'conflict' });
+    expect(fetchMock.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      ['/api/rides/chats', 'GET'],
+      ['/api/rides/ride%201/chat', 'GET'],
+      ['/api/rides/ride1/chat/messages', 'GET'],
+      ['/api/rides/ride1/chat/messages', 'POST'],
+      ['/api/rides/ride1/chat/messages', 'POST'],
+    ]);
+    expect(fetchMock.mock.calls[3]![1]?.body).toBe(JSON.stringify({ text: 'Same' }));
+  });
+
+  it('rejects a group chat line it does not understand', async () => {
+    stubFetch(json(200, [{ id: 'm1', rideId: 'r', kind: 'kicked', from: 'Aarav', mine: false, text: null, sentAt: 'now' }]));
+    await expect(createHttpApi('/api').rides.chatMessages('r')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
   it('rejects a ride that leaks more than a first name', async () => {
     stubFetch(json(200, [{ ...ride, members: [{ displayName: 'Aarav', course: 'CSE', isOrganizer: true }] }]));
     await expect(createHttpApi('/api').rides.list()).rejects.toMatchObject({ code: 'unavailable' });
@@ -330,23 +376,25 @@ describe('HTTP client · Rides', () => {
 
 describe('HTTP client · lost & found', () => {
   const item = {
-    id: 'l1', kind: 'found', what: 'Ring', where: 'Gym', when: '2026-11-29T10:00:00.000Z', hasPhoto: false,
+    id: 'l1', kind: 'found', what: 'Ring', where: 'Gym', when: '2026-11-29T10:00:00.000Z', photoUrls: [],
     author: { kind: 'anonymous' }, status: 'open', createdAt: '2026-11-29T10:00:00.000Z', isMine: true, conversationId: null,
   };
 
-  it('posts the item, then PUTs the photo as image/jpeg with the dev user', async () => {
+  it('posts the item with its photo ids in one request (no separate photo upload)', async () => {
     setDevUser('E23BBAU0107');
     const api = createHttpApi(BASE);
-    const fetchMock = stubFetch(json(201, item), new Response(null, { status: 204 }));
-    const photo = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
-    const input = { kind: 'found', what: 'Ring', where: 'Gym', when: item.when, anonymous: true } as const;
-    expect(await api.lostFound.create(input, photo)).toMatchObject({ id: 'l1', hasPhoto: true });
+    const photoUrl = '/media/0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60.jpg';
+    const fetchMock = stubFetch(json(201, { ...item, photoUrls: [photoUrl] }));
+    const photoIds = ['0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60'];
+    const input = { kind: 'found', what: 'Ring', where: 'Gym', when: item.when, anonymous: true, photoIds } as const;
+    expect(await api.lostFound.create(input)).toMatchObject({ id: 'l1', photoUrls: [photoUrl] });
 
-    expect(fetchMock.mock.calls[0]![0]).toBe(`${BASE}/lost/items`);
-    const [url, init] = fetchMock.mock.calls[1]!;
-    expect(url).toBe(`${BASE}/lost/items/l1/photo`);
-    expect(init).toMatchObject({ method: 'PUT', credentials: 'include', body: photo });
-    expect(init?.headers).toMatchObject({ 'Content-Type': 'image/jpeg', 'X-Dev-User': 'E23BBAU0107' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${BASE}/lost/items`);
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', body: JSON.stringify(input) });
+    expect(init?.headers).toMatchObject({ 'X-Dev-User': 'E23BBAU0107' });
+    expect('photoUrl' in api.lostFound).toBe(false);
   });
 
   it('sends the check answer when replying, and maps errors', async () => {

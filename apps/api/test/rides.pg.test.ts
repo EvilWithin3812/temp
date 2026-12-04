@@ -1,4 +1,4 @@
-import { conversation, ride, type Ride } from '@circle/shared';
+import { conversation, ride, rideChat, rideChatMessage, type Ride } from '@circle/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seedDev } from '../src/db/devSeed';
 import { createHarness, NOW, PUBLIC_ORIGIN, type Harness } from './harness';
@@ -53,8 +53,8 @@ async function seedAccounts() {
   await seedDev(h.repos, h.services, () => NOW);
   // Start from no rides (or matches), so each test sees only its own.
   await h.ownerPool.query(
-    `TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.match_requests, content.matches,
-              content.ride_requests, content.rides`,
+    `TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.match_chat_reads, content.match_chat_messages, content.match_requests, content.matches,
+              content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides`,
   );
 }
 
@@ -167,7 +167,6 @@ describe('Rides on Postgres', () => {
     expect(await getRide(DEV, r.id)).toMatchObject({ status: 'full' });
 
     expect((await h.post(`/api/rides/${r.id}/leave`).set(as(AARAV))).status).toBe(409); // declined, not accepted
-    expect((await h.post(`/api/rides/${r.id}/leave`).set(as(KABIR))).status).toBe(403);
     const left = await h.post(`/api/rides/${r.id}/leave`).set(as(RIYA));
     expect(left.status).toBe(204);
 
@@ -200,7 +199,7 @@ describe('Rides on Postgres', () => {
   it('a leave and accepts racing for the same seats never overfill the ride (row lock)', async () => {
     await seedAccounts();
     for (let round = 0; round < 3; round++) {
-      await h.ownerPool.query('TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.ride_requests, content.rides');
+      await h.ownerPool.query('TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides');
       const r = await create(KABIR, { seatsTotal: 3 });
       const leaver = await ask(RIYA, KABIR, r.id);
       expect((await decide(KABIR, leaver.requestId, 'accept')).status).toBe(204);
@@ -237,6 +236,8 @@ describe('Rides on Postgres', () => {
     await h.post(`/api/messages/${conversationId}/messages`).set(as(RIYA)).send({ text: 'Hi' }).expect(201);
     await h.get(`/api/messages/${conversationId}/messages`).set(as(KABIR)).expect(200);
     expect((await decide(KABIR, requestId, 'accept')).status).toBe(204);
+    await h.post(`/api/rides/${r.id}/chat/messages`).set(as(RIYA)).send({ text: 'On my way' }).expect(201);
+    await h.get(`/api/rides/${r.id}/chat/messages`).set(as(KABIR)).expect(200);
 
     const author = async (enrollment: string) =>
       (
@@ -271,9 +272,16 @@ describe('Rides on Postgres', () => {
        UNION ALL SELECT row_to_json(r)::text FROM content.ride_requests r
        UNION ALL SELECT row_to_json(c)::text FROM content.dm_conversations c
        UNION ALL SELECT row_to_json(m)::text FROM content.dm_messages m
-       UNION ALL SELECT row_to_json(d)::text FROM content.dm_reads d`,
+       UNION ALL SELECT row_to_json(d)::text FROM content.dm_reads d
+       UNION ALL SELECT row_to_json(g)::text FROM content.ride_chat_messages g
+       UNION ALL SELECT row_to_json(gr)::text FROM content.ride_chat_reads gr`,
     );
     const all = dump.rows.map((row) => row.j as string).join('\n');
+    expect(await q('SELECT author_id, kind, text FROM content.ride_chat_messages ORDER BY sent_at')).toEqual([
+      { author_id: riya.author_id, kind: 'joined', text: null },
+      { author_id: riya.author_id, kind: 'text', text: 'On my way' },
+    ]);
+    expect(await q('SELECT author_id FROM content.ride_chat_reads')).toEqual([{ author_id: kabir.author_id }]);
     expect(all).not.toContain(kabir.account_id);
     expect(all).not.toContain(riya.account_id);
     expect(all).not.toMatch(/[A-Z]\d{2}[A-Z]{3,5}\d{4}/);
@@ -288,4 +296,213 @@ describe('Rides on Postgres', () => {
     const { rows } = await h.ownerPool.query('SELECT count(*)::int AS n FROM content.ride_requests');
     expect(rows[0].n).toBe(1);
   });
+
+  describe('group chat, removal and the host leaving', () => {
+    const tick = () => h.clock.advance(1000);
+    const join = async (rider: string, host: string, rideId: string) => {
+      tick();
+      const ids = await ask(rider, host, rideId);
+      expect((await decide(host, ids.requestId, 'accept')).status).toBe(204);
+      return ids;
+    };
+    const say = (who: string, rideId: string, text: string) => {
+      tick();
+      return h.post(`/api/rides/${rideId}/chat/messages`).set(as(who)).send({ text });
+    };
+    const chatOf = async (who: string, rideId: string) => rideChat.parse((await h.get(`/api/rides/${rideId}/chat`).set(as(who)).expect(200)).body);
+    const linesOf = async (who: string, rideId: string) =>
+      rideChatMessage.array().parse((await h.get(`/api/rides/${rideId}/chat/messages`).set(as(who)).expect(200)).body);
+    const authorOf = async (enrollment: string) =>
+      (
+        await h.ownerPool.query<{ author_id: string }>(
+          `SELECT l.author_id FROM identity.accounts a JOIN identity.author_links l ON l.account_id = a.id WHERE a.enrollment = $1`,
+          [enrollment],
+        )
+      ).rows[0]!.author_id;
+
+    it('lines, unread and the read cursor', async () => {
+      await seedAccounts();
+      const r = await create(KABIR);
+      await join(RIYA, KABIR, r.id);
+      expect((await say(RIYA, r.id, 'On my way')).status).toBe(201);
+      expect((await say(KABIR, r.id, 'Gate 2')).status).toBe(201);
+      expect(await chatOf(RIYA, r.id)).toMatchObject({ unread: 1, lastMessage: { from: 'Kabir', text: 'Gate 2', mine: false }, canSend: true });
+      expect(await chatOf(KABIR, r.id)).toMatchObject({ unread: 2, amHost: true });
+      expect((await linesOf(KABIR, r.id)).map((m) => [m.kind, m.from, m.mine, m.text])).toEqual([
+        ['joined', 'Riya', false, null],
+        ['text', 'Riya', false, 'On my way'],
+        ['text', 'Kabir', true, 'Gate 2'],
+      ]);
+      expect((await chatOf(KABIR, r.id)).unread).toBe(0);
+      // The cursor only moves forward (an older read can't move it back).
+      await h.repos.rides.advanceChatRead(r.id, await authorOf(KABIR), new Date(0));
+      expect((await chatOf(KABIR, r.id)).unread).toBe(0);
+      await say(RIYA, r.id, 'Here');
+      const [listed] = rideChat.array().parse((await h.get('/api/rides/chats').set(as(KABIR)).expect(200)).body);
+      expect(listed).toMatchObject({ rideId: r.id, unread: 1, lastMessage: { text: 'Here' } });
+      expect((await h.get(`/api/rides/${r.id}/chat`).set(as(AARAV))).status).toBe(404);
+      expect((await say(AARAV, r.id, 'Hi')).status).toBe(404);
+      const { rows } = await h.ownerPool.query('SELECT count(*)::int AS n FROM content.ride_chat_messages');
+      expect(rows[0].n).toBe(4);
+    });
+
+    it('remove: accepted → removed, full → open, a removed line, no asking again', async () => {
+      await seedAccounts();
+      const r = await create(KABIR, { seatsTotal: 2 });
+      const riya = await join(RIYA, KABIR, r.id);
+      expect(await getRide(DEV, r.id)).toMatchObject({ status: 'full' });
+      tick();
+      expect((await h.post(`/api/rides/requests/${riya.requestId}/remove`).set(as(RIYA))).status).toBe(404);
+      expect((await h.post(`/api/rides/requests/${riya.requestId}/remove`).set(as(KABIR))).status).toBe(204);
+      expect(await getRide(RIYA, r.id)).toMatchObject({ status: 'open', myRequest: 'removed', inGroupChat: false });
+      expect((await h.post(`/api/rides/${r.id}/requests`).set(as(RIYA))).status).toBe(403);
+      expect((await h.get(`/api/rides/${r.id}/chat`).set(as(RIYA))).status).toBe(404);
+      const { rows } = await h.ownerPool.query(
+        `SELECT (SELECT status FROM content.ride_requests WHERE id = $1) AS status,
+                (SELECT array_agg(kind ORDER BY sent_at) FROM content.ride_chat_messages WHERE ride_id = $2) AS kinds`,
+        [riya.requestId, r.id],
+      );
+      expect(rows[0]).toEqual({ status: 'removed', kinds: ['joined', 'removed'] });
+    });
+
+    it('the host leaves: one transaction hands the ride over, declines the waiting, and a new DM goes to the new host', async () => {
+      await seedAccounts();
+      const r = await create(KABIR, { seatsTotal: 3 });
+      const riya = await join(RIYA, KABIR, r.id);
+      await join(MEERA, KABIR, r.id); // full: nobody waiting
+      expect(await getRide(DEV, r.id)).toMatchObject({ status: 'full' });
+      // Plant a waiting request (the ride is full, so asking would be refused) to see it declined.
+      const aaravAuthor = await authorOf(AARAV);
+      await h.ownerPool.query(`INSERT INTO content.ride_requests (ride_id, rider_author_id) VALUES ($1, $2)`, [r.id, aaravAuthor]);
+      tick();
+      expect((await h.post(`/api/rides/${r.id}/leave`).set(as(KABIR))).status).toBe(204);
+
+      const [kabirAuthor, riyaAuthor, meeraAuthor] = [await authorOf(KABIR), await authorOf(RIYA), await authorOf(MEERA)];
+      const ridesRow = await h.ownerPool.query('SELECT owner_author_id, status FROM content.rides WHERE id = $1', [r.id]);
+      expect(ridesRow.rows).toEqual([{ owner_author_id: riyaAuthor, status: 'open' }]);
+      const requests = await h.ownerPool.query(
+        `SELECT rider_author_id, status, declined_because_full, declined_because_host_left FROM content.ride_requests
+         WHERE ride_id = $1 ORDER BY status`,
+        [r.id],
+      );
+      expect(requests.rows).toEqual([
+        { rider_author_id: meeraAuthor, status: 'accepted', declined_because_full: false, declined_because_host_left: false },
+        { rider_author_id: aaravAuthor, status: 'declined', declined_because_full: false, declined_because_host_left: true },
+        { rider_author_id: riyaAuthor, status: 'promoted', declined_because_full: false, declined_because_host_left: false },
+      ]);
+      expect((await linesOf(MEERA, r.id)).map((m) => `${m.kind} ${m.from}`)).toEqual([
+        'joined Riya',
+        'joined Meera',
+        'left Kabir',
+        'host Riya',
+      ]);
+      expect((await h.get(`/api/rides/${r.id}/chat`).set(as(KABIR))).status).toBe(404);
+      expect(await dm(RIYA, riya.conversationId)).toMatchObject({ canReply: false });
+
+      // Aarav asks again (three tabs at once): one new DM, with Riya, beside his old one with Kabir.
+      tick();
+      const results = await Promise.all([1, 2, 3].map(() => h.post(`/api/rides/${r.id}/requests`).set(as(AARAV))));
+      expect(results.map((x) => x.status)).toEqual([200, 200, 200]);
+      const ids = new Set(results.map((x) => x.body.conversationId as string));
+      expect(ids.size).toBe(1);
+      const dms = await h.ownerPool.query<{ owner_author_id: string }>(
+        `SELECT owner_author_id FROM content.dm_conversations WHERE ride_id = $1 AND starter_author_id = $2 ORDER BY created_at`,
+        [r.id, aaravAuthor],
+      );
+      expect(dms.rows.map((d) => d.owner_author_id)).toEqual([riyaAuthor]); // his planted request had no DM with Kabir
+      const newDm = await dm(AARAV, [...ids][0]!);
+      expect(newDm).toMatchObject({ other: { name: 'Riya' }, canReply: true, subject: { request: { status: 'requested' } } });
+
+      // Kabir asks Riya for a seat: his own new DM, as a rider.
+      const kabir = await ask(KABIR, RIYA, r.id);
+      expect(await dm(KABIR, kabir.conversationId)).toMatchObject({ role: 'rider', other: { name: 'Riya' } });
+      const kabirDms = await h.ownerPool.query(
+        'SELECT starter_author_id, owner_author_id FROM content.dm_conversations WHERE ride_id = $1 AND starter_author_id = $2',
+        [r.id, kabirAuthor],
+      );
+      expect(kabirDms.rows).toEqual([{ starter_author_id: kabirAuthor, owner_author_id: riyaAuthor }]);
+    });
+
+    it('a rider with DMs with two hosts keeps both (unique per ride, rider and host)', async () => {
+      await seedAccounts();
+      const r = await create(KABIR);
+      await join(RIYA, KABIR, r.id);
+      const first = await ask(AARAV, KABIR, r.id);
+      tick();
+      expect((await h.post(`/api/rides/${r.id}/leave`).set(as(KABIR))).status).toBe(204);
+      tick();
+      const second = await ask(AARAV, RIYA, r.id);
+      expect(second.conversationId).not.toBe(first.conversationId);
+      expect(second.requestId).toBe(first.requestId);
+      expect(await getRide(AARAV, r.id)).toMatchObject({ conversationId: second.conversationId, myRequest: 'requested' });
+      expect(await dm(AARAV, first.conversationId)).toMatchObject({ canReply: false, other: { name: 'Kabir' } });
+      const inbox = ((await h.get('/api/messages').set(as(AARAV))).body as unknown[]).map((c) => conversation.parse(c));
+      expect(inbox.map((c) => c.id).sort()).toEqual([first.conversationId, second.conversationId].sort());
+    });
+
+    it('the host leaving alone cancels the ride', async () => {
+      await seedAccounts();
+      const r = await create(KABIR);
+      const waiting = await ask(RIYA, KABIR, r.id);
+      tick();
+      expect((await h.post(`/api/rides/${r.id}/leave`).set(as(KABIR))).status).toBe(204);
+      const { rows } = await h.ownerPool.query(
+        `SELECT r.status, q.status AS request, q.declined_because_host_left
+         FROM content.rides r JOIN content.ride_requests q ON q.ride_id = r.id WHERE r.id = $1`,
+        [r.id],
+      );
+      expect(rows).toEqual([{ status: 'cancelled', request: 'declined', declined_because_host_left: true }]);
+      expect(await list(DEV)).toEqual([]);
+      expect((await h.get(`/api/rides/${r.id}/chat`).set(as(KABIR))).status).toBe(404);
+      expect((await dm(RIYA, waiting.conversationId)).subject).toMatchObject({ request: { declinedBecauseHostLeft: true } });
+    });
+
+    it('a host leave racing accepts and a rider leave stays consistent (row lock)', async () => {
+      await seedAccounts();
+      for (let round = 0; round < 3; round++) {
+        await h.ownerPool.query(
+          'TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides',
+        );
+        const r = await create(KABIR, { seatsTotal: 4 });
+        await join(RIYA, KABIR, r.id);
+        await join(ISHAAN, KABIR, r.id);
+        tick();
+        const b = await ask(MEERA, KABIR, r.id);
+        const c = await ask(AARAV, KABIR, r.id);
+        tick();
+        const [hostLeft, riderLeft, ...accepts] = await Promise.all([
+          h.post(`/api/rides/${r.id}/leave`).set(as(KABIR)),
+          // Ishaan (accepted second) leaves as a rider; Riya (accepted first) is the next host.
+          h.post(`/api/rides/${r.id}/leave`).set(as(ISHAAN)),
+          decide(KABIR, b.requestId, 'accept'),
+          decide(KABIR, c.requestId, 'accept'),
+        ]);
+        expect(hostLeft!.status).toBe(204);
+        expect(riderLeft!.status).toBe(204);
+        expect(accepts.every((x) => x.status === 204 || x.status === 404)).toBe(true);
+
+        const { rows } = await h.ownerPool.query<{ owner: string; status: string; accepted: number; promoted: number; hosts: number }>(
+          `SELECT r.owner_author_id AS owner, r.status,
+                  (SELECT count(*)::int FROM content.ride_requests q WHERE q.ride_id = r.id AND q.status = 'accepted') AS accepted,
+                  (SELECT count(*)::int FROM content.ride_requests q WHERE q.ride_id = r.id AND q.status = 'promoted') AS promoted,
+                  (SELECT count(*)::int FROM content.ride_chat_messages m WHERE m.ride_id = r.id AND m.kind = 'host') AS hosts
+           FROM content.rides r WHERE r.id = $1`,
+          [r.id],
+        );
+        const row = rows[0]!;
+        expect(row.promoted).toBe(1);
+        expect(row.hosts).toBe(1);
+        expect(row.owner).toBe(await authorOf(RIYA));
+        expect(1 + row.accepted).toBeLessThanOrEqual(4);
+        expect(row.status).toBe(1 + row.accepted === 4 ? 'full' : 'open');
+        // The new host holds no accepted seat of their own.
+        const own = await h.ownerPool.query(
+          `SELECT status FROM content.ride_requests WHERE ride_id = $1 AND rider_author_id = $2`,
+          [r.id, row.owner],
+        );
+        expect(own.rows).toEqual([{ status: 'promoted' }]);
+      }
+    });
+  });
 });
+

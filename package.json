@@ -13,6 +13,7 @@
     "db:migrate": "npm run migrate -w @circle/api",
     "db:seed": "npm run seed:dev -w @circle/api",
     "admin:remove": "npm run admin:remove -w @circle/api --",
+    "lost:move-photos": "npm run lost:move-photos -w @circle/api",
     "build": "npm run build -w @circle/web",
     "test": "npm run test --workspaces --if-present",
     "lint": "eslint .",

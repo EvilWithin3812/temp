@@ -101,8 +101,17 @@ describe('lost/found draft', () => {
     const found = checkLost({ ...initialLostDraft, kind: 'found', what: 'ID card', where: 'Mess', checkQuestion: ' Which course? ', anonymous: false }, now);
     expect(found).toEqual({
       ok: true,
-      input: { kind: 'found', what: 'ID card', where: 'Mess', when: now.toISOString(), checkQuestion: 'Which course?', anonymous: false },
+      input: { kind: 'found', what: 'ID card', where: 'Mess', when: now.toISOString(), checkQuestion: 'Which course?', anonymous: false, photoIds: undefined },
     });
+  });
+
+  it('waits for the photo to upload, then sends its id', () => {
+    const d = { ...initialLostDraft, what: 'Bottle', where: 'Mess' };
+    expect(checkLost(d, now, { ok: false, missing: 'Uploading…' })).toEqual({ ok: false, missing: 'Uploading…' });
+    expect(checkLost(d, now, { ok: false, missing: 'Retry or remove photo' })).toEqual({ ok: false, missing: 'Retry or remove photo' });
+    const ids = ['0b9f3c2e-4a1d-4c55-9f0e-1d2c3b4a5f60'];
+    expect(checkLost(d, now, { ok: true, ids })).toMatchObject({ ok: true, input: { photoIds: ids } });
+    expect(checkLost(d, now)).toMatchObject({ ok: true, input: { photoIds: undefined } });
   });
 
   it('turns when chips into ISO times', () => {

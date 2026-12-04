@@ -1,7 +1,7 @@
 import type {
   AdminActivity, AdminOverview, AdminPeople, AdminPeopleQuery, AdminRange, AdminSystem, ConfirmDetailsInput, Conversation, CreateListingInput, CreateLostItemInput, CreateMatchInput, CreatePostInput,
-  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MediaPurpose, MediaReady, Me,
-  Notification, NotificationSettings, PendingDetails, Post, Reply, Ride, FlairId, VisibilityPatch,
+  CreateReplyInput, CreateRideInput, ReplySort, DmMessage, FeedPage, FeedSort, Listing, LostItem, Match, MatchChat, MatchChatMessage, MediaPurpose, MediaReady, Me,
+  Notification, NotificationSettings, PendingDetails, Post, Reply, Ride, RideChat, RideChatMessage, FlairId, VisibilityPatch,
 } from '@circle/shared';
 
 export type { ConfirmDetailsInput, PendingDetails } from '@circle/shared';
@@ -68,7 +68,7 @@ export interface CircleApi {
     reply(postId: string, input: CreateReplyInput): Promise<Reply>;
     /** Upvote on or off (idempotent). Shares the 300-an-hour upvote budget with posts. */
     setReplyUpvote(postId: string, replyId: string, upvoted: boolean): Promise<Reply>;
-    /** Author only (`forbidden` otherwise): the reply shows "deleted"; replies under it stay. */
+    /** Author only (`forbidden` otherwise): the reply disappears from the thread; replies under it stay. */
     removeReply(postId: string, replyId: string): Promise<void>;
   };
   /**
@@ -82,9 +82,12 @@ export interface CircleApi {
     markAllRead(): Promise<void>;
   };
   /**
-   * Rides: an owner posts a ride; others ask for a seat in a DM with the owner. No group chat.
-   * The owner accepts (takes a seat) or declines there. The last seat makes the ride full: waiting
-   * requests are declined automatically and nobody new can contact the owner.
+   * Rides: a host posts a ride; others ask for a seat in a private DM with the host, who accepts
+   * (takes a seat) or declines there. The last seat makes the ride full: waiting requests are
+   * declined automatically and nobody new can contact the host.
+   * Every ride also has a group chat (`RideChat`): the host and accepted riders, nobody else. A rider
+   * joins it when accepted and loses it on leaving or being removed. If the host leaves, the rider
+   * accepted first becomes the host; with nobody left, the ride is cancelled.
    */
   rides: {
     /** Upcoming rides, soonest first (full ones included, shown as full). */
@@ -92,22 +95,37 @@ export interface CircleApi {
     get(rideId: string): Promise<Ride>;
     create(input: CreateRideInput): Promise<Ride>;
     /**
-     * "Ask for a seat": opens (or reuses) my DM with the owner and files a seat request.
-     * `forbidden` on my own ride; `conflict` unless the ride is open. Already requested or
-     * accepted → just returns the DM.
+     * "Ask for a seat": opens (or reuses) my DM with the current host and files a seat request.
+     * `forbidden` on my own ride or once the host removed me; `conflict` unless the ride is open.
+     * Already requested or accepted → just returns the DM.
      */
     requestSeat(rideId: string): Promise<{ conversationId: string }>;
-    /** Owner only: requested → accepted (takes a seat; `conflict` if full) or → declined. */
+    /** Host only: requested → accepted (takes a seat, joins the group chat; `conflict` if full) or → declined. */
     decideRequest(requestId: string, decision: 'accept' | 'decline'): Promise<void>;
     /** Rider only: requested → withdrawn. */
     withdrawRequest(requestId: string): Promise<void>;
     /**
-     * An accepted rider leaves before departure: accepted → left. Frees the seat; a full ride
-     * becomes open again. `conflict` unless I'm accepted on it and it hasn't left; `not_found` if unknown.
+     * Host only: accepted → removed (final: they can't ask again). Frees the seat (full → open).
+     * `not_found` for anyone else; `conflict` unless accepted and the ride hasn't left.
+     */
+    removeRider(requestId: string): Promise<void>;
+    /**
+     * Leave before departure. A rider: accepted → left (frees the seat; full → open). The host: the
+     * rider accepted first becomes the host (or, with nobody else in it, the ride is cancelled), and
+     * waiting requests are declined (`declinedBecauseHostLeft`). `conflict` unless I'm in it and it
+     * hasn't left; `not_found` if unknown.
      */
     leave(rideId: string): Promise<void>;
-    /** Upcoming rides I own or was accepted into, soonest first. Shown in Plans. */
+    /** Upcoming rides I host or was accepted into, soonest first. Shown in Plans. */
     mine(): Promise<Ride[]>;
+    /** Group chats I'm in (upcoming rides, or ones that left in the last 7 days), latest activity first. */
+    chats(): Promise<RideChat[]>;
+    /** One group chat. `not_found` unless I'm in it (or the ride was cancelled). */
+    chat(rideId: string): Promise<RideChat>;
+    /** Messages and events, oldest first. Reading marks the chat read for me. */
+    chatMessages(rideId: string): Promise<RideChatMessage[]>;
+    /** `conflict` once the ride has left (`canSend` false). */
+    sendChat(rideId: string, text: string): Promise<RideChatMessage>;
   };
   market: {
     /** Visible listings only: active, plus sold ones for 3 days after they sold (`isListingVisible`). */
@@ -121,7 +139,7 @@ export interface CircleApi {
      */
     messageSeller(listingId: string): Promise<{ conversationId: string }>;
   };
-  /** DMs about a listing (Buy & Sell), a match (Sports), a ride (Rides) or a Lost & Found post. One-to-one. Shown under Plans → Messages. */
+  /** DMs about a listing (Buy & Sell), a match (Sports), a ride (Rides) or a Lost & Found post. One-to-one. Shown under Plans → Messages, with ride and game group chats (`rides.chats`, `sports.chats`). */
   messages: {
     /** My conversations, most recently active first. */
     list(): Promise<Conversation[]>;
@@ -131,27 +149,52 @@ export interface CircleApi {
     send(conversationId: string, text: string): Promise<DmMessage>;
   };
   /**
-   * Sports: an organizer posts a match; others ask to join through a DM with the organizer.
-   * No group chat. The organizer accepts (fills one spot) or declines in that DM.
+   * Sports: an organizer posts a match (a "game"); others ask to join in a private DM with the
+   * organizer, who accepts (fills one spot) or declines there. Works like Rides (decision 34):
+   * every game has a group chat (`MatchChat`) for the organizer and accepted players, nobody else.
+   * A player joins it when accepted and loses it on leaving or being removed. If the organizer
+   * leaves, the player accepted first becomes the organizer; with nobody left, the game is cancelled.
    */
   sports: {
     /** Upcoming matches, recruiting first, full ones last (`compareMatches`). */
     list(): Promise<Match[]>;
+    /** One game (any status). `not_found` if unknown. */
+    get(matchId: string): Promise<Match>;
     create(input: CreateMatchInput): Promise<Match>;
     /**
-     * "I'm in": opens (or reuses) my DM with the organizer and files a join request.
-     * `forbidden` on my own match; `conflict` if it isn't recruiting (use `messageOrganizer`).
-     * Already requested or accepted → just returns the DM.
+     * "I'm in": opens (or reuses) my DM with the current organizer and files a join request.
+     * `forbidden` on my own match or once the organizer removed me; `conflict` if it isn't
+     * recruiting (use `messageOrganizer`). Already requested or accepted → just returns the DM.
      */
     requestToJoin(matchId: string): Promise<{ conversationId: string }>;
     /** Opens (or reuses) my DM with the organizer without asking to join (e.g. the match is full). */
     messageOrganizer(matchId: string): Promise<{ conversationId: string }>;
-    /** Organizer only: requested → accepted (fills a spot; `conflict` if full) or → declined. */
+    /** Organizer only: requested → accepted (fills a spot, joins the group chat; `conflict` if full) or → declined. */
     decideRequest(requestId: string, decision: 'accept' | 'decline'): Promise<void>;
     /** Player only: requested → withdrawn. */
     withdrawRequest(requestId: string): Promise<void>;
+    /**
+     * Organizer only: accepted → removed (final: they can't ask again). Frees the spot (full →
+     * recruiting). `not_found` for anyone else; `conflict` unless accepted and the game hasn't started.
+     */
+    removePlayer(requestId: string): Promise<void>;
+    /**
+     * Leave before the start. A player: accepted → left (frees the spot; full → recruiting). The
+     * organizer: the player accepted first becomes the organizer (or, with nobody else in it, the
+     * game is cancelled), and waiting requests are declined (`declinedBecauseHostLeft`). The guests
+     * the organizer brought stay counted. `conflict` unless I'm in it and it hasn't started.
+     */
+    leave(matchId: string): Promise<void>;
     /** Upcoming matches I organize or was accepted into, soonest first. Shown in Plans. */
     mine(): Promise<Match[]>;
+    /** Group chats I'm in (upcoming games, or ones that started in the last 7 days), latest activity first. */
+    chats(): Promise<MatchChat[]>;
+    /** One group chat. `not_found` unless I'm in it (or the game was cancelled). */
+    chat(matchId: string): Promise<MatchChat>;
+    /** Messages and events, oldest first. Reading marks the chat read for me. */
+    chatMessages(matchId: string): Promise<MatchChatMessage[]>;
+    /** `conflict` once the game is over (`canSend` false). */
+    sendChat(matchId: string, text: string): Promise<MatchChatMessage>;
   };
   /**
    * Lost & Found: anyone posts a lost or found item (anonymous or with their enrollment number;
@@ -162,10 +205,11 @@ export interface CircleApi {
     /** Open items (30 days), plus resolved ones for 3 days (`isLostItemVisible`). Newest first. */
     list(): Promise<LostItem[]>;
     get(itemId: string): Promise<LostItem>;
-    /** Posts the item, then uploads `photo` (a JPEG from `preparePhoto`) if given. */
-    create(input: CreateLostItemInput, photo?: Blob): Promise<LostItem>;
-    /** A URL for `<img src>` (an object or data URL). `not_found` when the item has no photo. */
-    photoUrl(itemId: string): Promise<string>;
+    /**
+     * Posts the item. Its photo is uploaded first through `media` (purpose `lost`) and attached as
+     * `photoIds`, all or nothing with the item.
+     */
+    create(input: CreateLostItemInput): Promise<LostItem>;
     /** Poster only: open → resolved. `forbidden` if not mine, `conflict` if not open. */
     resolve(itemId: string): Promise<LostItem>;
     /**
@@ -177,7 +221,7 @@ export interface CircleApi {
   };
   /**
    * Photo and video uploads (backend `media` module, `@circle/shared` → media). Attach ready
-   * photos as `photoIds` (posts, listings), or a video and its cover photo as `video` (posts).
+   * photos as `photoIds` (posts, listings, Lost & Found), or a video and its cover photo as `video` (posts).
    */
   media: {
     /**

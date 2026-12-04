@@ -1,6 +1,9 @@
-import type { JoinRequestStatus, Ride, RideStatus } from '@circle/shared';
+import type { JoinRequestStatus, Ride, RideChatMessageKind, RideStatus } from '@circle/shared';
 
-/** A ride as stored. The owner is a random author id, which never leaves the server. */
+/**
+ * A ride as stored. The owner (the host) is a random author id, which never leaves the server. The
+ * owner can change: when the host leaves, the rider accepted first becomes the owner.
+ */
 export interface RideRecord {
   id: string;
   ownerAuthorId: string;
@@ -27,6 +30,8 @@ export interface SeatRequestRecord {
   status: JoinRequestStatus;
   /** Declined automatically when the ride's last seat was taken. Only ever true while `declined`. */
   declinedBecauseFull: boolean;
+  /** Declined automatically because the host left the ride. Only ever true while `declined`. */
+  declinedBecauseHostLeft: boolean;
   createdAt: Date;
   decidedAt: Date | null;
 }
@@ -48,4 +53,27 @@ export interface RideSummary {
   seatsTaken: number;
   status: RideStatus;
   ownerAuthorId: string;
+}
+
+/**
+ * A line in a ride's group chat. `text`: a message by `authorId`. Otherwise an event about
+ * `authorId` (joined, left, was removed, became the host), with no text.
+ */
+export interface RideChatMessageRecord {
+  id: string;
+  rideId: string;
+  authorId: string;
+  kind: RideChatMessageKind;
+  /** Set for `text`, null for events. */
+  text: string | null;
+  sentAt: Date;
+}
+
+export type NewRideChatMessage = Omit<RideChatMessageRecord, 'id'>;
+
+/** One member's view of a group chat: its newest line and how many lines by others are unread. */
+export interface RideChatOverview {
+  lastMessage: RideChatMessageRecord | null;
+  /** Lines by others sent after the member's read cursor (none yet: every line by others). */
+  unread: number;
 }

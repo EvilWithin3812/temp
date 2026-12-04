@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Ride, RideMember } from '@circle/shared';
 import { matchesDestination, matchesWhen } from './filters';
-import { matchAction, needLabel } from './matchView';
+import { canLeaveMatch, gameChatPath, gamePath, guestsLabel, matchAction, needLabel, nextOrganizerName } from './matchView';
 import {
-  isRideFull, longDate, ownerName, rideAction, rideHeading, rideTimeLine, seatCount, seatsLeftLabel, seatStatusLabel, shortDay, splitClock,
+  canLeaveRide, isRideFull, longDate, nextHostName, ownerName, rideAction, rideChatPath, rideHeading, rideTimeLine, seatCount, seatsLeftLabel, seatStatusLabel, shortDay, splitClock,
 } from './rideView';
 import { parseSection } from './sections';
 
 // Sunday 29 November 2026, 10:00 local time.
 const now = new Date(2026, 10, 29, 10, 0);
 const iso = (y: number, m: number, d: number, h = 9, min = 0) => new Date(y, m, d, h, min).toISOString();
-const member = (over: Partial<RideMember> = {}): RideMember => ({ name: 'Meera', isOrganizer: false, ...over });
+const member = (over: Partial<RideMember> = {}): RideMember => ({ name: 'Meera', isOrganizer: false, isMe: false, ...over });
 
 describe('explore sections', () => {
   it('defaults to rides and rejects unknown sections', () => {
@@ -49,7 +49,7 @@ describe('ride view', () => {
   const ride = (over: Partial<Ride> = {}): Ride => ({
     id: 'r', direction: 'leaving', destination: 'IGI Airport, T3', departAt: iso(2026, 11, 5, 5, 30), windowEnd: iso(2026, 11, 5, 6, 0),
     seatsTotal: 4, members: [member({ name: 'Aarav', isOrganizer: true }), member()], status: 'open',
-    isMine: false, myRequest: 'none', conversationId: null, ...over,
+    isMine: false, myRequest: 'none', conversationId: null, inGroupChat: false, ...over,
   });
   type A = Parameters<typeof rideAction>[0];
   const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => rideAction({ status, myRequest, isMine });
@@ -102,6 +102,26 @@ describe('ride view', () => {
     expect(ownerName(ride())).toBe('Aarav');
   });
 
+  it('a removed rider sees "removed" (never Ask for a seat), unless the ride is over', () => {
+    expect(act('open', 'removed')).toBe('removed');
+    expect(act('full', 'removed')).toBe('removed');
+    expect(act('closed', 'removed')).toBe('removed');
+    expect(act('cancelled', 'removed')).toBe('cancelled');
+  });
+
+  it('the host and accepted riders can leave before departure; the host hands over to members[1]', () => {
+    const NOW = new Date(2026, 10, 29, 10, 0);
+    const later = iso(2026, 11, 5, 5, 30);
+    expect(canLeaveRide({ status: 'open', departAt: later, inRide: true }, NOW)).toBe(true);
+    expect(canLeaveRide({ status: 'closed', departAt: later, inRide: true }, NOW)).toBe(true);
+    expect(canLeaveRide({ status: 'open', departAt: later, inRide: false }, NOW)).toBe(false);
+    expect(canLeaveRide({ status: 'open', departAt: iso(2026, 10, 29, 9), inRide: true }, NOW)).toBe(false);
+    expect(canLeaveRide({ status: 'cancelled', departAt: later, inRide: true }, NOW)).toBe(false);
+    expect(nextHostName(ride())).toBe('Meera');
+    expect(nextHostName(ride({ members: [member({ name: 'Aarav', isOrganizer: true })] }))).toBeNull();
+    expect(rideChatPath('ride 5')).toBe('/rides/ride%205/chat');
+  });
+
   it('formats time-first labels', () => {
     expect(splitClock(iso(2026, 11, 5, 5, 30))).toEqual({ time: '5:30', ampm: 'AM' });
     expect(shortDay(iso(2026, 10, 29), now)).toBe('Today');
@@ -147,5 +167,33 @@ describe('match view', () => {
     expect(needLabel({ playersTotal: 4, playersIn: 2, status: 'recruiting' })).toBe('Need 2');
     expect(needLabel({ playersTotal: 4, playersIn: 4, status: 'full' })).toBe('Full');
     expect(needLabel({ playersTotal: 4, playersIn: 3, status: 'full' })).toBe('Full');
+  });
+
+  it('a removed player is removed for good (until the game is over)', () => {
+    expect(act('recruiting', 'removed')).toBe('removed');
+    expect(act('full', 'removed')).toBe('removed');
+    expect(act('cancelled', 'removed')).toBe('cancelled');
+  });
+
+  it('leaving: only while in it, recruiting or full, before the start', () => {
+    const now = new Date('2026-11-29T10:00:00.000Z');
+    const later = '2026-11-29T12:00:00.000Z';
+    expect(canLeaveMatch({ status: 'recruiting', startsAt: later, inGame: true }, now)).toBe(true);
+    expect(canLeaveMatch({ status: 'full', startsAt: later, inGame: true }, now)).toBe(true);
+    expect(canLeaveMatch({ status: 'recruiting', startsAt: later, inGame: false }, now)).toBe(false);
+    expect(canLeaveMatch({ status: 'recruiting', startsAt: '2026-11-29T09:00:00.000Z', inGame: true }, now)).toBe(false);
+    expect(canLeaveMatch({ status: 'cancelled', startsAt: later, inGame: true }, now)).toBe(false);
+    expect(canLeaveMatch({ status: 'played', startsAt: later, inGame: true }, now)).toBe(false);
+  });
+
+  it('names the next organizer, guests and the game paths', () => {
+    const org = { name: 'Kabir', isOrganizer: true, isMe: true };
+    expect(nextOrganizerName({ members: [org, { name: 'Dev', isOrganizer: false, isMe: false }] })).toBe('Dev');
+    expect(nextOrganizerName({ members: [org] })).toBeNull();
+    expect(guestsLabel(0)).toBe('');
+    expect(guestsLabel(1)).toBe('+1 friend');
+    expect(guestsLabel(3)).toBe('+3 friends');
+    expect(gamePath('m3')).toBe('/games/m3');
+    expect(gameChatPath('m3')).toBe('/games/m3/chat');
   });
 });

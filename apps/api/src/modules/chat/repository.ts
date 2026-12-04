@@ -1,19 +1,20 @@
 import type {
+  ConversationKey,
   ConversationOverview,
   ConversationRecord,
   MessageRecord,
   NewConversation,
   NewMessage,
   SubjectKind,
-  SubjectRef,
 } from './types';
 
 export interface ChatRepository {
   findById(id: string): Promise<ConversationRecord | null>;
-  findBySubjectAndStarter(subject: SubjectRef, starterAuthorId: string): Promise<ConversationRecord | null>;
-  /** subject id → conversation id, for every `kind` conversation the author started. */
-  idsByStarter(starterAuthorId: string, kind: SubjectKind): Promise<Map<string, string>>;
-  /** Creates the (subject, starter) conversation, or returns the existing one (safe under races). */
+  /** The (subject, starter, owner) conversation (see `ConversationKey`). */
+  findByKey(key: ConversationKey): Promise<ConversationRecord | null>;
+  /** Every `kind` conversation the author started, oldest first. */
+  listByStarter(starterAuthorId: string, kind: SubjectKind): Promise<ConversationRecord[]>;
+  /** Creates the (subject, starter, owner) conversation, or returns the existing one (safe under races). */
   getOrCreate(c: NewConversation): Promise<ConversationRecord>;
   /** Conversations the author takes part in, latest activity (last message, else creation) first. */
   listOverviews(authorId: string): Promise<ConversationOverview[]>;

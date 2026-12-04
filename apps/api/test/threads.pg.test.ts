@@ -74,10 +74,10 @@ describe('threads on Postgres', () => {
 
     await request(h.app).delete(`${replies}/${top.id}`).set(as(OTHERS[0]!)).expect(204);
     const list = (await h.get(replies).set(as(OTHERS[4]!)).expect(200)).body as Reply[];
-    // The harness clock is fixed, so the two children tie on time (then id): check membership only.
-    expect(list[0]?.id).toBe(top.id);
-    expect(new Set(list.slice(1).map((r) => r.id))).toEqual(new Set([child.id, grandchild.id]));
-    expect(list[0]).toMatchObject({ deleted: true, text: '', upvotes: 1, author: { kind: 'anonymous' } });
+    // The deleted reply is left out; its children stay. The harness clock is fixed, so the two
+    // children tie on time (then id): check membership only.
+    expect(new Set(list.map((r) => r.id))).toEqual(new Set([child.id, grandchild.id]));
+    expect(list.every((r) => !r.deleted)).toBe(true);
     await request(h.app).put(`${replies}/${top.id}/upvote`).set(as(OTHERS[4]!)).expect(404);
     expect((await h.get(`/api/feed/posts/${postId}`).set(as(OTHERS[4]!))).body.replyCount).toBe(2);
 

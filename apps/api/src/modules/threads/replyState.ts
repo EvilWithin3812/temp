@@ -6,7 +6,7 @@ import { AppError } from '../../http/errors';
  *
  *   published → removed   (the author deletes it, or an admin removes it: `npm run admin:remove`)
  *
- * `removed` is final. A removed reply still shows in its thread as "deleted" (no text, same
+ * `removed` is final. A removed reply is left out of its thread (its replies stay) (no text, same
  * author and upvotes), so replies under it keep their place.
  */
 export type ReplyStatus = 'published' | 'removed';

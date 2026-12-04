@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import { itemActionLabel, itemHref, itemIsMine, itemMeta, itemTitle, mergePlanItems, type PlanItem } from '../features/plans/planItems';
 import { ConversationList } from '../features/messages/ConversationList';
-import { useConversations } from '../features/messages/hooks';
+import { useInbox } from '../features/messages/inbox';
 import { useMyRides } from '../features/rides/hooks';
 import { useMyMatches } from '../features/sports/hooks';
 import { BigTitle, EmptyState, Screen, Segmented } from '../ui';
@@ -20,7 +20,7 @@ export function PlansScreen() {
   const tab: Tab = params.get('tab') === 'messages' ? 'messages' : 'plans';
   const myRides = useMyRides().data;
   const myMatches = useMyMatches().data;
-  const conversations = useConversations().data;
+  const conversations = useInbox().data;
 
   const planCount = myRides && myMatches ? myRides.length + myMatches.length : 0;
   const unread = conversations?.reduce((n, c) => n + c.unread, 0) ?? 0;
@@ -47,8 +47,8 @@ export function PlansScreen() {
 }
 
 /**
- * My upcoming rides and matches (owning / organizing, or accepted into), by start time. No group
- * chats: a row opens the DM with the owner, or my requests in Messages when it's mine.
+ * My upcoming rides and matches (hosting / organizing, or accepted into), by start time. A ride
+ * opens its group chat; a match opens its game page.
  */
 function PlansTab() {
   const rides = useMyRides();

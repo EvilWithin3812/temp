@@ -284,6 +284,53 @@ describe('photos on listings', () => {
   });
 });
 
+describe('importPhoto (one-off moves, e.g. lost:move-photos)', () => {
+  const lostItem = async () =>
+    (
+      await h.post('/api/lost/items', KABIR, {
+        kind: 'lost',
+        what: 'Keys',
+        where: 'Mess',
+        when: h.clock.now().toISOString(),
+        anonymous: true,
+      })
+    ).body.id as string;
+
+  it('stores the cleaned JPEG (no GPS) at media/<id>.jpg and attaches it to its owner', async () => {
+    const itemId = await lostItem();
+    const kabir = h.seeded.find((r) => r.enrollment === KABIR)!;
+    await h.services.media.importPhoto(kabir.authorId, { purpose: 'lost', id: itemId }, gpsJpeg(), h.clock.now());
+
+    const urls = (await h.services.media.urlsFor('lost', [itemId])).get(itemId)!;
+    expect(urls).toHaveLength(1);
+    const mediaId = /^\/media\/([\w-]+)\.jpg$/.exec(urls[0]!)![1]!;
+    expect(await h.repos.media.findById(mediaId)).toMatchObject({
+      status: 'attached',
+      purpose: 'lost',
+      kind: 'photo',
+      authorId: kabir.authorId,
+      width: 8,
+      height: 6,
+    });
+    expect(h.objects.keys()).toEqual([`media/${mediaId}.jpg`]);
+    const stored = (await h.objects.get(`media/${mediaId}.jpg`))!;
+    expect(stored.subarray(0, 2).toString('hex')).toBe('ffd8');
+    expect(stored.toString('latin1')).not.toMatch(/Exif|Kabir|PhoneMaker/);
+    expect((await h.get(`/api/lost/items/${itemId}`, AARAV)).body.photoUrls).toEqual(urls);
+  });
+
+  it('rejects a non-JPEG with 400 and stores nothing', async () => {
+    const itemId = await lostItem();
+    const kabir = h.seeded.find((r) => r.enrollment === KABIR)!;
+    const png = Buffer.from('\x89PNG\r\n\x1a\n0000000000', 'latin1');
+    await expect(
+      h.services.media.importPhoto(kabir.authorId, { purpose: 'lost', id: itemId }, png, h.clock.now()),
+    ).rejects.toMatchObject({ code: 'invalid' });
+    expect(h.objects.keys()).toEqual([]);
+    expect((await h.services.media.urlsFor('lost', [itemId])).size).toBe(0);
+  });
+});
+
 describe('media privacy', () => {
   it('stored rows, keys and URLs carry only random ids: no account id, email or enrollment', async () => {
     const ready = await uploadPhoto(KABIR);

@@ -50,8 +50,8 @@ async function seedAccounts() {
   await seedDev(h.repos, h.services, () => NOW);
   // Start from no matches (or rides), so each test sees only its own.
   await h.ownerPool.query(
-    `TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.match_requests, content.matches,
-              content.ride_requests, content.rides`,
+    `TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.match_chat_reads, content.match_chat_messages, content.match_requests, content.matches,
+              content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides`,
   );
 }
 
@@ -175,5 +175,120 @@ describe('Sports on Postgres', () => {
     expect(new Set(results.map((r) => r.body.conversationId as string)).size).toBe(1);
     const { rows } = await h.ownerPool.query('SELECT count(*)::int AS n FROM content.match_requests');
     expect(rows[0].n).toBe(1);
+  });
+
+  describe('group chat, leaving, removal and the organizer leaving', () => {
+    // Each step a second later, so chat lines (ordered by time) read in the order they happened.
+    const tick = () => h.clock.advance(1000);
+    const accept = async (player: string, organizer: string, matchId: string) => {
+      const ids = await join(player, organizer, matchId);
+      tick();
+      expect((await decide(organizer, ids.requestId, 'accept')).status).toBe(204);
+      return ids;
+    };
+    const leave = (who: string, matchId: string) => {
+      tick();
+      return h.post(`/api/sports/matches/${matchId}/leave`).set(as(who));
+    };
+    const lines = async (who: string, matchId: string) =>
+      ((await h.get(`/api/sports/matches/${matchId}/chat/messages`).set(as(who))).body as Array<{ kind: string; from: string; text: string | null }>).map(
+        (l) => [l.kind, l.from, l.text],
+      );
+    const get = async (who: string, matchId: string) => match.parse((await h.get(`/api/sports/matches/${matchId}`).set(as(who))).body);
+
+    it('chat lines and the read cursor on Postgres', async () => {
+      await seedAccounts();
+      const m = await create(KABIR, { playersTotal: 6 });
+      await accept(RIYA, KABIR, m.id);
+      tick();
+      await h.post(`/api/sports/matches/${m.id}/chat/messages`).set(as(RIYA)).send({ text: 'Court 2?' }).expect(201);
+      const chats = (await h.get('/api/sports/chats').set(as(KABIR))).body as Array<{ matchId: string; unread: number }>;
+      expect(chats).toEqual([expect.objectContaining({ matchId: m.id, unread: 2 })]);
+      expect(await lines(KABIR, m.id)).toEqual([
+        ['joined', 'Riya', null],
+        ['text', 'Riya', 'Court 2?'],
+      ]);
+      expect(((await h.get('/api/sports/chats').set(as(KABIR))).body as Array<{ unread: number }>)[0]!.unread).toBe(0);
+      expect((await h.get(`/api/sports/matches/${m.id}/chat`).set(as(AARAV))).status).toBe(404);
+    });
+
+    it('leave and remove free the spot (full → recruiting); removed is final', async () => {
+      await seedAccounts();
+      const m = await create(KABIR, { playersTotal: 3, playersAlreadyIn: 1 });
+      await accept(RIYA, KABIR, m.id);
+      const meera = await accept(MEERA, KABIR, m.id);
+      expect((await get(KABIR, m.id)).status).toBe('full');
+      expect((await leave(RIYA, m.id)).status).toBe(204);
+      expect(await get(KABIR, m.id)).toMatchObject({ status: 'recruiting', playersIn: 2 });
+      expect((await decide(KABIR, meera.requestId, 'withdraw')).status).toBe(404);
+      tick();
+      expect((await h.post(`/api/sports/requests/${meera.requestId}/remove`).set(as(KABIR))).status).toBe(204);
+      expect((await h.post(`/api/sports/matches/${m.id}/requests`).set(as(MEERA))).status).toBe(403);
+      const { rows } = await h.ownerPool.query('SELECT status FROM content.match_requests WHERE match_id = $1 ORDER BY status', [m.id]);
+      expect(rows).toEqual([{ status: 'left' }, { status: 'removed' }]);
+      expect(await lines(KABIR, m.id)).toEqual([
+        ['joined', 'Riya', null],
+        ['joined', 'Meera', null],
+        ['left', 'Riya', null],
+        ['removed', 'Meera', null],
+      ]);
+    });
+
+    it('the organizer leaves: one transaction hands the game over, declines the waiting, and a new DM goes to the new organizer', async () => {
+      await seedAccounts();
+      const m = await create(KABIR, { playersTotal: 6, playersAlreadyIn: 2 });
+      const riya = await accept(RIYA, KABIR, m.id);
+      const waiting = await join(AARAV, KABIR, m.id);
+      expect((await leave(KABIR, m.id)).status).toBe(204);
+
+      expect(await get(RIYA, m.id)).toMatchObject({ isMine: true, playersIn: 2, guests: 1 });
+      const { rows } = await h.ownerPool.query(
+        'SELECT status, declined_because_host_left FROM content.match_requests WHERE match_id = $1 ORDER BY created_at',
+        [m.id],
+      );
+      expect(rows).toEqual([
+        { status: 'promoted', declined_because_host_left: false },
+        { status: 'declined', declined_because_host_left: true },
+      ]);
+      expect((await h.post(`/api/messages/${waiting.conversationId}/messages`).set(as(AARAV)).send({ text: 'Hi' })).status).toBe(409);
+      expect((await h.post(`/api/messages/${riya.conversationId}/messages`).set(as(RIYA)).send({ text: 'Hi' })).status).toBe(409);
+
+      const fresh = await join(AARAV, RIYA, m.id);
+      expect(fresh.conversationId).not.toBe(waiting.conversationId);
+      const dms = await h.ownerPool.query('SELECT count(*)::int AS n FROM content.dm_conversations WHERE match_id = $1', [m.id]);
+      expect(dms.rows[0].n).toBe(3); // Riya–Kabir, Aarav–Kabir, Aarav–Riya
+      expect(await lines(RIYA, m.id)).toEqual([
+        ['joined', 'Riya', null],
+        ['left', 'Kabir', null],
+        ['host', 'Riya', null],
+      ]);
+    });
+
+    it('the organizer leaving alone cancels the game', async () => {
+      await seedAccounts();
+      const m = await create(KABIR);
+      expect((await leave(KABIR, m.id)).status).toBe(204);
+      const { rows } = await h.ownerPool.query('SELECT status FROM content.matches WHERE id = $1', [m.id]);
+      expect(rows).toEqual([{ status: 'cancelled' }]);
+    });
+
+    it('an organizer leave racing accepts and a player leave stays consistent (row lock)', async () => {
+      await seedAccounts();
+      const m = await create(KABIR, { playersTotal: 4, playersAlreadyIn: 1 });
+      await accept(RIYA, KABIR, m.id);
+      const waiting = await Promise.all([MEERA, AARAV, DEV].map((p) => join(p, KABIR, m.id)));
+      await Promise.all([leave(KABIR, m.id), ...waiting.map((w) => decide(KABIR, w.requestId, 'accept')), leave(RIYA, m.id)]);
+      const { rows } = await h.ownerPool.query(
+        `SELECT m.status, m.players_total, m.players_already_in,
+                (SELECT count(*)::int FROM content.match_requests r WHERE r.match_id = m.id AND r.status = 'accepted') AS accepted,
+                (SELECT count(*)::int FROM content.match_requests r WHERE r.match_id = m.id AND r.status = 'requested') AS waiting
+         FROM content.matches m WHERE m.id = $1`,
+        [m.id],
+      );
+      const row = rows[0] as { status: string; players_total: number; players_already_in: number; accepted: number; waiting: number };
+      expect(row.players_already_in + row.accepted).toBeLessThanOrEqual(row.players_total);
+      // The organizer left, so nobody is still waiting for them.
+      expect(row.waiting).toBe(0);
+    });
   });
 });

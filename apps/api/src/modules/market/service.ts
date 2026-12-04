@@ -144,7 +144,7 @@ export function createMarketService({ repo, accounts, dms, media, transaction, s
         throw new AppError('forbidden', "You can't message yourself about your own listing");
       }
       const subject = { kind: 'listing', id: listingId } as const;
-      const existing = await dms.findFor(subject, viewer.authorId);
+      const existing = await dms.findFor({ subject, starterAuthorId: viewer.authorId, ownerAuthorId: listing.sellerAuthorId });
       if (existing) return { conversationId: existing };
       if (listing.status !== 'active') throw new AppError('conflict', 'This listing is no longer available');
       return dms.openFor({ subject, starterAuthorId: viewer.authorId, ownerAuthorId: listing.sellerAuthorId });

@@ -50,7 +50,7 @@ function LostCard({ item, onOpen }: { item: LostItem; onOpen: () => void }) {
   return (
     <button type="button" className={s.lostItem} onClick={onOpen}>
       <span className={s.lostPhoto}>
-        <LostPhoto item={item} />
+        <LostPhoto photoUrl={item.photoUrls[0] ?? null} what={item.what} />
       </span>
       <span className={s.lostBody}>
         <span className={cx(s.lostKind, found && s.lostKindFound)}>

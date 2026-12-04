@@ -3,14 +3,13 @@ import type { LostFoundRepository } from './repository';
 import type { LostItemRecord } from './types';
 
 export function createMemoryLostFoundRepository(): LostFoundRepository {
-  const rows = new Map<string, Omit<LostItemRecord, 'hasPhoto'>>();
-  const photos = new Map<string, Buffer>();
-  const view = (r: Omit<LostItemRecord, 'hasPhoto'>): LostItemRecord => ({ ...r, hasPhoto: photos.has(r.id) });
+  const rows = new Map<string, LostItemRecord>();
+  const view = (r: LostItemRecord): LostItemRecord => ({ ...r });
   const newestFirst = (a: LostItemRecord, b: LostItemRecord) => b.createdAt.getTime() - a.createdAt.getTime();
 
   return {
     async insert(item) {
-      const row = { ...item, id: randomUUID(), status: 'open' as const, resolvedAt: null };
+      const row: LostItemRecord = { ...item, id: randomUUID(), status: 'open', resolvedAt: null };
       rows.set(row.id, row);
       return view(row);
     },
@@ -35,13 +34,6 @@ export function createMemoryLostFoundRepository(): LostFoundRepository {
       r.status = 'resolved';
       r.resolvedAt = at;
       return view(r);
-    },
-    async putPhoto(itemId, jpeg) {
-      photos.set(itemId, Buffer.from(jpeg));
-    },
-    async getPhoto(itemId) {
-      const p = photos.get(itemId);
-      return p ? Buffer.from(p) : null;
     },
   };
 }

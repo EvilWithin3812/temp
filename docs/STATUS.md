@@ -229,6 +229,82 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Nitesh (`nitesh`)
 
+**2026-12-02 (Deleted replies disappear)**
+- Done: a deleted reply (by its author or `admin:remove`) is now left out of the thread instead of
+  showing a "deleted" placeholder. Replies under it stay in its place (the web already shows a
+  reply whose parent is missing as its own item) and still say who they answered. Server
+  (`threads` list) and mock alike; `Reply.deleted` stays in the shape but is always false.
+- Notes for Ansh: this is your area (threads); it changes the Reply row in docs/TECH.md. No migration.
+
+**2026-12-02 (Game group chats, leaving and hand-over in Sports)**
+- Done: Sports works like Rides (decision 34; decision 16 "no group chat" is replaced). Asking to
+  join is still a private DM with the organizer. Everyone accepted is in the game's group chat with
+  the organizer; members are derived from join requests (never stored). Chat lines for joined /
+  left / removed / "is now the organizer". Read-only from 2 h after the start.
+  - A player can **leave** (`POST /api/sports/matches/:id/leave`): `accepted → left`, full → recruiting.
+  - The organizer can **remove** a player (`POST /api/sports/requests/:id/remove`): `accepted →
+    removed` (final), bell `match_removed`.
+  - The organizer can **leave**: the player accepted first becomes the organizer (`accepted →
+    promoted`), waiting requests are declined (`declinedBecauseHostLeft`) and ask the new organizer
+    in a new DM (match DMs are now one per match, player and organizer; DMs with a former organizer
+    are read-only). The friends the organizer brought stay counted. Nobody accepted → `cancelled`.
+  - New: `GET /api/sports/matches/:id`, `GET /api/sports/chats`, `GET /api/sports/matches/:id/chat`,
+    `GET|POST /api/sports/matches/:id/chat/messages`. `Match` gains `members`, `guests`, `inGroupChat`.
+  - Migration `019_match_group_chat.sql`; shared `matchChat.ts`; admin counters `match.left`, `match.removed`.
+  - Web: game page `/games/:id` (Explore cards open it), game chat `/games/:id/chat`, Leave / Remove
+    confirm sheets, game chats in Plans → Messages. The ride and game chats now share
+    `features/groupChat/` (chat screen body and confirm sheet). Mock follows the same rules.
+- Open: no "Edit" on a game (left out on purpose); posting a game still returns to Explore (not the
+  new game page); group messages don't ring the bell; "Open group chat" uses the standard (blue) primary
+  button, same as the ride page.
+- Notes for Ansh: run `npm run db:migrate` after pulling (019). `MatchSubjects` (chat port) gained
+  `organizerAuthorId` and `canReply`. The sports join-request machine now has the ride states.
+
+**2026-12-02 (Ride group chats)**
+- Done: rides have a group chat again (decision 33 replaces 17). Asking for a seat is still a
+  private DM with the host. Everyone the host accepts is in the ride's group chat with the host;
+  members are derived from seat requests (never stored), so leaving or being removed takes you out
+  at once. Chat lines for joined / left / removed / "is now the host".
+  - Host can **remove** a rider (`POST /api/rides/requests/:id/remove`): seat frees up (full → open),
+    seat request `accepted → removed` (final: they can't ask again), bell `ride_removed`.
+  - Host can **leave** (`POST /api/rides/:id/leave`): the rider accepted first becomes host
+    (`accepted → promoted`, full → open); waiting requests are declined (`declinedBecauseHostLeft`)
+    and ask the new host in a new DM (ride DMs are now one per ride, rider and host, so the new host
+    never sees the old host's private messages; DMs with a former host are read-only). Nobody left →
+    the ride is `cancelled` (hidden, not deleted).
+  - Group chat endpoints: `GET /api/rides/chats`, `GET /api/rides/:id/chat`,
+    `GET|POST /api/rides/:id/chat/messages`. Read-only from 2 h after departure.
+  - Migration `018_ride_group_chat.sql`; shared `rideChat.ts`; `Ride.inGroupChat`, members get
+    `isMe` and (host only) `requestId`; `myJoinRequest` gains `removed`.
+  - Web: `/rides/:id/chat` screen with a Members sheet (host: Remove), ride detail Remove / Leave
+    with confirm sheets ("Aarav becomes the host" or "will be cancelled"), group chats in Plans →
+    Messages with unread badges, Plans opens a ride's group chat. Mock follows the same rules.
+- Open: group messages don't ring the bell yet (unread badges only); no stats metric for them.
+  New members see the chat's earlier messages. When the host removes someone, the "removed" line
+  counts as 1 unread for the host.
+- Notes for Ansh: this reverses decision 17 (no group chats) on Nitesh's call; check you agree.
+  Run `npm run db:migrate` after pulling. `JoinRequestStatus` gained `removed` and `promoted`
+  (sports never uses them; its machine has empty entries), and `DmDirectory.findFor` now takes
+  the DM's owner too.
+
+**2026-12-02 (Lost & Found photos in S3)**
+- Done: Lost & Found photos go through the shared `media` module like feed posts and Buy & Sell
+  (TECH.md decision 32, migration `017`): purpose `lost`, one photo per item, `content.lost_photos`,
+  served at `/media/<id>.jpg`. The item and its photo are created in one transaction, which fixes the
+  review bug where a failed photo upload left the post created and a retry duplicated it. The old
+  `PUT`/`GET /api/lost/items/:id/photo` routes are gone. Web: the Lost sheet uses the shared photo
+  picker (`usePhotoUploads('lost', 1)`); `LostItem.hasPhoto` → `photoUrls`, the DM subject's
+  `hasPhoto` → `photoUrl`.
+- Before it's complete live: after the merge deploys, run `npm run lost:move-photos` once against
+  production (content role, S3). It copies old photos from `content.lost_item_photos` into media,
+  is safe to re-run, and prints only counts. Then a later migration drops the old table.
+- Note: like every other photo, Lost & Found photo URLs now load without sign-in (unguessable ids,
+  decision 22's trade-off). Before, they were served to signed-in users only.
+- Notes for Ansh: run `npm install && npm run db:migrate` (017). `MediaService.importPhoto` is new
+  (used by the move script). `MEDIA_PURPOSES` now includes `lost` (photos only, no video).
+- Next: the ride seat request that can stay `requested` on a ride that just filled (from the #10
+  review), then the design pass on the screens Ansh listed.
+
 **2026-12-01 (Lost & Found)**
 - Done: Lost & Found on the real API. Post lost or found with a typed place (the place chips are
   gone), when, one photo, a check question (found items) and anonymous on by default (staff always

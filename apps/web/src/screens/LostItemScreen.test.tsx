@@ -10,6 +10,7 @@ describe('Lost & Found post', () => {
     expect(await screen.findByRole('heading', { name: 'Black earbuds case' })).toBeInTheDocument();
     expect(screen.getByText('Library stairs')).toBeInTheDocument();
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Photo of black earbuds case' }).tagName).toBe('IMG');
 
     await user.click(screen.getByRole('button', { name: 'This is mine' }));
     const sheet = screen.getByRole('dialog', { name: 'This is mine' });
@@ -22,6 +23,7 @@ describe('Lost & Found post', () => {
     const strip = screen.getByRole('region', { name: 'Lost and found post' });
     expect(strip).toHaveTextContent('Black earbuds case');
     expect(strip).toHaveTextContent('Replying');
+    expect(strip.querySelector('img')?.getAttribute('src')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Anonymous' })).toBeInTheDocument();
     // Ishaan posted it anonymously: nothing about him reaches the screen.
     expect(document.body).not.toHaveTextContent(/Ishaan|E25CSEU0907/);
@@ -41,6 +43,8 @@ describe('Lost & Found post', () => {
     renderApp({ path: '/lost/l3' });
     expect(await screen.findByRole('heading', { name: 'Student ID, CSE 2026' })).toBeInTheDocument();
     expect(screen.getByText('E21ECEU0213')).toBeInTheDocument();
+    // No photo: no photo block on the post.
+    expect(screen.queryByRole('img', { name: /Photo of|No photo/ })).not.toBeInTheDocument();
   });
 
   it('the poster marks a lost item as got back: it shows as closed and takes no new replies', async () => {

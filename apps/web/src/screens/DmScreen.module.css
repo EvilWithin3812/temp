@@ -1,4 +1,4 @@
-/* DM screen (one-to-one). The only chat screen: there are no group chats. */
+/* DM screen (one-to-one). The ride group chat reuses these styles (RideChatScreen). */
 .page { max-width: var(--app-max); margin: 0 auto; height: 100dvh; display: flex; flex-direction: column; }
 .header { flex: none; height: 72px; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; padding: 0 16px; }
 .round { width: 44px; height: 44px; border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center; }

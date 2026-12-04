@@ -11,9 +11,11 @@ export const NOTIFICATION_KINDS = [
   'ride_request',
   'ride_accepted',
   'ride_declined',
+  'ride_removed',
   'match_request',
   'match_accepted',
   'match_declined',
+  'match_removed',
   'lost_claim',
 ] as const;
 export const notificationKind = z.enum(NOTIFICATION_KINDS);
@@ -48,7 +50,7 @@ export const NOTIFICATION_GROUPS = {
   upvotes: ['post_upvoted', 'reply_upvoted'],
   polls: ['poll_ended'],
   messages: ['dm_message'],
-  plans: ['ride_request', 'ride_accepted', 'ride_declined', 'match_request', 'match_accepted', 'match_declined'],
+  plans: ['ride_request', 'ride_accepted', 'ride_declined', 'ride_removed', 'match_request', 'match_accepted', 'match_declined', 'match_removed'],
   lostFound: ['lost_claim'],
 } as const satisfies Record<string, readonly NotificationKind[]>;
 export type NotificationGroup = keyof typeof NOTIFICATION_GROUPS;

@@ -15,3 +15,12 @@
   font-size: 10px; font-weight: 700; letter-spacing: 0.06em; display: inline-flex; align-items: center;
 }
 .needTag { flex: none; font-size: 12px; font-weight: 600; color: var(--cobalt-text); }
+/* A ride group chat row: a car in place of the avatar, and a "Group" tag. */
+.groupIcon {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.groupTag {
+  flex: none; height: 18px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--cobalt-soft); color: var(--cobalt-text);
+  font-size: 11px; font-weight: 600; display: inline-flex; align-items: center;
+}

@@ -198,7 +198,7 @@ export const reply = z.object({
   /** `anonymous` for every anonymous author (OP or not), else the enrollment number. */
   author: publicAuthor,
   isOp: z.boolean(),
-  /** Deleted by its author: shows "deleted"; replies under it stay. */
+  /** Always false in a thread: deleted replies are left out (replies under them stay). Kept for older clients. */
   deleted: z.boolean(),
   upvotes: z.number().int().nonnegative(),
   upvotedByMe: z.boolean(),

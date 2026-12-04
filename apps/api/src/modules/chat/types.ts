@@ -1,6 +1,10 @@
 import type { JoinRequest, Listing, LostItem, Match, Ride } from '@circle/shared';
 
-/** What a DM is about. One conversation per (subject, starter). */
+/**
+ * What a DM is about. One conversation per (subject, starter, owner): listing and Lost & Found
+ * owners never change, so that is one per (subject, starter); a ride's host and a match's organizer
+ * can change, and asking the new one opens a new DM.
+ */
 export type SubjectKind = 'listing' | 'match' | 'ride' | 'lost';
 export interface SubjectRef {
   kind: SubjectKind;
@@ -8,8 +12,8 @@ export interface SubjectRef {
 }
 
 /**
- * One DM. The starter (buyer / player / rider) opened it with the owner (seller / organizer / ride owner).
- * Author ids never leave the server.
+ * One DM. The starter (buyer / player / rider) opened it with the owner (seller / organizer / ride
+ * host at the time). Author ids never leave the server.
  */
 export interface ConversationRecord {
   id: string;
@@ -36,10 +40,14 @@ export interface ConversationOverview {
   unread: number;
 }
 
-export interface NewConversation {
+/** What identifies a DM. */
+export interface ConversationKey {
   subject: SubjectRef;
   starterAuthorId: string;
   ownerAuthorId: string;
+}
+
+export interface NewConversation extends ConversationKey {
   createdAt: Date;
 }
 
@@ -64,7 +72,10 @@ export interface ListingSubjects {
   } | null>;
 }
 
-/** What chat shows about a match, and the player's request (sports' service satisfies it). */
+/**
+ * What chat shows about a match, the player's request, and whether the DM can still be written in
+ * (sports' service satisfies it; the rule lives there).
+ */
 export interface MatchSubjects {
   getSummary(matchId: string): Promise<{
     id: string;
@@ -73,8 +84,12 @@ export interface MatchSubjects {
     playersTotal: number;
     playersIn: number;
     status: Match['status'];
+    /** The current organizer (never sent). */
+    organizerAuthorId: string;
   } | null>;
   getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
+  /** The DM's owner (`ownerAuthorId`) still organizes the match. A DM with a former organizer is read-only (both sides). */
+  canReply(matchId: string, playerAuthorId: string, ownerAuthorId: string): Promise<boolean>;
 }
 
 /**
@@ -90,10 +105,15 @@ export interface RideSubjects {
     seatsTotal: number;
     seatsTaken: number;
     status: Ride['status'];
+    /** The current host (never sent). */
+    ownerAuthorId: string;
   } | null>;
   getRequestOf(rideId: string, riderAuthorId: string): Promise<JoinRequest | null>;
-  /** Ride `open`, or this rider's request `accepted`. Applies to both sides of the DM. */
-  canReply(rideId: string, riderAuthorId: string): Promise<boolean>;
+  /**
+   * The DM's owner (`ownerAuthorId`) is still the ride's host, and the ride is `open` or this
+   * rider's request `accepted`. Applies to both sides of the DM: a DM with a former host is read-only.
+   */
+  canReply(rideId: string, riderAuthorId: string, ownerAuthorId: string): Promise<boolean>;
 }
 
 /**
@@ -105,7 +125,8 @@ export interface LostItemSubjects {
     id: string;
     kind: LostItem['kind'];
     what: string;
-    hasPhoto: boolean;
+    /** The item's photo (`/media/<id>.jpg`), or null. */
+    photoUrl: string | null;
     status: LostItem['status'];
     anonymous: boolean;
   } | null>;

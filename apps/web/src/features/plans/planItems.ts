@@ -1,11 +1,12 @@
 import type { Match, Ride } from '@circle/shared';
 import { clock, dayLabel } from '../../lib/format';
-import { ownerName, seatsTaken } from '../explore/rideView';
+import { gamePath } from '../explore/matchView';
+import { ownerName, rideChatPath, seatsTaken } from '../explore/rideView';
 
 /**
- * One row of the Plans list: an upcoming ride or match I own or was accepted into. There are no
- * group chats, so a row opens the DM with the owner / organizer (rider, player) or my requests in
- * Messages (owner, organizer).
+ * One row of the Plans list: an upcoming ride or match I host / organize or was accepted into. A
+ * ride opens its group chat (host and riders alike). A match opens its game page (`/games/:id`),
+ * which has the group chat, who's playing and leaving.
  */
 export type PlanItem =
   | { kind: 'ride'; key: string; startsAt: string; ride: Ride }
@@ -22,13 +23,15 @@ export function mergePlanItems(rides: Ride[], matches: Match[]): PlanItem[] {
 
 export const MY_REQUESTS_PATH = '/plans?tab=messages';
 
-/** Where a match row goes: the organizer sees requests in Messages, a player opens the DM. */
-export function matchHref(m: Pick<Match, 'isMine' | 'conversationId'>): string {
-  return !m.isMine && m.conversationId ? `/messages/${m.conversationId}` : MY_REQUESTS_PATH;
-}
+/** Where a match row goes: its game page, for the organizer and players alike. */
+export const matchHref = (m: Pick<Match, 'id'>): string => gamePath(m.id);
 
-/** Same for a ride: the owner sees seat requests in Messages, a rider opens the DM. */
-export function rideHref(r: Pick<Ride, 'isMine' | 'conversationId'>): string {
+/**
+ * Where a ride row goes: its group chat when I'm in it (always, for a ride in Plans). Otherwise the
+ * DM with the host, or my requests in Messages.
+ */
+export function rideHref(r: Pick<Ride, 'id' | 'isMine' | 'conversationId' | 'inGroupChat'>): string {
+  if (r.inGroupChat) return rideChatPath(r.id);
   return !r.isMine && r.conversationId ? `/messages/${r.conversationId}` : MY_REQUESTS_PATH;
 }
 
@@ -38,10 +41,10 @@ export const itemHref = (item: PlanItem) => (item.kind === 'ride' ? rideHref(ite
 /** Whether the row is mine (owner / organizer): shown as "Yours". */
 export const itemIsMine = (item: PlanItem) => (item.kind === 'ride' ? item.ride.isMine : item.match.isMine);
 
-/** The next-up card's button: "See requests" for mine, else "Message {name}". */
+/** The next-up card's button: "Open group chat" for a ride; "Open game" for a match. */
 export function itemActionLabel(item: PlanItem): string {
-  if (itemIsMine(item)) return 'See requests';
-  return `Message ${item.kind === 'ride' ? ownerName(item.ride) : item.match.organizer.name}`;
+  if (item.kind === 'ride') return item.ride.inGroupChat ? 'Open group chat' : item.ride.isMine ? 'See requests' : `Message ${ownerName(item.ride)}`;
+  return 'Open game';
 }
 
 const when = (iso: string, now?: Date) => `${dayLabel(iso, now)} · ${clock(iso)}`;

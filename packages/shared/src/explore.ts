@@ -1,14 +1,21 @@
 import { z } from 'zod';
 import { enrollmentNumber, publicAuthor } from './authors';
 
-/** My side of a join request (ride seat or match spot). `none` = never asked (or withdrew). */
-export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined']);
+/**
+ * My side of a join request (ride seat or match spot). `none` = never asked (or withdrew / left).
+ * `removed`: the ride's host (or the game's organizer) removed me; I can't ask to join that ride
+ * or game again.
+ */
+export const myJoinRequest = z.enum(['none', 'requested', 'accepted', 'declined', 'removed']);
 export type MyJoinRequest = z.infer<typeof myJoinRequest>;
 
 /**
  * Ride: open ⇄ full, open/full ⇄ closed, → cancelled, → completed. Owned by the rides module.
- * Riders join by request in a DM with the owner (no group chat): an accepted request takes a seat;
- * the last seat makes it `full`, which auto-declines waiting requests and stops new contact.
+ * Riders ask for a seat in a private DM with the host (the owner): an accepted request takes a seat
+ * and joins the ride's group chat (`rideChat.ts`); the last seat makes it `full`, which
+ * auto-declines waiting requests and stops new contact. The host can remove a rider (frees the
+ * seat). If the host leaves, the rider accepted first becomes the host; if nobody is left, the ride
+ * is `cancelled` (hidden everywhere).
  */
 export const rideStatus = z.enum(['open', 'full', 'closed', 'cancelled', 'completed']);
 export type RideStatus = z.infer<typeof rideStatus>;
@@ -16,7 +23,15 @@ export type RideStatus = z.infer<typeof rideStatus>;
 /** A person in a ride, by first name only. Never an enrollment number or email. */
 export const rideMember = z.object({
   name: z.string().min(1).max(40),
+  /** The host (the ride's current owner). */
   isOrganizer: z.boolean(),
+  /** This member is me. */
+  isMe: z.boolean(),
+  /**
+   * The rider's seat request id, for "Remove" (`POST /api/rides/requests/:id/remove`). Only sent to
+   * the host, and only on riders (never on the host's own entry).
+   */
+  requestId: z.string().optional(),
 });
 export type RideMember = z.infer<typeof rideMember>;
 
@@ -29,7 +44,10 @@ export const ride = z.object({
   windowEnd: z.string().optional(),
   /** Counts the owner: a 4-seat ride with the owner and one rider has 2 seats left. */
   seatsTotal: z.number().int().min(1).max(6),
-  /** Who's going: the owner first, then accepted riders. First names only. */
+  /**
+   * Who's going: the host first, then accepted riders in the order they were accepted. First names
+   * only. `members[1]` is who becomes the host if the host leaves.
+   */
   members: z.array(rideMember),
   note: z.string().max(200).optional(),
   meetPoint: z.string().optional(),
@@ -37,8 +55,10 @@ export const ride = z.object({
   isMine: z.boolean(),
   /** My seat request (always `none` on my own ride). Withdrawn or left shows as `none`. */
   myRequest: myJoinRequest,
-  /** My DM with the owner about this ride, if one exists (never set on my own ride). */
+  /** My DM with the current host about this ride, if one exists (never set on my own ride). */
   conversationId: z.string().nullable(),
+  /** I'm the host or an accepted rider, so I can open the ride's group chat (`/rides/:id/chat`). */
+  inGroupChat: z.boolean(),
 });
 export type Ride = z.infer<typeof ride>;
 
@@ -93,11 +113,21 @@ export const SPORTS = [
 
 /**
  * Match ("activity"): recruiting ⇄ full → played; → cancelled. Owned by the sports module.
- * Players join by request: a request the organizer accepts fills one spot (see `./sports`).
+ * Players join by request in a private DM with the organizer: an accepted request fills one spot
+ * and joins the game's group chat (`matchChat.ts`). A player can leave; the organizer can remove a
+ * player (frees the spot). If the organizer leaves, the player accepted first becomes the organizer;
+ * if no accepted player is left, the game is `cancelled` (hidden everywhere).
  */
 export const matchStatus = z.enum(['recruiting', 'full', 'played', 'cancelled']);
 export type MatchStatus = z.infer<typeof matchStatus>;
 
+/**
+ * A person in a game, by first name only. Never an enrollment number or email. Same shape as a
+ * ride member: `isOrganizer` marks the organizer, `requestId` (for "Remove",
+ * `POST /api/sports/requests/:id/remove`) is only sent to the organizer, and only on players.
+ */
+export const matchMember = rideMember;
+export type MatchMember = RideMember;
 
 export const match = z.object({
   id: z.string(),
@@ -111,11 +141,20 @@ export const match = z.object({
   status: matchStatus,
   /** The organizer's first name. Never an enrollment number or email. */
   organizer: z.object({ name: z.string().min(1).max(40) }),
+  /**
+   * Who's playing on the app: the organizer first, then accepted players in the order they were
+   * accepted. First names only. `members[1]` is who becomes the organizer if the organizer leaves.
+   */
+  members: z.array(matchMember),
+  /** Players in without the app: the ones the organizer said they'd bring (`playersIn` counts them). */
+  guests: z.number().int().nonnegative(),
   isMine: z.boolean(),
-  /** Always `none` on my own match. */
+  /** Always `none` on my own match. Withdrawn or left shows as `none`. */
   myRequest: myJoinRequest,
-  /** My DM with the organizer about this match, if one exists (never set on my own match). */
+  /** My DM with the current organizer about this match, if one exists (never set on my own match). */
   conversationId: z.string().nullable(),
+  /** I'm the organizer or an accepted player, so I can open the game's group chat (`/games/:id/chat`). */
+  inGroupChat: z.boolean(),
 });
 export type Match = z.infer<typeof match>;
 
@@ -139,8 +178,8 @@ export const LOST_WHAT_MAX = 80;
 export const LOST_WHERE_MAX = 80;
 export const LOST_CHECK_MAX = 120;
 export const LOST_ANSWER_MAX = 200;
-/** One JPEG per item, re-encoded on the device (which also drops EXIF such as GPS). */
-export const LOST_PHOTO_MAX_BYTES = 600_000;
+/** Photos per item (uploaded through the shared media flow, `media.ts`). */
+export const LOST_MAX_PHOTOS = 1;
 export const LOST_ITEM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const RESOLVED_LOST_ITEM_VISIBLE_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -152,8 +191,8 @@ export const lostItem = z.object({
   where: z.string().max(LOST_WHERE_MAX),
   /** When it was lost or found. */
   when: z.string(),
-  /** Whether a photo can be fetched (`GET /api/lost/items/:id/photo`). */
-  hasPhoto: z.boolean(),
+  /** The item's photo (`/media/<id>.jpg`), or none. At most `LOST_MAX_PHOTOS`. */
+  photoUrls: z.array(z.string().min(1)).max(LOST_MAX_PHOTOS),
   /** Found items only: people who say it's theirs answer it privately in the DM. */
   checkQuestion: z.string().max(LOST_CHECK_MAX).optional(),
   /** "Anonymous", or the enrollment number. Never a name or email. */
@@ -176,6 +215,8 @@ export const createLostItemInput = z.object({
   checkQuestion: z.string().trim().max(LOST_CHECK_MAX).optional(),
   /** Staff and faculty always post anonymously (they have no enrollment number to show). */
   anonymous: z.boolean(),
+  /** Ready photo uploads (purpose `lost`), attached with the item in one go. */
+  photoIds: z.array(z.uuid()).max(LOST_MAX_PHOTOS).optional(),
 });
 export type CreateLostItemInput = z.infer<typeof createLostItemInput>;
 

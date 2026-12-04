@@ -124,7 +124,7 @@ export function ReplyList({ postId, tree, onReply }: ReplyListProps) {
       </Sheet>
 
       <Sheet open={confirming !== null} title="Delete this reply?" showTitle onClose={closeConfirm}>
-        <p className={s.confirmText}>It shows as deleted. Replies under it stay.</p>
+        <p className={s.confirmText}>It disappears from the thread. Replies under it stay.</p>
         <div className={s.confirmActions}>
           <Button block variant="danger" onClick={confirmDelete} disabled={remove.isPending} aria-busy={remove.isPending}>
             Delete
