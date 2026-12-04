@@ -1,6 +1,8 @@
 import type { Conversation } from '@circle/shared';
 import { useMatchChats } from '../matchChat/hooks';
 import { useRideChats } from '../rideChat/hooks';
+import { useMyRides } from '../rides/hooks';
+import { useMyMatches } from '../sports/hooks';
 import { useConversations } from './hooks';
 
 /**
@@ -45,10 +47,16 @@ export function useDmUnread(): number {
   return useConversations().data?.reduce((n, c) => n + c.unread, 0) ?? 0;
 }
 
-/** Unread per ride and per game group chat (keyed by ride / match id), and their total: the Plans tab count. */
+/**
+ * Unread per ride and per game group chat (keyed by ride / match id), and their total: the Plans tab
+ * count. Only chats whose ride or game is a Plans row right now (`useMyRides` / `useMyMatches`, the
+ * same lists Plans shows), so the count never points at a row that's gone and can't be cleared.
+ */
 export function useGroupUnread(): { rides: ReadonlyMap<string, number>; games: ReadonlyMap<string, number>; total: number } {
-  const rides = useRideChats().data ?? [];
-  const games = useMatchChats().data ?? [];
+  const shownRides = new Set(useMyRides().data?.map((r) => r.id));
+  const shownGames = new Set(useMyMatches().data?.map((m) => m.id));
+  const rides = (useRideChats().data ?? []).filter((c) => shownRides.has(c.rideId));
+  const games = (useMatchChats().data ?? []).filter((c) => shownGames.has(c.matchId));
   const total = [...rides, ...games].reduce((n, c) => n + c.unread, 0);
   return {
     rides: new Map(rides.map((c) => [c.rideId, c.unread])),

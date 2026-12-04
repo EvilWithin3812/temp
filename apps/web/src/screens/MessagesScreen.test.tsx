@@ -67,6 +67,20 @@ describe('Plans: ride group chats', () => {
     expect(screen.getByText('3 unread messages')).toBeInTheDocument();
   });
 
+  it("a group chat whose ride is no longer in Plans doesn't count toward the Plans tab or nav badge", async () => {
+    const api = createMockApi({ signedIn: true });
+    const mine = api.rides.mine;
+    // The Cyber Hub ride (Meera's unread message) has dropped off Plans; its chat is still listed.
+    api.rides.mine = async () => (await mine()).filter((r) => r.id !== 'ride6');
+    renderApp({ path: '/plans', api });
+    await screen.findByRole('region', { name: 'Next up' });
+    expect(document.querySelector('a[href="/rides/ride6/chat"]')).toBeNull();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    // 3 DMs only: no "1" on Plans with no row to clear it.
+    expect(await within(nav).findByRole('link', { name: 'Plans, 3 unread' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Plans/ })).not.toHaveTextContent(/\d/);
+  });
+
   it('opening a group chat clears its unread count', async () => {
     const { user, router } = renderApp({ path: '/plans' });
     await user.click(await waitFor(() => {

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { useSessionStatus } from '../features/session/hooks';
 import { saveReturnTo, takeReturnTo } from '../features/session/returnTo';
@@ -11,18 +11,25 @@ export function AppLayout({ withNav }: { withNav: boolean }) {
   const status = useSessionStatus();
   const location = useLocation();
   const navigate = useNavigate();
-  // Just signed in (Microsoft brings everyone back to `/`): open the link they came for, once.
+  const here = `${location.pathname}${location.search}${location.hash}`;
+  // Signed in at some point while this layout was up: a later signed_out is a sign-out (or an
+  // expired session), not a visitor arriving from a shared link.
+  const wasSignedIn = useRef(false);
   useEffect(() => {
-    if (status !== 'signed_in') return;
-    const to = takeReturnTo();
-    if (to && to !== `${location.pathname}${location.search}${location.hash}`) navigate(to, { replace: true });
-  }, [status, location.pathname, location.search, location.hash, navigate]);
+    if (status === 'signed_in') {
+      wasSignedIn.current = true;
+      // Just signed in (Microsoft brings everyone back to `/`): open the link they came for, once.
+      const to = takeReturnTo();
+      if (to && to !== here) navigate(to, { replace: true });
+    } else if (status === 'signed_out' && !wasSignedIn.current) {
+      // Arrived signed out: remember the shared link (a post, a ride…) so it opens after sign-in
+      // instead of the feed. After a sign-out the page isn't kept, so the next person to sign in on
+      // this tab lands on the feed, not on /you or someone else's chat.
+      saveReturnTo(here);
+    }
+  }, [status, here, navigate]);
   if (status === 'loading') return null;
-  if (status === 'signed_out') {
-    // Remember a shared link (a post, a ride…) so it opens after sign-in instead of the feed.
-    saveReturnTo(`${location.pathname}${location.search}${location.hash}`);
-    return <Navigate to="/sign-in" replace />;
-  }
+  if (status === 'signed_out') return <Navigate to="/sign-in" replace />;
   return (
     <>
       <Outlet />
