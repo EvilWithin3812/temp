@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { rateLimit, type RateLimitStore } from '../../http/rateLimit';
 import type { FeedService } from './service';
-import { SHARE_CACHE_CONTROL, sharePage } from './sharePreview';
+import { flairLabel } from '@circle/shared';
+import { drawCard } from '../../http/shareCard';
+import { cardText, FLAIR_CARD_COLOURS, LOGO_CARD_PATH, SHARE_CACHE_CONTROL, sharePage } from './sharePreview';
 
 /** Shared post links live at `/p/<id>`, outside `/api` (CloudFront sends `/p/*` to the API). */
 export const SHARE_BASE_PATH = '/p';
@@ -31,6 +33,22 @@ export function shareRouter(feed: Pick<FeedService, 'preview'>, rateLimits: Rate
         'Content-Security-Policy': page.csp,
       })
       .send(page.html);
+  });
+  /**
+   * `GET /p/:postId/card.png`: the post drawn as a picture (decision 42): its flair chip and text,
+   * never the author. Cached like the page (5 minutes), so a removed post's card is gone soon after.
+   * Anything that can't be drawn (removed, unknown, a photo post, another script) goes to the logo card.
+   */
+  router.get('/:postId/card.png', rateLimit(rateLimits, SHARE_PREVIEW_LIMIT), async (req, res) => {
+    const parsed = postId.safeParse(req.params.postId);
+    const preview = parsed.success ? await feed.preview(parsed.data) : null;
+    const text = preview && !preview.imageUrl ? cardText(preview.text) : null;
+    if (!preview || text === null) {
+      res.redirect(302, LOGO_CARD_PATH);
+      return;
+    }
+    const png = await drawCard({ chip: flairLabel(preview.flair), colours: FLAIR_CARD_COLOURS[preview.flair], text });
+    res.status(200).set({ 'Content-Type': 'image/png', 'Cache-Control': SHARE_CACHE_CONTROL }).send(png);
   });
   return router;
 }

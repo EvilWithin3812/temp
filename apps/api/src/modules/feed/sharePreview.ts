@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { excerpt, flairLabel, SHARE_EXCERPT_MAX } from '@circle/shared';
+import { excerpt, flairLabel, SHARE_EXCERPT_MAX, type FlairId } from '@circle/shared';
+import { canDraw, forCard, type ChipColours } from '../../http/shareCard';
 
 export { excerpt };
 import type { PostPreview } from './types';
@@ -45,13 +46,47 @@ export function escapeHtml(value: string): string {
 }
 
 
+/** The chip colours on a post's card, by flair (light fill, dark text; the app's palette). */
+export const FLAIR_CARD_COLOURS: Readonly<Record<FlairId, ChipColours>> = {
+  question: { fill: '#B5D4F4', text: '#0C447C' },
+  discussion: { fill: '#9FE1CB', text: '#085041' },
+  rant: { fill: '#F7C1C1', text: '#791F1F' },
+  confession: { fill: '#CECBF6', text: '#3C3489' },
+  meme: { fill: '#FAC775', text: '#633806' },
+  help: { fill: '#C0DD97', text: '#27500A' },
+  event: { fill: '#F4C0D1', text: '#72243E' },
+  academics: { fill: '#B5D4F4', text: '#042C53' },
+  hostel: { fill: '#F5C4B3', text: '#712B13' },
+  food: { fill: '#FAC775', text: '#412402' },
+  other: { fill: '#D3D1C7', text: '#444441' },
+};
+
+/** The post as it goes on its card: emoji removed; null if the card's font can't draw it (another script). */
+export function cardText(postText: string): string | null {
+  const text = forCard(postText);
+  return text.length > 0 && canDraw(text) ? text : null;
+}
+
+/**
+ * Where a text post's card is (`/p/<id>/card.png?v=…`), or null when it can't be drawn. `v` changes
+ * with the text, so a cached card is never shown for different words.
+ */
+export function postCardPath(postId: string, postText: string): string | null {
+  const text = cardText(postText);
+  if (text === null) return null;
+  const v = createHash('sha256').update(text).digest('hex').slice(0, 12);
+  return `/p/${postId}/card.png?v=${v}`;
+}
+
 export function sharePage({ origin, postId, preview }: SharePageInput): SharePage {
   const abs = (path: string) => new URL(path, origin).href;
   const target = postId ? `/post/${postId}` : '/';
   const title = preview ? `${flairLabel(preview.flair)} · ${SITE_NAME}` : SITE_NAME;
   const description = preview ? excerpt(preview.text) : GONE_DESCRIPTION;
-  const image = preview?.imageUrl ?? LOGO_CARD_PATH;
-  const card = preview?.imageUrl ? 'summary_large_image' : 'summary';
+  // The post's photo, else the post drawn as a card (decision 42), else the logo card.
+  const drawn = postId && preview && !preview.imageUrl ? postCardPath(postId, preview.text) : null;
+  const image = preview?.imageUrl ?? drawn ?? LOGO_CARD_PATH;
+  const card = image === LOGO_CARD_PATH ? 'summary' : 'summary_large_image';
   const url = abs(postId ? `/p/${postId}` : '/');
 
   const e = escapeHtml;

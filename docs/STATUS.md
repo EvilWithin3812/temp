@@ -4,6 +4,12 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-04 (sharing phases 2 and 3: share message, post cards; committed locally, not pushed)**
+- Done: sharing sends `On Cirxle: "…"` with the link (decision 41); a text post's preview is a drawn
+  card of the post (decision 42, `/p/<id>/card.png`, satori + resvg-wasm, files copied into the API
+  bundle by infra). Check a real WhatsApp preview after the next deploy.
+- Next: sharing phase 4 (rides, games, listings, Lost & Found); tell Nitesh first.
+
 **2026-12-04 (sharing phase 1: shared links open after sign-in; text fixes; committed locally, not pushed)**
 - Done: a shared post link opened while signed out now lands on that post after sign-in (decision 40).
   Also fixed outdated text across the app (You page, group chat back to Plans, "game", "Ask for a seat").

@@ -5,7 +5,7 @@ import { AARAV, createHarness, KABIR, PUBLIC_ORIGIN, type Harness } from '../../
 import { gpsJpeg } from '../../testing/jpeg';
 import { mp4 } from '../../testing/mp4';
 import { SHARE_PREVIEW_LIMIT } from './shareRoutes';
-import { escapeHtml, excerpt, GONE_DESCRIPTION, LOGO_CARD_PATH, sharePage, SHARE_CACHE_CONTROL } from './sharePreview';
+import { cardText, escapeHtml, excerpt, GONE_DESCRIPTION, LOGO_CARD_PATH, sharePage, SHARE_CACHE_CONTROL } from './sharePreview';
 
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 const ENROLLMENT = /[A-Z]\d{2}[A-Z]{3,5}\d{4}/;
@@ -149,12 +149,20 @@ describe('GET /p/:postId', () => {
     expect(res.text).not.toContain(video.url);
   });
 
-  it('a text-only post gets the logo card (absolute) and a small card', async () => {
+  it('a text-only post gets its own drawn card (absolute, versioned by the text), shown large', async () => {
     const id = await createPost(KABIR, { flair: 'rant' });
     const res = await page(id);
     expect(meta(res.text, 'og:title')).toBe('Rant · Bennett Cirxle');
+    expect(meta(res.text, 'og:image')).toMatch(new RegExp(`^${PUBLIC_ORIGIN}/p/${id}/card\\.png\\?v=[0-9a-f]{12}$`));
+    expect(meta(res.text, 'twitter:card')).toBe('summary_large_image');
+    const other = await page(await createPost(KABIR, { flair: 'rant', text: 'Different words' }));
+    expect(meta(other.text, 'og:image')!.split('?v=')[1]).not.toBe(meta(res.text, 'og:image')!.split('?v=')[1]);
+  });
+
+  it('a post the card font cannot draw (another script) keeps the logo card', async () => {
+    const id = await createPost(KABIR, { text: 'क्या लाइब्रेरी रविवार को खुली है?' });
+    const res = await page(id);
     expect(meta(res.text, 'og:image')).toBe(`${PUBLIC_ORIGIN}${LOGO_CARD_PATH}`);
-    expect(meta(res.text, 'og:image')).toMatch(/^https?:\/\//);
     expect(meta(res.text, 'twitter:card')).toBe('summary');
   });
 
@@ -236,3 +244,50 @@ describe('GET /p/:postId', () => {
     expect((await page(id)).status).toBe(200);
   });
 });
+
+describe('GET /p/:postId/card.png', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+    return () => h.close();
+  });
+  const create = async (extra: Partial<CreatePostInput> = {}) =>
+    (await h.post('/api/feed/posts', KABIR, { flair: 'question', text: 'Is the library open on Sunday?', anonymous: false, ...extra })).body.id as string;
+  /** Width and height from a PNG's header. */
+  const size = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)];
+
+  it('draws the post as a 1200 × 630 PNG, cached like the page, with no sign-in', async () => {
+    const id = await create();
+    const res = await request(h.app).get(`/p/${id}/card.png?v=x`).buffer(true);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['cache-control']).toBe(SHARE_CACHE_CONTROL);
+    expect(size(res.body as Buffer)).toEqual([1200, 630]);
+  }, 20_000);
+
+  it('an emoji or a very long post still draws', async () => {
+    for (const text of ['Free pizza at the mess 🍕🍕 right now!', `${'Long post words '.repeat(28)}end`]) {
+      const res = await request(h.app).get(`/p/${await create({ text })}/card.png`).buffer(true);
+      expect(res.status).toBe(200);
+      expect(size(res.body as Buffer)).toEqual([1200, 630]);
+    }
+  }, 20_000);
+
+  it('a removed, unknown or invalid post goes to the logo card, saying nothing about it', async () => {
+    const id = await create();
+    await h.delete(`/api/feed/posts/${id}`, KABIR);
+    for (const path of [`/p/${id}/card.png`, `/p/${UNKNOWN}/card.png`, '/p/not-a-uuid/card.png']) {
+      const res = await request(h.app).get(path);
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toBe(LOGO_CARD_PATH);
+    }
+  });
+
+  it('what gets drawn never includes the author', () => {
+    // The card is drawn from the post's flair and text only (cardText); a named post's author is not an input.
+    expect(cardText('Hi from 🙂 me')).toBe('Hi from me');
+    expect(cardText('नमस्ते')).toBeNull();
+    expect(cardText('🍕')).toBeNull();
+  });
+});
+

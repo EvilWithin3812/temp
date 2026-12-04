@@ -59,6 +59,25 @@ const BUNDLING: nodejs.BundlingOptions = {
   banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
 };
 
+/**
+ * The API also draws shared-link cards (apps/api/src/http/shareCard.ts, decision 42): its WebAssembly
+ * renderer and the Inter font files go next to the bundle in `share-card/`, where the code looks first.
+ * `inputDir` is the repo root (npm workspaces hoist these packages there).
+ */
+const API_BUNDLING: nodejs.BundlingOptions = {
+  ...BUNDLING,
+  commandHooks: {
+    beforeBundling: () => [],
+    beforeInstall: () => [],
+    afterBundling: (inputDir: string, outputDir: string) => [
+      `mkdir -p "${outputDir}/share-card"`,
+      `cp "${inputDir}/node_modules/@resvg/resvg-wasm/index_bg.wasm" "${outputDir}/share-card/resvg.wasm"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-400-normal.woff" "${outputDir}/share-card/inter-400.woff"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff" "${outputDir}/share-card/inter-600.woff"`,
+    ],
+  },
+};
+
 /** Rewrites SPA routes (last path segment without a `.`) to /index.html. */
 const SPA_REWRITE = `function handler(event) {
   var request = event.request;
@@ -125,7 +144,7 @@ export class AppStack extends Stack {
         STATS_ALARM_PREFIX: ALARM_PREFIX,
         NODE_OPTIONS: '--enable-source-maps',
       },
-      bundling: BUNDLING,
+      bundling: API_BUNDLING,
     });
 
     const parameterArn = (name: string): string =>
