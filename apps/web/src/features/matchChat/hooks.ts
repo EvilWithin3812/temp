@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MatchChat, MatchChatMessage } from '@circle/shared';
 import { ApiError, useApi } from '../../api';
 import { DM_POLL_MS } from '../messages/hooks';
+import { LIVE_QUERY } from '../../lib/live';
 import { qk } from '../queryKeys';
 import { useSessionStatus } from '../session/hooks';
 
@@ -19,7 +20,7 @@ const retryUnlessNotFound = (failures: number, err: unknown) => !isNotFound(err)
 export function useMatchChats() {
   const api = useApi();
   const signedIn = useSessionStatus() === 'signed_in';
-  return useQuery({ queryKey: qk.matchChats, queryFn: () => api.sports.chats(), enabled: signedIn });
+  return useQuery({ queryKey: qk.matchChats, queryFn: () => api.sports.chats(), enabled: signedIn, ...LIVE_QUERY });
 }
 
 /**

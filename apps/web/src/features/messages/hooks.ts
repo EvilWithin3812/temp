@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Conversation, DmMessage } from '@circle/shared';
 import { ApiError, useApi } from '../../api';
+import { LIVE_QUERY } from '../../lib/live';
 import { qk } from '../queryKeys';
 import { useSessionStatus } from '../session/hooks';
 
@@ -15,7 +16,7 @@ const retryUnlessNotFound = (failures: number, err: unknown) => !isNotFound(err)
 export function useConversations() {
   const api = useApi();
   const signedIn = useSessionStatus() === 'signed_in';
-  return useQuery({ queryKey: qk.conversations, queryFn: () => api.messages.list(), enabled: signedIn });
+  return useQuery({ queryKey: qk.conversations, queryFn: () => api.messages.list(), enabled: signedIn, ...LIVE_QUERY });
 }
 
 /**

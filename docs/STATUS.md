@@ -4,6 +4,11 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-04 (live bell, notifications phase 1 of 3; committed locally, not pushed)**
+- Done: the bell, DM list and group chat lists refresh every 30 s while open and on return (decision 36).
+- Next: phase 2 (one bell item per chat, group chats ring the bell; touches Nitesh's group chat code,
+  tell him first), phase 3 (phone push). Plan: `.claude/plan-notifications.md`.
+
 **2026-12-04 (Plans holds group chats, Messages holds people; committed locally, not pushed)**
 - Done: merged `main` (PR #14) into `ansh`. Plans rows open the ride or game page and have a chat
   button for its group chat (unread count). Messages is one-to-one DMs only: Requests on top, then

@@ -14,7 +14,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     own toolbar). Scrolling down shrinks it to icons only; scrolling up or reaching the top brings
     the labels back. It never hides (Apple's tab bar guidance). No animation with Reduce Motion.
   - **+** opens a Create menu: Post (includes polls), Ride, Sell, Lost / Found, Find players.
-  - Notifications drop down from the Feed bell.
+  - Notifications drop down from the Feed bell. The bell and the Plans counts refresh on their own every 30 s while Circle is open, and at once when you come back to it.
   - Chats are private one-to-one DMs, under Plans → Messages, plus one group chat per ride and per game for the people in it, opened from that ride or game in Plans.
 - **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
   - Welcome copy: "Currently for Bennett accounts only", and three promises: Anonymous by

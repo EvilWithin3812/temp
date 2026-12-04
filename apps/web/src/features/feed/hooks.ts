@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { NEW_POSTS_POLL_MS, type CreatePostInput, type CreateReplyInput, type FeedPage, type Post, type Reply } from '@circle/shared';
 import { ApiError, useApi, type FeedQuery, type ReplySort } from '../../api';
+import { LIVE_QUERY } from '../../lib/live';
 import { qk } from '../queryKeys';
 
 /** The feed, 20 posts per page. `fetchNextPage` loads the next 20 (from the last page's cursor). */
@@ -169,7 +170,7 @@ export function useRemoveReply(postId: string) {
 
 export function useNotifications() {
   const api = useApi();
-  return useQuery({ queryKey: qk.notifications, queryFn: () => api.notifications.list() });
+  return useQuery({ queryKey: qk.notifications, queryFn: () => api.notifications.list(), ...LIVE_QUERY });
 }
 
 export function useMarkNotificationsRead() {
