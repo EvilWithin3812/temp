@@ -263,10 +263,11 @@ describe('AppStack', () => {
     expect(origins).toHaveLength(1);
   });
 
-  it('caches shared post pages by path only, for at most 5 minutes', () => {
+  it('caches shared links (/p and /s) by path and the card hash `v` only, for at most 5 minutes', () => {
     const dist = only(template, 'AWS::CloudFront::Distribution');
     const behaviors = (dist.Properties.DistributionConfig as Record<string, unknown>).CacheBehaviors as Record<string, unknown>[];
     const share = behaviors.find((b) => b.PathPattern === '/p/*')!;
+    expect(behaviors.find((b) => b.PathPattern === '/s/*')!.CachePolicyId).toEqual(share.CachePolicyId);
     const policies = template.findResources('AWS::CloudFront::CachePolicy');
     const [logicalId, policy] = Object.entries(policies).find(([id]) => JSON.stringify(share.CachePolicyId).includes(id))! as [
       string,
@@ -280,7 +281,7 @@ describe('AppStack', () => {
       ParametersInCacheKeyAndForwardedToOrigin: {
         CookiesConfig: { CookieBehavior: 'none' },
         HeadersConfig: { HeaderBehavior: 'none' },
-        QueryStringsConfig: { QueryStringBehavior: 'none' },
+        QueryStringsConfig: { QueryStringBehavior: 'whitelist', QueryStrings: ['v'] },
       },
     });
   });

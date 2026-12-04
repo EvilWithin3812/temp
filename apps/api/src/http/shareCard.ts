@@ -14,6 +14,10 @@ import satori from 'satori';
  * as WebAssembly, so the same code works on a laptop and on the ARM Lambda. In the Lambda bundle the
  * wasm and font files sit in `share-card/` next to the code (infra copies them); locally they come
  * from node_modules.
+ *
+ * Inter comes in two subsets: "latin" (ASCII, U+00A0-00FF, punctuation U+2000-206F) and "latin-ext"
+ * (U+0100-024F and currency signs such as ₹). Satori only falls back to a font of another family, so
+ * latin-ext is loaded as "Inter Ext" and listed after "Inter".
  */
 
 export const CARD_WIDTH = 1200;
@@ -48,23 +52,31 @@ function asset(bundled: string, fromPackage: string): Buffer {
   return readFileSync(existsSync(inBundle) ? inBundle : require.resolve(fromPackage));
 }
 
-let ready: Promise<{ regular: Buffer; semibold: Buffer }> | null = null;
+type Font = Parameters<typeof satori>[1]['fonts'][number];
+
+let ready: Promise<Font[]> | null = null;
 
 /** Loads the wasm and the fonts once per server. */
-function load(): Promise<{ regular: Buffer; semibold: Buffer }> {
+function load(): Promise<Font[]> {
   ready ??= (async () => {
     await initWasm(asset('resvg.wasm', '@resvg/resvg-wasm/index_bg.wasm'));
-    return {
-      regular: asset('inter-400.woff', '@fontsource/inter/files/inter-latin-400-normal.woff'),
-      semibold: asset('inter-600.woff', '@fontsource/inter/files/inter-latin-600-normal.woff'),
-    };
+    const font = (name: string, weight: 400 | 600, bundled: string, file: string): Font => ({
+      name, weight, style: 'normal', data: asset(bundled, `@fontsource/inter/files/${file}`),
+    });
+    return [
+      font('Inter', 400, 'inter-400.woff', 'inter-latin-400-normal.woff'),
+      font('Inter', 600, 'inter-600.woff', 'inter-latin-600-normal.woff'),
+      font('Inter Ext', 400, 'inter-ext-400.woff', 'inter-latin-ext-400-normal.woff'),
+      font('Inter Ext', 600, 'inter-ext-600.woff', 'inter-latin-ext-600-normal.woff'),
+    ];
   })();
   return ready;
 }
 
 /**
- * Text the bundled Latin font can draw: letters, digits, common punctuation and symbols (₹, …, “”).
- * Anything else (another script, an emoji) would show as empty boxes, so the caller falls back to
+ * Text the bundled fonts can draw: ASCII and Latin letters with accents (U+00A0-024F, latin +
+ * latin-ext), general punctuation (U+2010-2027, U+2030-205E: dashes, “”, …, ‰) and ₹ (U+20B9,
+ * latin-ext). Anything else (another script, an emoji) would show as empty boxes, so the caller falls back to
  * the logo card. Emoji are removed first by `forCard`.
  */
 export function canDraw(text: string): boolean {
@@ -99,7 +111,7 @@ export async function drawCard(content: CardContent): Promise<Buffer> {
     props: {
       style: {
         width: CARD_WIDTH, height: CARD_HEIGHT, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-        padding: `64px ${PAD_X}px 56px`, background: INK, fontFamily: 'Inter',
+        padding: `64px ${PAD_X}px 56px`, background: INK, fontFamily: "Inter, 'Inter Ext'",
       },
       children: [
         {
@@ -141,10 +153,7 @@ export async function drawCard(content: CardContent): Promise<Buffer> {
   const svg = await satori(tree as Parameters<typeof satori>[0], {
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
-    fonts: [
-      { name: 'Inter', data: fonts.regular, weight: 400, style: 'normal' },
-      { name: 'Inter', data: fonts.semibold, weight: 600, style: 'normal' },
-    ],
+    fonts,
   });
   return Buffer.from(new Resvg(svg, { fitTo: { mode: 'width', value: CARD_WIDTH } }).render().asPng());
 }

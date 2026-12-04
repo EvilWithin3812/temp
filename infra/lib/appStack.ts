@@ -74,6 +74,8 @@ const API_BUNDLING: nodejs.BundlingOptions = {
       `cp "${inputDir}/node_modules/@resvg/resvg-wasm/index_bg.wasm" "${outputDir}/share-card/resvg.wasm"`,
       `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-400-normal.woff" "${outputDir}/share-card/inter-400.woff"`,
       `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff" "${outputDir}/share-card/inter-600.woff"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-ext-400-normal.woff" "${outputDir}/share-card/inter-ext-400.woff"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-ext-600-normal.woff" "${outputDir}/share-card/inter-ext-600.woff"`,
     ],
   },
 };
@@ -223,15 +225,17 @@ export class AppStack extends Stack {
       customHeaders: { 'x-origin-verify': originSecret },
     });
 
-    // Shared post links (`/p/<id>`): the API's link-preview page, cached by path only for at most
-    // 5 minutes, so chat apps' crawlers rarely reach the Lambda and a removed post's card goes soon.
+    // Shared links (`/p/<id>` posts, `/s/<kind>/<id>` rides, games, listings, Lost & Found): the API's
+    // link-preview pages and cards, cached for at most 5 minutes, so chat apps' crawlers rarely reach
+    // the Lambda and a removed item's card goes soon. The key is the path plus only `v` (the card
+    // URL's content hash), so a changed card is fetched fresh while other query strings can't bust it.
     const sharePreviewCache = new cloudfront.CachePolicy(this, 'SharePreviewCache', {
       minTtl: Duration.seconds(0),
       defaultTtl: Duration.seconds(300),
       maxTtl: Duration.seconds(300),
       cookieBehavior: cloudfront.CacheCookieBehavior.none(),
       headerBehavior: cloudfront.CacheHeaderBehavior.none(),
-      queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList('v'),
       enableAcceptEncodingGzip: true,
       enableAcceptEncodingBrotli: true,
     });

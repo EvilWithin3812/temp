@@ -31,8 +31,8 @@ function expectNoPeople(html: string) {
 }
 
 describe('shared ride', () => {
-  it('shows destination, time and seats left, a drawn card, and opens the ride; never the host', async () => {
-    const ride = (await h.post('/api/rides', KABIR, rideInput(h, { note: 'Kabir here, split the fare' }))).body as { id: string };
+  it('shows destination, time and seats left, a drawn card, and opens the ride; never the host or the meeting point', async () => {
+    const ride = (await h.post('/api/rides', KABIR, rideInput(h, { note: 'Kabir here, split the fare', meetPoint: 'Hostel B gate' }))).body as { id: string };
     const res = await page(`/s/ride/${ride.id}`);
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe(SHARE_CACHE_CONTROL);
@@ -41,6 +41,7 @@ describe('shared ride', () => {
     expect(meta(res.text, 'og:image')).toMatch(new RegExp(`^${PUBLIC_ORIGIN}/s/ride/${ride.id}/card\\.png\\?v=[0-9a-f]{12}$`));
     expect(meta(res.text, 'twitter:card')).toBe('summary_large_image');
     expect(res.text).toContain(`location.replace("/rides/${ride.id}")`);
+    expect(res.text).not.toContain('Hostel B gate');
     expectNoPeople(res.text);
   });
 
@@ -59,12 +60,13 @@ describe('shared ride', () => {
 });
 
 describe('shared game', () => {
-  it('shows sport, time, venue and how many are needed; never the organizer', async () => {
+  it('shows sport, time and how many are needed; never the organizer or the venue', async () => {
     const m = (await h.post('/api/sports/matches', AARAV, matchInput(h, { venue: 'Indoor court 2' }))).body as { id: string };
     const res = await page(`/s/game/${m.id}`);
     expect(decode(meta(res.text, 'og:title'))).toBe('Badminton · Bennett Cirxle');
     expect(meta(res.text, 'og:description')).toMatch(/· need 2 players$/);
     expect(res.text).toContain(`location.replace("/games/${m.id}")`);
+    expect(res.text).not.toContain('Indoor court 2');
     expectNoPeople(res.text);
   });
 });
