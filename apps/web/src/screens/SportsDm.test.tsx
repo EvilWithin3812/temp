@@ -94,13 +94,15 @@ describe('Messages list with both kinds of DM', () => {
   it('shows the match DM with the name only, next to the listing DM with name + enrollment ✓', async () => {
     renderApp({ path: '/plans?tab=messages' });
     const list = await screen.findByRole('list', { name: 'Conversations' });
+    const requests = screen.getByRole('list', { name: 'Requests' });
 
     const lamp = within(list).getByRole('link', { name: /Study lamp/ });
     expect(lamp).toHaveTextContent('Riya');
     expect(lamp).toHaveTextContent('E24BBAU0332');
     expect(within(lamp).getByRole('img', { name: 'Verified student' })).toBeInTheDocument();
 
-    const cricket = within(list).getByRole('link', { name: /^Riya.*Cricket/ });
+    const cricket = within(requests).getByRole('link', { name: /^Riya.*Cricket/ });
+    expect(cricket).toHaveTextContent('Wants to join');
     expect(cricket).toHaveTextContent('Riya');
     expect(cricket).toHaveTextContent('Need 3');
     expect(cricket).toHaveTextContent('Can I join? I bowl medium pace.');

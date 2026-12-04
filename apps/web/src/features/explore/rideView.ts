@@ -53,6 +53,8 @@ export function canLeaveRide(
  */
 export const nextHostName = (r: Pick<Ride, 'members'>): string | null => r.members.find((m) => !m.isOrganizer)?.name ?? null;
 
+/** A ride's page (`/rides/:id`). */
+export const ridePath = (rideId: string) => `/rides/${encodeURIComponent(rideId)}`;
 /** The group chat of a ride (`/rides/:id/chat`). Members only: the host and accepted riders. */
 export const rideChatPath = (rideId: string) => `/rides/${encodeURIComponent(rideId)}/chat`;
 

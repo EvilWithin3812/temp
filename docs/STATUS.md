@@ -4,6 +4,13 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-04 (Plans holds group chats, Messages holds people; committed locally, not pushed)**
+- Done: merged `main` (PR #14) into `ansh`. Plans rows open the ride or game page and have a chat
+  button for its group chat (unread count). Messages is one-to-one DMs only: Requests on top, then
+  Chats. Plans | Messages shows each tab's unread. Decision 35. Front end only, no API change.
+- Notes for Nitesh: your group chat and DM screens are unchanged; only where they're listed moved.
+  `rideChat/view.ts` and `matchChat/view.ts` `chatPreview` are now unused outside their tests.
+
 **2026-12-03 (notifications, profile pages, nav pill; built, not pushed)**
 - Done: the bell has 13 kinds (TECH.md decision 30, migration `016`): replies, every upvote, poll
   ended, DM messages, ride and game requests/answers, Lost & Found claims. Never says who, never for

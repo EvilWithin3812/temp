@@ -15,7 +15,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     the labels back. It never hides (Apple's tab bar guidance). No animation with Reduce Motion.
   - **+** opens a Create menu: Post (includes polls), Ride, Sell, Lost / Found, Find players.
   - Notifications drop down from the Feed bell.
-  - Chats are private one-to-one DMs, plus one group chat per ride and per game for the people in it, under Plans → Messages.
+  - Chats are private one-to-one DMs, under Plans → Messages, plus one group chat per ride and per game for the people in it, opened from that ride or game in Plans.
 - **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
   - Welcome copy: "Currently for Bennett accounts only", and three promises: Anonymous by
     default · Not even we can see who posted · Every student is verified.
@@ -78,7 +78,12 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     Table tennis, Lawn tennis, Padel, Squash, Pickleball, Swimming, Pool), when, total players,
     players already in, and "Need N".
 - **Plans:** a dark Next-up card with a countdown, and a Later list: the rides and matches I own
-  or was accepted into. A Messages tab lists every DM and ride or game group chat with unread badges.
+  or was accepted into, each with a car or ball icon and my part in it ("You host", "You're in").
+  A row opens the ride or game page; its round chat button opens its group chat, with an unread count.
+  Group chats live here, with their plan.
+- **Messages:** people only, one-to-one DMs. **Requests** waiting for my answer ("Wants a seat",
+  "Wants to join") come first, then **Chats** (Buy & Sell, Lost & Found, chats with a host). The
+  Plans | Messages switch shows each tab's own unread count.
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
   Members see **Open group chat** and **Leave ride**.
   - Host: **Remove** next to each rider; leaving says who becomes host (or that the ride will be cancelled).

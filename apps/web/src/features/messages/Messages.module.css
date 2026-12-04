@@ -1,4 +1,7 @@
-.list { background: var(--card); border-radius: var(--radius-card-lg); padding: 4px 0; list-style: none; margin: 24px 0 0; }
+.list { background: var(--card); border-radius: var(--radius-card-lg); padding: 4px 0; list-style: none; margin: 0; }
+.sectionLabel { margin: 28px 0 12px; padding: 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+/* "Wants a seat" on a request waiting for my answer */
+.askTag { flex: none; font-size: 13px; font-weight: 600; color: var(--cobalt-text); }
 .row + .row { border-top: 1px solid var(--hairline-soft); }
 .link { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 14px 16px 14px 16px; }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -15,12 +18,3 @@
   font-size: 10px; font-weight: 700; letter-spacing: 0.06em; display: inline-flex; align-items: center;
 }
 .needTag { flex: none; font-size: 12px; font-weight: 600; color: var(--cobalt-text); }
-/* A ride group chat row: a car in place of the avatar, and a "Group" tag. */
-.groupIcon {
-  flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.groupTag {
-  flex: none; height: 18px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--cobalt-soft); color: var(--cobalt-text);
-  font-size: 11px; font-weight: 600; display: inline-flex; align-items: center;
-}
