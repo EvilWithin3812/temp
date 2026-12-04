@@ -109,7 +109,7 @@ export function DmScreen() {
 
       <footer className={s.composer}>
         {c?.subject.kind === 'listing' && (
-          <p className={s.note}>Meet on campus and pay in person. Circle never handles payments.</p>
+          <p className={s.note}>Meet on campus and pay in person. Cirxle never handles payments.</p>
         )}
         {readOnly ? (
           <p className={s.readOnly}>{readOnly}</p>

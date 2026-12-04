@@ -99,7 +99,7 @@ describe('DM screen', () => {
     expect(strip).toHaveTextContent('₹350');
     expect(strip).toHaveTextContent('Selling');
     expect(within(strip).queryByText('SOLD')).not.toBeInTheDocument();
-    expect(screen.getByText('Meet on campus and pay in person. Circle never handles payments.')).toBeInTheDocument();
+    expect(screen.getByText('Meet on campus and pay in person. Cirxle never handles payments.')).toBeInTheDocument();
 
     const log = screen.getByRole('log', { name: 'Messages' });
     expect(await within(log).findByText('Could I pick it up from B-block tonight?')).toBeInTheDocument();

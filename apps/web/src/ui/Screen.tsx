@@ -19,8 +19,8 @@ export function TopBar({ left, title, right }: { left?: ReactNode; title?: React
 
 export function Logo() {
   return (
-    <span className={s.logo} aria-label="circle">
-      circle<span className={s.logoDot}>.</span>
+    <span className={s.logo} aria-label="cirxle">
+      cirxle<span className={s.logoDot}>.</span>
     </span>
   );
 }

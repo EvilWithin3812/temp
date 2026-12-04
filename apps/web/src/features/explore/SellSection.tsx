@@ -85,7 +85,7 @@ export function SellSection() {
           ))}
         </ul>
       </ListState>
-      <p className={s.footNote}>Meet on campus and pay in person. Bennett Circle doesn't handle payments or delivery.</p>
+      <p className={s.footNote}>Meet on campus and pay in person. Bennett Cirxle doesn't handle payments or delivery.</p>
       <MarkSoldSheet listing={confirmSold} onClose={() => setConfirmSold(null)} />
     </>
   );

@@ -41,7 +41,7 @@ describe('Sports DM: organizer', () => {
     expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     expect(screen.queryByRole('img', { name: 'Verified student' })).not.toBeInTheDocument();
     // The Buy & Sell payment note doesn't belong in a match DM.
-    expect(screen.queryByText(/Circle never handles payments/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cirxle never handles payments/)).not.toBeInTheDocument();
   });
 });
 

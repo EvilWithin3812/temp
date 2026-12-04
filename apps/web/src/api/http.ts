@@ -77,7 +77,7 @@ async function send(url: string, init: { method: string; headers?: Record<string
       headers: { ...init.headers, ...(devUser ? { 'X-Dev-User': devUser } : {}) },
     });
   } catch {
-    throw new ApiError('unavailable', "Couldn't reach Circle.");
+    throw new ApiError('unavailable', "Couldn't reach Cirxle.");
   }
   if (!res.ok) {
     const error = ((await readJson(res)) as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;

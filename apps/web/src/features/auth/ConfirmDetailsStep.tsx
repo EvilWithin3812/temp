@@ -77,7 +77,7 @@ export function ConfirmDetailsStep({ details, entering, error, onConfirm }: Conf
       {error && <span role="alert" className={s.error}>{error}</span>}
       <span className={s.grow} />
       <Button type="submit" block className={s.cta} disabled={missing !== null || entering}>
-        {entering ? 'Entering…' : (missing ?? 'Enter Circle')}
+        {entering ? 'Entering…' : (missing ?? 'Enter Cirxle')}
       </Button>    </form>
   );
 }

@@ -80,7 +80,7 @@ describe('Ride DM: owner', () => {
     expect(document.body.textContent).not.toMatch(ENROLLMENT);
     expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     expect(screen.queryByRole('img', { name: 'Verified student' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Circle never handles payments/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cirxle never handles payments/)).not.toBeInTheDocument();
   });
 });
 

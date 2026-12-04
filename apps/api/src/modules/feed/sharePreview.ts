@@ -12,7 +12,7 @@ import type { PostPreview } from './types';
  * or invalid id gets the same generic card, so the page never tells whether an id existed.
  */
 
-export const SITE_NAME = 'Bennett Circle';
+export const SITE_NAME = 'Bennett Cirxle';
 /** Characters of post text in the description (before the "…"). */
 export const PREVIEW_TEXT_MAX = 100;
 /** Crawlers and CloudFront may keep a preview 5 minutes, so a removed post's card is gone soon after. */
@@ -87,7 +87,7 @@ export function sharePage({ origin, postId, preview }: SharePageInput): SharePag
 <script>${script}</script>
 </head>
 <body>
-<p><a href="${e(target)}">Open this post in Circle</a></p>
+<p><a href="${e(target)}">Open this post in Cirxle</a></p>
 </body>
 </html>
 `;

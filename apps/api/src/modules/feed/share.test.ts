@@ -123,18 +123,18 @@ describe('GET /p/:postId', () => {
     expect(res.headers['cache-control']).toBe(SHARE_CACHE_CONTROL);
     expect(res.headers['cache-control']).toBe('public, max-age=300');
     expect(res.headers['content-security-policy']).toMatch(/^default-src 'none'; script-src 'sha256-/);
-    expect(res.text).toContain('<title>Confession · Bennett Circle</title>');
-    expect(meta(res.text, 'og:title')).toBe('Confession · Bennett Circle');
+    expect(res.text).toContain('<title>Confession · Bennett Cirxle</title>');
+    expect(meta(res.text, 'og:title')).toBe('Confession · Bennett Cirxle');
     expect(meta(res.text, 'og:description')).toBe('I ate in the library');
     expect(meta(res.text, 'og:image')).toBe(`${PUBLIC_ORIGIN}${first.url}`);
     expect(meta(res.text, 'twitter:card')).toBe('summary_large_image');
-    expect(meta(res.text, 'og:site_name')).toBe('Bennett Circle');
+    expect(meta(res.text, 'og:site_name')).toBe('Bennett Cirxle');
     expect(meta(res.text, 'og:type')).toBe('article');
     expect(meta(res.text, 'og:url')).toBe(`${PUBLIC_ORIGIN}/p/${id}`);
     expect(meta(res.text, 'robots')).toBe('noindex, nofollow');
     expect(res.text).toContain(`location.replace("/post/${id}")`);
     expect(res.text).not.toContain('http-equiv="refresh"');
-    expect(res.text).toContain(`<a href="/post/${id}">Open this post in Circle</a>`);
+    expect(res.text).toContain(`<a href="/post/${id}">Open this post in Cirxle</a>`);
     expect(res.text).not.toContain(second.url);
     expectNothingAboutTheAuthorOrActivity(res.text);
   });
@@ -152,7 +152,7 @@ describe('GET /p/:postId', () => {
   it('a text-only post gets the logo card (absolute) and a small card', async () => {
     const id = await createPost(KABIR, { flair: 'rant' });
     const res = await page(id);
-    expect(meta(res.text, 'og:title')).toBe('Rant · Bennett Circle');
+    expect(meta(res.text, 'og:title')).toBe('Rant · Bennett Cirxle');
     expect(meta(res.text, 'og:image')).toBe(`${PUBLIC_ORIGIN}${LOGO_CARD_PATH}`);
     expect(meta(res.text, 'og:image')).toMatch(/^https?:\/\//);
     expect(meta(res.text, 'twitter:card')).toBe('summary');
@@ -200,8 +200,8 @@ describe('GET /p/:postId', () => {
     for (const res of [removed, unknown]) {
       expect(res.status).toBe(200);
       expect(res.headers['cache-control']).toBe(SHARE_CACHE_CONTROL);
-      expect(res.text).toContain('<title>Bennett Circle</title>');
-      expect(meta(res.text, 'og:title')).toBe('Bennett Circle');
+      expect(res.text).toContain('<title>Bennett Cirxle</title>');
+      expect(meta(res.text, 'og:title')).toBe('Bennett Cirxle');
       expect(meta(res.text, 'og:description')).toBe('This post is no longer available.');
       expect(meta(res.text, 'og:image')).toBe(`${PUBLIC_ORIGIN}/og-card.png`);
       expect(meta(res.text, 'twitter:card')).toBe('summary');
