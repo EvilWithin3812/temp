@@ -33,7 +33,7 @@ describe('Sign in', () => {
     await user.click(within(how).getByRole('button', { name: 'Got it' }));
 
     await user.click(screen.getByRole('button', { name: 'Continue with Microsoft' }));
-    const picker = screen.getByRole('dialog', { name: 'Pick an account' });
+    const picker = await screen.findByRole('dialog', { name: 'Pick an account' });
     expect(within(picker).getByText('Microsoft sign-in · test accounts')).toBeInTheDocument();
     await user.click(within(picker).getByRole('button', { name: /e23bbau0107@bennett\.edu\.in/ }));
 
@@ -59,7 +59,7 @@ describe('Sign in', () => {
     await user.click(await screen.findByRole('button', { name: 'Continue with Microsoft' }));
     await user.click(screen.getByRole('button', { name: /kabir\.m@outlook\.com/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent("That's a personal account. Use your @bennett.edu.in account to join.");
-    expect(screen.getByRole('dialog', { name: 'Pick an account' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Pick an account' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Check your details/ })).not.toBeInTheDocument();
   });
 

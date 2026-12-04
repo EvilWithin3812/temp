@@ -1,13 +1,23 @@
+import { lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { IconButton, Logo } from '../ui';
 import { ConfirmDetailsStep } from '../features/auth/ConfirmDetailsStep';
-import { MicrosoftPicker } from '../features/auth/MicrosoftPicker';
 import { parseNotice } from '../features/auth/notice';
 import { isPickerOpen, stepOf } from '../features/auth/signInMachine';
 import { useSignInFlow } from '../features/auth/useSignInFlow';
 import { WelcomeStep } from '../features/auth/WelcomeStep';
 import { TestingAs } from '../features/me/TestingAs';
 import s from '../features/auth/SignIn.module.css';
+
+/**
+ * The simulated Microsoft account picker exists only for the in-browser mock (no VITE_API_URL): the
+ * live build sends people to Microsoft's own page, and this condition is folded at build time, so
+ * the live build never contains the picker or its sample accounts.
+ */
+const MicrosoftPicker =
+  import.meta.env.VITE_API_URL && import.meta.env.VITE_USE_MOCKS !== 'true'
+    ? null
+    : lazy(() => import('../features/auth/MicrosoftPicker').then((m) => ({ default: m.MicrosoftPicker })));
 
 /**
  * Sign in: welcome → Continue with Microsoft → check your details → feed.
@@ -48,8 +58,10 @@ export function SignInScreen() {
         />
       )}
 
-      {isPickerOpen(state) && (
-        <MicrosoftPicker state={state} onPick={(account) => void flow.pickAccount(account)} onClose={flow.closePicker} />
+      {isPickerOpen(state) && MicrosoftPicker && (
+        <Suspense fallback={null}>
+          <MicrosoftPicker state={state} onPick={(account) => void flow.pickAccount(account)} onClose={flow.closePicker} />
+        </Suspense>
       )}
     </div>
   );
