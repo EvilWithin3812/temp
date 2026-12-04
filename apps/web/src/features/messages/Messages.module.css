@@ -18,3 +18,15 @@
   font-size: 10px; font-weight: 700; letter-spacing: 0.06em; display: inline-flex; align-items: center;
 }
 .needTag { flex: none; font-size: 12px; font-weight: 600; color: var(--cobalt-text); }
+/* Swipe a chat left to reveal Delete (scroll snap: no gesture code, works with touch, trackpad and Tab). */
+.swipe {
+  display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.swipe::-webkit-scrollbar { display: none; }
+.swipe > .link { flex: 0 0 100%; min-width: 0; max-width: 100%; scroll-snap-align: start; }
+.deleteAction {
+  flex: 0 0 96px; scroll-snap-align: end; background: var(--danger); color: #fff;
+  font-size: 15px; font-weight: 600;
+}
+.list { overflow: hidden; }

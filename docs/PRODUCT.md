@@ -81,7 +81,9 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   or was accepted into, each with a car or ball icon and my part in it ("You host", "You're in").
   A row opens the ride or game page; its round chat button opens its group chat, with an unread count.
   Group chats live here, with their plan.
-- **Messages:** people only, one-to-one DMs. **Requests** waiting for my answer ("Wants a seat",
+- **Messages:** people only, one-to-one DMs. Swipe a chat left → **Delete** → confirm: it's removed
+  for you only (the other person keeps it, and it comes back if they write again), with Undo. A
+  request waiting for your answer can't be deleted; answer it first. **Requests** waiting for my answer ("Wants a seat",
   "Wants to join") come first, then **Chats** (Buy & Sell, Lost & Found, chats with a host). The
   Plans | Messages switch shows each tab's own unread count.
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").

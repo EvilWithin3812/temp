@@ -147,11 +147,29 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
     async listOverviews(authorId) {
       const { rows } = await pool.query<OverviewRow>(
         `${OVERVIEW_SQL}
-         WHERE c.starter_author_id = $1 OR c.owner_author_id = $1
+         WHERE (c.starter_author_id = $1 OR c.owner_author_id = $1)
+           AND NOT EXISTS (
+             SELECT 1 FROM content.dm_hidden h
+             WHERE h.conversation_id = c.id AND h.author_id = $1
+               AND NOT EXISTS (
+                 SELECT 1 FROM content.dm_messages m
+                 WHERE m.conversation_id = c.id AND m.sender_author_id <> $1 AND m.sent_at > h.hidden_at
+               )
+           )
          ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id`,
         [authorId],
       );
       return rows.map(toOverview);
+    },
+    async hide(conversationId, authorId, at) {
+      await pool.query(
+        `INSERT INTO content.dm_hidden (conversation_id, author_id, hidden_at) VALUES ($1, $2, $3)
+         ON CONFLICT (conversation_id, author_id) DO UPDATE SET hidden_at = EXCLUDED.hidden_at`,
+        [conversationId, authorId, at],
+      );
+    },
+    async unhide(conversationId, authorId) {
+      await pool.query('DELETE FROM content.dm_hidden WHERE conversation_id = $1 AND author_id = $2', [conversationId, authorId]);
     },
     async getOverview(conversationId, authorId) {
       const { rows } = await pool.query<OverviewRow>(`${OVERVIEW_SQL} WHERE c.id = $2`, [authorId, conversationId]);

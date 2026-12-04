@@ -4,6 +4,13 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-05 (delete a chat for me; chat clean-up phase 1 of 2; committed locally, not pushed)**
+- Done: swipe a chat in Messages → Delete → confirm → Undo toast. Only for me (`dm_hidden`,
+  migration `021`); comes back if the other person writes. Not for waiting requests. Decision 44.
+  Toasts can now carry a button (`toast(message, { label, onClick })`).
+- Next: phase 2, chats erased 24 h after rides / games and 3 days after listings / Lost & Found
+  (`.claude/plan-chat-cleanup.md`). Tell Nitesh: touches chat, rides, sports, market, lostfound.
+
 **2026-12-04 (sharing phase 4: rides, games, listings, Lost & Found; committed locally, not pushed)**
 - Done: Share on ride and game pages, listing cards and Lost & Found pages. Links `/s/<kind>/<id>`,
   previews from each module's `linkPreview` (never a person; Lost & Found never shows its photo or

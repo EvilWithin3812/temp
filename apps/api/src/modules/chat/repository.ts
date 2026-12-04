@@ -16,13 +16,23 @@ export interface ChatRepository {
   listByStarter(starterAuthorId: string, kind: SubjectKind): Promise<ConversationRecord[]>;
   /** Creates the (subject, starter, owner) conversation, or returns the existing one (safe under races). */
   getOrCreate(c: NewConversation): Promise<ConversationRecord>;
-  /** Conversations the author takes part in, latest activity (last message, else creation) first. */
+  /**
+   * Conversations the author takes part in, latest activity (last message, else creation) first.
+   * Leaves out ones the author hid, unless the other person wrote after they hid it.
+   */
   listOverviews(authorId: string): Promise<ConversationOverview[]>;
   getOverview(conversationId: string, authorId: string): Promise<ConversationOverview | null>;
   /** Oldest first. */
   listMessages(conversationId: string): Promise<MessageRecord[]>;
   /** Stores the message and bumps the conversation's `lastMessageAt`. */
   insertMessage(m: NewMessage): Promise<MessageRecord>;
+  /**
+   * Delete a chat for me: the author's list leaves it out until the other person writes after `at`.
+   * Hiding again moves `at` forward.
+   */
+  hide(conversationId: string, authorId: string, at: Date): Promise<void>;
+  /** Undo a hide. */
+  unhide(conversationId: string, authorId: string): Promise<void>;
   /** Moves the author's read cursor forward to `at` (never backwards). */
   advanceReadCursor(conversationId: string, authorId: string, at: Date): Promise<void>;
 }

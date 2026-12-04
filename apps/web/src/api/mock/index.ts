@@ -175,6 +175,8 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return db.me;
   };
   const id = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+  /** Chats I deleted (for me only): conversation id → when. */
+  const hiddenAt = new Map<string, string>();
   /**
    * A named author as others see them (same rule as the backend's `namedAuthor`): first name, plus
    * course and year when shown (my own switches on You; the seeded people show both).
@@ -1078,8 +1080,28 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     messages: {
       list: async () => {
         requireMe();
-        const mine = db.conversations.filter((c) => c.starterId === ME_AUTHOR_ID || c.ownerId === ME_AUTHOR_ID).map(toConversation);
+        // Same rule as the backend: a chat I deleted stays out until the other person writes after that.
+        const shown = (c: (typeof db.conversations)[number]) => {
+          const at = hiddenAt.get(c.id);
+          return !at || dmsOf(c.id).some((m) => m.senderId !== ME_AUTHOR_ID && m.sentAt > at);
+        };
+        const mine = db.conversations.filter((c) => (c.starterId === ME_AUTHOR_ID || c.ownerId === ME_AUTHOR_ID) && shown(c)).map(toConversation);
         return wait(mine.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+      },
+      hide: async (conversationId) => {
+        requireMe();
+        const row = findConversation(conversationId);
+        const c = toConversation(row);
+        const waiting = (c.subject.kind === 'ride' || c.subject.kind === 'match') && c.role === 'organizer' && c.subject.request?.status === 'requested';
+        if (waiting) return fail('conflict', 'Accept or decline the request first.');
+        hiddenAt.set(row.id, now().toISOString());
+        row.readCount[ME_AUTHOR_ID] = dmsOf(row.id).length;
+        return wait(undefined);
+      },
+      restore: async (conversationId) => {
+        requireMe();
+        hiddenAt.delete(findConversation(conversationId).id);
+        return wait(undefined);
       },
       get: async (conversationId) => wait(toConversation(findConversation(conversationId))),
       messages: async (conversationId) => {

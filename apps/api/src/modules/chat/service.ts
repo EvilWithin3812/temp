@@ -48,6 +48,14 @@ export interface ChatService {
   messages(viewer: Viewer, conversationId: string): Promise<DmMessage[]>;
   /** 409 when the conversation can't be written in any more (`canReply` false). */
   send(viewer: Viewer, conversationId: string, text: string): Promise<DmMessage>;
+  /**
+   * Delete a chat for me (decision 44): it leaves my list (and counts as read); the other person
+   * keeps everything, and it comes back when they write again. 404 for non-participants; 409 for a
+   * seat or join request still waiting for my answer (answer it first).
+   */
+  hide(viewer: Viewer, conversationId: string): Promise<void>;
+  /** Undo `hide`. 404 for non-participants. */
+  restore(viewer: Viewer, conversationId: string): Promise<void>;
 }
 
 export interface ChatServiceDeps {
@@ -252,6 +260,24 @@ export function createChatService({
       const conversations = await Promise.all(overviews.map((o) => toConversation(viewer, o)));
       await stats.count('open.dms');
       return conversations;
+    },
+
+    async hide(viewer, conversationId) {
+      const c = await participantConversation(viewer, conversationId);
+      if (c.ownerAuthorId === viewer.authorId && (c.subject.kind === 'ride' || c.subject.kind === 'match')) {
+        const subject = await subjectOf(c);
+        if ((subject.kind === 'ride' || subject.kind === 'match') && subject.request?.status === 'requested') {
+          throw new AppError('conflict', 'Accept or decline the request first.');
+        }
+      }
+      const at = now();
+      await repo.hide(c.id, viewer.authorId, at);
+      await repo.advanceReadCursor(c.id, viewer.authorId, at);
+    },
+
+    async restore(viewer, conversationId) {
+      const c = await participantConversation(viewer, conversationId);
+      await repo.unhide(c.id, viewer.authorId);
     },
 
     async get(viewer, conversationId) {

@@ -6,6 +6,7 @@ export function createMemoryChatRepository(): ChatRepository {
   const conversations = new Map<string, ConversationRecord>();
   const messages: MessageRecord[] = []; // insertion order = send order
   const reads = new Map<string, Date>(); // `${conversationId}:${authorId}` → last_read_at
+  const hidden = new Map<string, Date>(); // `${conversationId}:${authorId}` → hidden_at
 
   const copyC = (c: ConversationRecord): ConversationRecord => ({ ...c, subject: { ...c.subject } });
   const copyM = (m: MessageRecord): MessageRecord => ({ ...m });
@@ -50,8 +51,12 @@ export function createMemoryChatRepository(): ChatRepository {
       return copyC(c);
     },
     async listOverviews(authorId) {
+      const shown = (c: ConversationRecord) => {
+        const at = hidden.get(`${c.id}:${authorId}`);
+        return !at || messages.some((m) => m.conversationId === c.id && m.senderAuthorId !== authorId && m.sentAt > at);
+      };
       return [...conversations.values()]
-        .filter((c) => c.starterAuthorId === authorId || c.ownerAuthorId === authorId)
+        .filter((c) => (c.starterAuthorId === authorId || c.ownerAuthorId === authorId) && shown(c))
         .sort((a, b) => activity(b) - activity(a))
         .map((c) => overview(c, authorId));
     },
@@ -69,6 +74,12 @@ export function createMemoryChatRepository(): ChatRepository {
       messages.push(m);
       c.lastMessageAt = n.sentAt;
       return copyM(m);
+    },
+    async hide(conversationId, authorId, at) {
+      hidden.set(`${conversationId}:${authorId}`, at);
+    },
+    async unhide(conversationId, authorId) {
+      hidden.delete(`${conversationId}:${authorId}`);
     },
     async advanceReadCursor(conversationId, authorId, at) {
       const key = `${conversationId}:${authorId}`;

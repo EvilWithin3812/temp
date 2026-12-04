@@ -8,3 +8,10 @@
   animation: pop 200ms var(--ease);
 }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* "Undo" and the like: the toast takes taps only where its button is. */
+.toast:has(.action) { display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 18px; pointer-events: auto; }
+.action {
+  position: relative; min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 14px; font-weight: 600;
+}
+.action::before { content: ''; position: absolute; inset: -4px 0; } /* 44px touch target */

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Conversation } from '@circle/shared';
 import { Avatar, CountBadge, EmptyState, VerifiedCheck } from '../../ui';
@@ -6,6 +7,8 @@ import { timeAgo } from '../../lib/format';
 import { needLabel } from '../explore/matchView';
 import { isRideFull } from '../explore/rideView';
 import { closedTag } from '../lostfound/view';
+import { ConfirmSheet } from '../groupChat/ConfirmSheet';
+import { useHideConversation } from './hooks';
 import { useInbox } from './inbox';
 import { previewOf, subjectLine } from './view';
 import s from './Messages.module.css';
@@ -32,16 +35,43 @@ export function ConversationList() {
 }
 
 function Section({ title, listLabel, items, request = false }: { title: string; listLabel: string; items: Conversation[]; request?: boolean }) {
+  const hide = useHideConversation();
+  const [confirming, setConfirming] = useState<Conversation | null>(null);
   return (
     <section>
       <h2 className={s.sectionLabel}>{title}</h2>
       <ul className={s.list} aria-label={listLabel}>
         {items.map((c) => (
           <li key={c.id} className={cx(s.row, c.unread > 0 && s.unread)}>
-            <DmRow c={c} request={request} />
+            {request ? (
+              // A request waiting for my answer: accept or decline it first (no Delete).
+              <DmRow c={c} request />
+            ) : (
+              // Swipe left for Delete (also reachable with Tab: focusing it scrolls it into view).
+              <div className={s.swipe}>
+                <DmRow c={c} request={false} />
+                <button type="button" className={s.deleteAction} aria-label={`Delete chat with ${c.other.name}`} onClick={() => setConfirming(c)}>
+                  Delete
+                </button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
+      {confirming && (
+        <ConfirmSheet
+          title="Delete this chat?"
+          text={`It's removed for you only. ${confirming.other.anonymous ? 'The poster' : confirming.other.name} still has it, and it comes back if they write again.`}
+          confirmLabel="Delete chat"
+          cancelLabel="Keep"
+          pending={false}
+          onConfirm={() => {
+            hide.mutate(confirming.id);
+            setConfirming(null);
+          }}
+          onClose={() => setConfirming(null)}
+        />
+      )}
     </section>
   );
 }

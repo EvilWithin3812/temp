@@ -229,6 +229,8 @@ export function createHttpApi(baseUrl: string): CircleApi {
       get: (conversationId) => request('GET', `/messages/${id(conversationId)}`, conversation),
       messages: (conversationId) => request('GET', `/messages/${id(conversationId)}/messages`, arrayOf(dmMessage)),
       send: (conversationId, text) => request('POST', `/messages/${id(conversationId)}/messages`, dmMessage, { text }),
+      hide: (conversationId) => request('DELETE', `/messages/${id(conversationId)}`, ignored),
+      restore: (conversationId) => request('POST', `/messages/${id(conversationId)}/restore`, ignored),
     },
     sports: {
       list: () => request('GET', '/sports/matches', arrayOf(match)),
