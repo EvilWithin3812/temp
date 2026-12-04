@@ -5,6 +5,7 @@ import { createMemoryObjectStore } from '../modules/media';
 import { createLogger } from '../log';
 import { DEV_ACCOUNTS } from '../modules/accounts';
 import { seedDev, DEV_LISTINGS, DEV_LOST_ITEMS, DEV_MATCHES, DEV_POSTS, DEV_RIDES, istTime } from './devSeed';
+import { namedAs } from '../testing/authors';
 
 describe('dev seed', () => {
   it('is idempotent', async () => {
@@ -86,7 +87,7 @@ describe('dev seed', () => {
     const { posts } = await services.feed.list(kabir, { sort: 'hot' });
     expect(posts).toHaveLength(DEV_POSTS.length);
     expect(posts[0]).toMatchObject({ flair: 'food', upvotes: 3, upvotedByMe: true, author: { kind: 'anonymous' } });
-    expect(posts.find((p) => p.flair === 'event')?.author).toEqual({ kind: 'enrollment', enrollment: 'E22CSEU0451' });
+    expect(posts.find((p) => p.flair === 'event')?.author).toEqual(namedAs('E22CSEU0451'));
     expect(posts.filter((p) => p.isMine)).toHaveLength(1);
 
     const poll = posts.find((p) => p.poll)?.poll;
@@ -103,7 +104,7 @@ describe('dev seed', () => {
     expect(byText('Thanks!')).toMatchObject({ author: { kind: 'anonymous' }, isOp: true, parentId: first.id });
     // A reply to a reply stays under the first-level reply.
     expect(byText('Reading room closes')).toMatchObject({
-      author: { kind: 'enrollment', enrollment: 'E21ECEU0213' },
+      author: namedAs('E21ECEU0213'),
       parentId: first.id,
       replyingTo: { author: { kind: 'anonymous' }, isOp: false },
     });

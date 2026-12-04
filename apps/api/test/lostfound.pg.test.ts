@@ -7,6 +7,7 @@ import { seedDev, seedDevAccounts } from '../src/db/devSeed';
 import { createPgLegacyLostPhotoSource, moveLegacyLostPhotos } from '../src/modules/lostfound';
 import { gpsJpeg } from '../src/testing/jpeg';
 import { createHarness, NOW, PUBLIC_ORIGIN, type Harness } from './harness';
+import { namedAs } from '../src/testing/authors';
 
 /** Lost & Found end to end on Postgres (content through circle_content), photos included. */
 let h: Harness;
@@ -132,7 +133,7 @@ describe('Lost & Found on Postgres', () => {
     const items = (await h.get('/api/lost/items').set(as(KABIR))).body as LostItem[];
     const bottle = items.find((i) => i.what === 'Blue steel water bottle');
     if (!bottle) throw new Error('seeded item missing');
-    expect(bottle.author).toEqual({ kind: 'enrollment', enrollment: 'E23MECU0118' });
+    expect(bottle.author).toEqual(namedAs('E23MECU0118'));
     const [a, b] = await Promise.all([
       h.post(`/api/lost/items/${bottle.id}/conversation`).set(as(KABIR)).send({}),
       h.post(`/api/lost/items/${bottle.id}/conversation`).set(as(KABIR)).send({}),

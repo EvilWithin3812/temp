@@ -59,6 +59,27 @@ const BUNDLING: nodejs.BundlingOptions = {
   banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
 };
 
+/**
+ * The API also draws shared-link cards (apps/api/src/http/shareCard.ts, decision 42): its WebAssembly
+ * renderer and the Inter font files go next to the bundle in `share-card/`, where the code looks first.
+ * `inputDir` is the repo root (npm workspaces hoist these packages there).
+ */
+const API_BUNDLING: nodejs.BundlingOptions = {
+  ...BUNDLING,
+  commandHooks: {
+    beforeBundling: () => [],
+    beforeInstall: () => [],
+    afterBundling: (inputDir: string, outputDir: string) => [
+      `mkdir -p "${outputDir}/share-card"`,
+      `cp "${inputDir}/node_modules/@resvg/resvg-wasm/index_bg.wasm" "${outputDir}/share-card/resvg.wasm"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-400-normal.woff" "${outputDir}/share-card/inter-400.woff"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff" "${outputDir}/share-card/inter-600.woff"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-ext-400-normal.woff" "${outputDir}/share-card/inter-ext-400.woff"`,
+      `cp "${inputDir}/node_modules/@fontsource/inter/files/inter-latin-ext-600-normal.woff" "${outputDir}/share-card/inter-ext-600.woff"`,
+    ],
+  },
+};
+
 /** Rewrites SPA routes (last path segment without a `.`) to /index.html. */
 const SPA_REWRITE = `function handler(event) {
   var request = event.request;
@@ -125,7 +146,7 @@ export class AppStack extends Stack {
         STATS_ALARM_PREFIX: ALARM_PREFIX,
         NODE_OPTIONS: '--enable-source-maps',
       },
-      bundling: BUNDLING,
+      bundling: API_BUNDLING,
     });
 
     const parameterArn = (name: string): string =>
@@ -204,15 +225,17 @@ export class AppStack extends Stack {
       customHeaders: { 'x-origin-verify': originSecret },
     });
 
-    // Shared post links (`/p/<id>`): the API's link-preview page, cached by path only for at most
-    // 5 minutes, so chat apps' crawlers rarely reach the Lambda and a removed post's card goes soon.
+    // Shared links (`/p/<id>` posts, `/s/<kind>/<id>` rides, games, listings, Lost & Found): the API's
+    // link-preview pages and cards, cached for at most 5 minutes, so chat apps' crawlers rarely reach
+    // the Lambda and a removed item's card goes soon. The key is the path plus only `v` (the card
+    // URL's content hash), so a changed card is fetched fresh while other query strings can't bust it.
     const sharePreviewCache = new cloudfront.CachePolicy(this, 'SharePreviewCache', {
       minTtl: Duration.seconds(0),
       defaultTtl: Duration.seconds(300),
       maxTtl: Duration.seconds(300),
       cookieBehavior: cloudfront.CacheCookieBehavior.none(),
       headerBehavior: cloudfront.CacheHeaderBehavior.none(),
-      queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList('v'),
       enableAcceptEncodingGzip: true,
       enableAcceptEncodingBrotli: true,
     });
@@ -247,6 +270,14 @@ export class AppStack extends Stack {
         },
         // Public link-preview pages; no SPA rewrite here (the API serves them, then redirects people into the app).
         '/p/*': {
+          origin: apiOrigin,
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: sharePreviewCache,
+          originRequestPolicy: apiOriginRequest,
+        },
+        // Shared rides, games, listings and Lost & Found (`/s/<kind>/<id>`, decision 43): same as /p/*.
+        '/s/*': {
           origin: apiOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
@@ -328,6 +359,12 @@ export class AppStack extends Stack {
         conditions: { StringEquals: { 'cloudwatch:namespace': HEALTH_NAMESPACE } },
       }),
     );
+    // Chats erase themselves once their ride, game, listing or item is over long enough (decision 45):
+    // every hour the API function runs the clean-up with its own services (lambda.ts `chat-cleanup`).
+    new events.Rule(this, 'ChatCleanupSchedule', {
+      schedule: events.Schedule.rate(Duration.hours(1)),
+      targets: [new targets.LambdaFunction(api, { event: events.RuleTargetInput.fromObject({ job: 'chat-cleanup' }) })],
+    });
     new events.Rule(this, 'HealthCheckSchedule', {
       schedule: events.Schedule.rate(Duration.minutes(5)),
       targets: [new targets.LambdaFunction(healthCheck)],

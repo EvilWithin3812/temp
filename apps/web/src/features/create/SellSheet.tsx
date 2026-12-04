@@ -58,7 +58,7 @@ export function SellSheet({ submitting, error, onClose }: CreateSheetProps) {
           submitting={submitting}
           error={error}
           onSubmit={onSubmit}
-          note="Meet on campus, pay in person. We never handle money."
+          note="Meet on campus and pay in person. Cirxle never handles payments."
         />
       }
     >

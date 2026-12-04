@@ -1,6 +1,6 @@
 import type { NotificationKind } from '@circle/shared';
-import { IST_OFFSET_MS } from '../../campusTime';
-import type { ConversationEvent, ConversationNotificationKind, ConversationSubject } from './types';
+import { campusWhen } from '../../campusTime';
+import type { ConversationEvent, ConversationNotificationKind, ConversationSubject, GroupNotificationKind, GroupRef } from './types';
 
 /**
  * Every word the bell shows. A title names what happened, never who: no name, enrollment number,
@@ -9,7 +9,7 @@ import type { ConversationEvent, ConversationNotificationKind, ConversationSubje
  */
 
 /** Kinds about a post or reply: they link to `/post/:postId`. */
-export type PostNotificationKind = Exclude<NotificationKind, ConversationNotificationKind>;
+export type PostNotificationKind = Exclude<NotificationKind, ConversationNotificationKind | GroupNotificationKind>;
 
 export const POST_TITLES: Readonly<Record<PostNotificationKind, string>> = {
   reply_to_post: 'New reply on your post',
@@ -47,17 +47,7 @@ export function bodyOf(text: string): string {
   return chars.length > BODY_MAX ? `${chars.slice(0, BODY_MAX).join('')}…` : text;
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** Campus time (IST), e.g. "Mon 2 Nov, 3:30 pm". */
-export function campusWhen(at: Date): string {
-  const t = new Date(at.getTime() + IST_OFFSET_MS);
-  const h = t.getUTCHours();
-  const minutes = String(t.getUTCMinutes()).padStart(2, '0');
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${WEEKDAYS[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}, ${hour12}:${minutes} ${h < 12 ? 'am' : 'pm'}`;
-}
+export { campusWhen };
 
 /** The subject's name: what the body of a DM-linked item says. */
 export function subjectLine(s: ConversationSubject): string {
@@ -77,4 +67,19 @@ export function subjectLine(s: ConversationSubject): string {
 export function conversationTitle(kind: ConversationEvent['kind'], subject: ConversationSubject): string {
   if (kind === 'lost_claim') return subject.kind === 'lost' ? LOST_CLAIM_TITLES[subject.itemKind] : LOST_CLAIM_TITLES.found;
   return CONVERSATION_TITLES[kind];
+}
+
+/**
+ * A message item's title, from how many messages it stands for: "New message" / "3 new messages"
+ * (DMs), "New message in a group chat" / "3 new messages in a group chat" (rides and games).
+ */
+export function messageTitle(kind: 'dm_message' | 'group_message', count: number): string {
+  const what = count > 1 ? `${count} new messages` : 'New message';
+  return kind === 'group_message' ? `${what} in a group chat` : what;
+}
+
+/** "The ride you're in has a new host" / "You're now the host of a ride", and the game twins. */
+export function newHostTitle(group: GroupRef['kind'], isNewHost: boolean): string {
+  if (group === 'ride') return isNewHost ? "You're now the host of a ride" : "The ride you're in has a new host";
+  return isNewHost ? "You're now organizing a game" : "The game you're in has a new organizer";
 }

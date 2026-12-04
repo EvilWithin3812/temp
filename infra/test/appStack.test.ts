@@ -240,11 +240,11 @@ describe('AppStack', () => {
     });
   });
 
-  it('sends shared post links (/p/*) to the API origin: GET/HEAD, https, secret header, no SPA rewrite', () => {
+  it.each(['/p/*', '/s/*'])('sends shared links (%s) to the API origin: GET/HEAD, https, secret header, no SPA rewrite', (path) => {
     const dist = only(template, 'AWS::CloudFront::Distribution');
     const config = dist.Properties.DistributionConfig as Record<string, unknown>;
     const behaviors = config.CacheBehaviors as Record<string, unknown>[];
-    const share = behaviors.find((b) => b.PathPattern === '/p/*')!;
+    const share = behaviors.find((b) => b.PathPattern === path)!;
     const apiBehavior = behaviors.find((b) => b.PathPattern === '/api/*')!;
     expect(share).toMatchObject({
       AllowedMethods: ['GET', 'HEAD'],
@@ -263,10 +263,11 @@ describe('AppStack', () => {
     expect(origins).toHaveLength(1);
   });
 
-  it('caches shared post pages by path only, for at most 5 minutes', () => {
+  it('caches shared links (/p and /s) by path and the card hash `v` only, for at most 5 minutes', () => {
     const dist = only(template, 'AWS::CloudFront::Distribution');
     const behaviors = (dist.Properties.DistributionConfig as Record<string, unknown>).CacheBehaviors as Record<string, unknown>[];
     const share = behaviors.find((b) => b.PathPattern === '/p/*')!;
+    expect(behaviors.find((b) => b.PathPattern === '/s/*')!.CachePolicyId).toEqual(share.CachePolicyId);
     const policies = template.findResources('AWS::CloudFront::CachePolicy');
     const [logicalId, policy] = Object.entries(policies).find(([id]) => JSON.stringify(share.CachePolicyId).includes(id))! as [
       string,
@@ -280,7 +281,7 @@ describe('AppStack', () => {
       ParametersInCacheKeyAndForwardedToOrigin: {
         CookiesConfig: { CookieBehavior: 'none' },
         HeadersConfig: { HeaderBehavior: 'none' },
-        QueryStringsConfig: { QueryStringBehavior: 'none' },
+        QueryStringsConfig: { QueryStringBehavior: 'whitelist', QueryStrings: ['v'] },
       },
     });
   });
@@ -456,5 +457,14 @@ describe('AppStack', () => {
       expect(rules).toHaveLength(1);
       return rules[0]!;
     }
+  });
+
+  it('runs the chat clean-up on the API function every hour', () => {
+    const rules = Object.values(template.findResources('AWS::Events::Rule')) as Resource[];
+    const cleanup = rules.find((r) => JSON.stringify(r).includes('chat-cleanup'))!;
+    expect(cleanup.Properties.ScheduleExpression).toBe('rate(1 hour)');
+    const target = (cleanup.Properties.Targets as Array<Record<string, unknown>>)[0]!;
+    expect(JSON.parse(target.Input as string)).toEqual({ job: 'chat-cleanup' });
+    expect(JSON.stringify(target.Arn)).toContain('Api');
   });
 });

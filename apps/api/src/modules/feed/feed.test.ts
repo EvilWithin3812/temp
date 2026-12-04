@@ -16,6 +16,7 @@ import { AARAV, createHarness, KABIR, MEERA, RIYA, type Harness } from '../../te
 import type { Viewer } from '../auth';
 import { createMemoryFeedRepository } from './memoryRepository';
 import { createFeedService, type FeedService } from './service';
+import { namedAs } from '../../testing/authors';
 
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 const MINUTE = 60 * 1000;
@@ -66,7 +67,7 @@ describe('feed service', () => {
     expect(anon).not.toHaveProperty('poll');
     expect(anon).not.toHaveProperty('imageLabel');
     const named = await feed.create(kabir, input({ anonymous: false }));
-    expect(named.author).toEqual({ kind: 'enrollment', enrollment: KABIR });
+    expect(named.author).toEqual(namedAs(KABIR));
     expect((await feed.get(aarav, named.id)).isMine).toBe(false);
   });
 
@@ -283,7 +284,7 @@ describe('feed privacy', () => {
     h.clock.advance(1000);
     await feed.create(aarav, input({ anonymous: false }));
     const page = await feed.list(kabir, query({ sort: 'new' }));
-    expect(page.posts.map((p) => p.author)).toEqual([{ kind: 'enrollment', enrollment: AARAV }, { kind: 'anonymous' }]);
+    expect(page.posts.map((p) => p.author)).toEqual([namedAs(AARAV), { kind: 'anonymous' }]);
     const asked = getPublicProfiles.mock.calls.flatMap(([ids]) => [...ids]);
     expect(asked).not.toContain(kabir.authorId);
     expect(new Set(asked)).toEqual(new Set([aarav.authorId]));
@@ -333,7 +334,7 @@ describe('feed API', () => {
     const page = await h.get('/api/feed/posts?sort=new&flair=question&q=library', AARAV);
     expect(page.status).toBe(200);
     expect(feedPage.parse(page.body)).toMatchObject({
-      posts: [{ id, author: { kind: 'enrollment', enrollment: KABIR } }],
+      posts: [{ id, author: namedAs(KABIR) }],
       nextCursor: null,
       asOf: expect.any(String),
     });

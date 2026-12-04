@@ -1,5 +1,6 @@
-import { isListingVisible, SOLD_LISTING_VISIBLE_MS, type CreateListingInput, type Listing } from '@circle/shared';
+import { CHAT_KEEP_AFTER_ITEM_MS, isListingVisible, SOLD_LISTING_VISIBLE_MS, type CreateListingInput, type Listing } from '@circle/shared';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
@@ -30,6 +31,16 @@ export interface MarketService {
    */
   openConversation(viewer: Viewer, listingId: string): Promise<{ conversationId: string }>;
   getSummary(listingId: string): Promise<ListingSummary | null>;
+  /**
+   * What a shared link may show (decision 43): an active listing's title, price and first photo.
+   * Never the seller (no name or enrollment number). Null once sold, withdrawn or expired.
+   */
+  linkPreview(listingId: string): Promise<LinkPreview | null>;
+  /**
+   * Of `listingIds`, those whose chats are due to be erased at `at` (decision 45): sold more than
+   * 3 days ago. (Listings can't be withdrawn or expire yet; when they can, stamp the time and add it here.)
+   */
+  chatsDueAmong(listingIds: readonly string[], at: Date): Promise<string[]>;
 }
 
 export interface MarketServiceDeps {
@@ -148,6 +159,23 @@ export function createMarketService({ repo, accounts, dms, media, transaction, s
       if (existing) return { conversationId: existing };
       if (listing.status !== 'active') throw new AppError('conflict', 'This listing is no longer available');
       return dms.openFor({ subject, starterAuthorId: viewer.authorId, ownerAuthorId: listing.sellerAuthorId });
+    },
+
+    async chatsDueAmong(listingIds, at) {
+      return repo.soldBefore(listingIds, new Date(at.getTime() - CHAT_KEEP_AFTER_ITEM_MS));
+    },
+
+    async linkPreview(listingId) {
+      const r = await repo.findById(listingId);
+      if (!r || r.status !== 'active') return null;
+      const photo = (await media.urlsFor('listing', [r.id])).get(r.id)?.[0] ?? null;
+      const price = `₹${Math.round(r.pricePaise / 100).toLocaleString('en-IN')}`;
+      return {
+        title: r.title,
+        description: `${price} · Buy & Sell`,
+        imageUrl: photo,
+        card: { chip: 'Buy & Sell', text: `${r.title} · ${price}`, colours: { fill: '#FAC775', text: '#633806' } },
+      };
     },
 
     async getSummary(listingId) {

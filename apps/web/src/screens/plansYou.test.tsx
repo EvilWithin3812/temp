@@ -5,20 +5,20 @@ import { mockApiWithAuth, staffMe } from '../test/fixtures';
 import { renderApp } from '../test/render';
 
 describe('Plans', () => {
-  it('merges my rides and matches by start time; a ride opens its group chat', async () => {
+  it('merges my rides and matches by start time; a row opens its page, its chat button the group chat', async () => {
     renderApp({ path: '/plans' });
     // My Cricket (in 3 days, 4 PM) comes before my DLF ride (in 3 days, 6 PM).
     const next = await screen.findByRole('region', { name: 'Next up' });
     expect(within(next).getByRole('heading', { name: 'Cricket' })).toBeInTheDocument();
     expect(next).toHaveTextContent('5 of 8');
-    expect(within(next).getByText('Yours')).toBeInTheDocument();
-    // A game opens its page (group chat, who's playing, requests).
+    expect(next).toHaveTextContent('You organize');
     expect(within(next).getByRole('link', { name: 'Open game' })).toHaveAttribute('href', '/games/m3');
+    expect(within(next).getByRole('link', { name: /^Group chat/ })).toHaveAttribute('href', '/games/m3/chat');
 
     const ride = screen.getByRole('link', { name: /DLF Mall of India/ });
-    expect(ride).toHaveAttribute('href', '/rides/ride3/chat');
-    expect(ride).toHaveTextContent('1 of 4 seats');
-    expect(ride).toHaveTextContent('Yours');
+    expect(ride).toHaveAttribute('href', '/rides/ride3');
+    expect(ride).toHaveTextContent('You host');
+    expect(document.querySelector('a[href="/rides/ride3/chat"]')).not.toBeNull();
     expect(screen.queryByText(/Badminton|IGI Airport/)).not.toBeInTheDocument(); // not in them
     expect(screen.queryByRole('button', { name: /Options for/ })).not.toBeInTheDocument();
     expect(document.querySelector('a[href^="/plans/"]')).toBeNull();
@@ -34,11 +34,10 @@ describe('Plans', () => {
     renderApp({ path: '/plans', api });
     const row = await screen.findByRole('link', { name: /Badminton/ });
     expect(row).toHaveAttribute('href', '/games/m1');
-    expect(row).toHaveTextContent('4 of 4');
-    expect(row).not.toHaveTextContent('Yours');
+    expect(row).toHaveTextContent("You're playing");
   });
 
-  it("shows a ride I'm riding in, opening its group chat", async () => {
+  it("shows a ride I'm riding in, opening its page, with its group chat", async () => {
     const api = createMockApi({
       signedIn: true,
       seatRequests: (rows) => [...rows, { id: 'sr_me', rideId: 'ride1', riderId: 'a_me', status: 'accepted' }],
@@ -49,8 +48,9 @@ describe('Plans', () => {
     const next = await screen.findByRole('region', { name: 'Next up' });
     expect(within(next).getByRole('heading', { name: 'IGI Airport, T3' })).toBeInTheDocument();
     expect(next).toHaveTextContent('3 of 4 seats');
-    expect(within(next).queryByText('Yours')).not.toBeInTheDocument();
-    expect(within(next).getByRole('link', { name: 'Open group chat' })).toHaveAttribute('href', '/rides/ride1/chat');
+    expect(next).toHaveTextContent("You're in");
+    expect(within(next).getByRole('link', { name: 'Open ride' })).toHaveAttribute('href', '/rides/ride1');
+    expect(within(next).getByRole('link', { name: /^Group chat/ })).toHaveAttribute('href', '/rides/ride1/chat');
   });
 
   it('drops a ride I left', async () => {
@@ -86,7 +86,7 @@ describe('You', () => {
     const { user } = renderApp({ path: '/you' });
     expect(await screen.findByText('Your Bennett email')).toBeInTheDocument();
     expect(screen.getByText(/Never stored in full, never shown to anyone/)).toBeInTheDocument();
-    expect(screen.getByText(/Anyone who sees it can work out your\s+college email/)).toBeInTheDocument();
+    expect(screen.getByText(/anyone who sees\s+this number can work out your college email/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     const preview = (text: string) => screen.getByText((_, el) => el?.textContent === text);
     expect(preview('As Kabir · BBA (Hons) · 4th year')).toBeInTheDocument();
@@ -121,7 +121,7 @@ describe('You', () => {
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(router.state.location.pathname).toBe('/you');
-    expect(await screen.findByText('Plan members see')).toBeInTheDocument();
+    expect(await screen.findByText('Shown with your name')).toBeInTheDocument();
   });
 
   it('opens Saved as a page with my saved posts, most recently saved first', async () => {
@@ -162,14 +162,14 @@ describe('You', () => {
 
     it('shows a switch per kind (all on by default) and the 7-day note', async () => {
       renderApp({ path: '/you' });
-      for (const name of ['Replies', 'Upvotes', 'Polls', 'Messages', 'Rides & sports', 'Lost & Found']) {
+      for (const name of ['Replies', 'Upvotes', 'Polls', 'Messages and group chats', 'Rides & sports', 'Lost & Found']) {
         expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true');
       }
       expect(screen.getByText('Notifications are cleared after 7 days.')).toBeInTheDocument();
     });
 
     it.each([
-      ['Replies', 'replies'], ['Upvotes', 'upvotes'], ['Polls', 'polls'], ['Messages', 'messages'],
+      ['Replies', 'replies'], ['Upvotes', 'upvotes'], ['Polls', 'polls'], ['Messages and group chats', 'messages'],
       ['Rides & sports', 'plans'], ['Lost & Found', 'lostFound'],
     ])('%s sends { %s: false } and stays off', async (name, key) => {
       const api = createMockApi({ signedIn: true });

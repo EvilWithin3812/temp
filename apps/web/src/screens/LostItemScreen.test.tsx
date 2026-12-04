@@ -42,7 +42,8 @@ describe('Lost & Found post', () => {
   it('shows the enrollment number of a named poster', async () => {
     renderApp({ path: '/lost/l3' });
     expect(await screen.findByRole('heading', { name: 'Student ID, CSE 2026' })).toBeInTheDocument();
-    expect(screen.getByText('E21ECEU0213')).toBeInTheDocument();
+    expect(screen.getByText('Meera · BBA · 2nd year')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/E21ECEU0213/);
     // No photo: no photo block on the post.
     expect(screen.queryByRole('img', { name: /Photo of|No photo/ })).not.toBeInTheDocument();
   });

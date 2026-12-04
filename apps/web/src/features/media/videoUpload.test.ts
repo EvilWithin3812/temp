@@ -35,7 +35,7 @@ describe('video upload', () => {
 
   it('a failed upload retries with what already went up', () => {
     let v = reduce(uploading(), { type: 'coverUploaded', key: 'a', posterId: 'p' });
-    v = reduce(v, { type: 'failed', key: 'a', message: "Couldn't reach Circle." });
+    v = reduce(v, { type: 'failed', key: 'a', message: "Couldn't reach Cirxle." });
     expect(canRetryVideo(v)).toBe(true);
     expect(videoGate(v)).toEqual({ ok: false, missing: 'Retry or remove video' });
     v = reduce(v, { type: 'retried', key: 'a' });

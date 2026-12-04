@@ -13,6 +13,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AARAV, createHarness, KABIR, MEERA, PUBLIC_ORIGIN, RIYA, type Harness } from '../../testing/harness';
 import { gpsJpeg } from '../../testing/jpeg';
+import { namedAs } from '../../testing/authors';
 
 const HOUR = 60 * 60 * 1000;
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
@@ -70,7 +71,7 @@ describe('lost & found API', () => {
 
   it('shows the enrollment number when not anonymous; lost items never keep a check question', async () => {
     const item = await create(AARAV, { kind: 'lost', anonymous: false });
-    expect(item.author).toEqual({ kind: 'enrollment', enrollment: AARAV });
+    expect(item.author).toEqual(namedAs(AARAV));
     expect(item.checkQuestion).toBeUndefined();
   });
 
@@ -185,7 +186,7 @@ describe('lost & found API', () => {
     const item = await create(KABIR, { anonymous: false });
     const { conversationId } = (await h.post(`/api/lost/items/${item.id}/conversation`, AARAV, { answer: 'Whale' })).body;
     const asReplier = (await h.get(`/api/messages/${conversationId}`, AARAV)).body;
-    expect(asReplier.other).toEqual({ name: 'Kabir', enrollment: KABIR });
+    expect(asReplier.other).toEqual({ name: 'Kabir' });
   });
 
   it('the poster resolves it: shown 3 days, closed to new replies, existing DMs keep working', async () => {

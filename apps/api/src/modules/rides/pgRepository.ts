@@ -36,6 +36,8 @@ const R_SELECT = `SELECT ${R_BASE}, ${ACCEPTED_COUNT} FROM content.rides r`;
 const UPCOMING = "r.status IN ('open', 'full', 'closed') AND r.depart_at > $1";
 const Q_COLUMNS = 'id, ride_id, rider_author_id, status, declined_because_full, declined_because_host_left, created_at, decided_at';
 const M_COLUMNS = 'id, ride_id, author_id, kind, text, sent_at';
+/** Over before $2: departed, or cancelled (a ride cancelled before migration 022 counts from departure). */
+const ENDED = "(depart_at < $2 OR (status = 'cancelled' AND COALESCE(cancelled_at, depart_at) < $2))";
 /** The author owns the ride or holds an accepted seat in it (`$2`). */
 const MEMBER = `(r.owner_author_id = $2
   OR EXISTS (SELECT 1 FROM content.ride_requests q
@@ -207,6 +209,24 @@ export function createPgRidesRepository(pool: Pool): RidesRepository {
       );
       return rows.map(toRide);
     },
+    async endedAmong(ids, cutoff) {
+      if (ids.length === 0) return [];
+      const { rows } = await pool.query<{ id: string }>(`SELECT id FROM content.rides WHERE id = ANY($1::uuid[]) AND ${ENDED}`, [ids, cutoff]);
+      return rows.map((r) => r.id);
+    },
+    async endedWithChat(cutoff) {
+      const { rows } = await pool.query<{ id: string }>(
+        `SELECT id FROM content.rides WHERE ${ENDED.replaceAll('$2', '$1')}
+           AND EXISTS (SELECT 1 FROM content.ride_chat_messages m WHERE m.ride_id = content.rides.id)`,
+        [cutoff],
+      );
+      return rows.map((r) => r.id);
+    },
+    async eraseChats(ids) {
+      if (ids.length === 0) return;
+      await pool.query('DELETE FROM content.ride_chat_reads WHERE ride_id = ANY($1::uuid[])', [ids]);
+      await pool.query('DELETE FROM content.ride_chat_messages WHERE ride_id = ANY($1::uuid[])', [ids]);
+    },
     async listChatMessages(rideId) {
       const { rows } = await pool.query<ChatMessageRow>(
         `SELECT ${M_COLUMNS} FROM content.ride_chat_messages WHERE ride_id = $1 ORDER BY sent_at, id`,
@@ -270,8 +290,12 @@ export function createPgRidesRepository(pool: Pool): RidesRepository {
         };
         const tx: LockedRideTx = {
           updateRequestStatus: (...args) => updateRequestStatus(client, ...args),
-          async updateRideStatus(from, to) {
-            const res = await client.query('UPDATE content.rides SET status = $3 WHERE id = $1 AND status = $2', [rideId, from, to]);
+          async updateRideStatus(from, to, at) {
+            const res = await client.query(
+              `UPDATE content.rides SET status = $3, cancelled_at = CASE WHEN $3 = 'cancelled' THEN $4::timestamptz ELSE cancelled_at END
+               WHERE id = $1 AND status = $2`,
+              [rideId, from, to, at ?? null],
+            );
             return res.rowCount === 1;
           },
           async setOwner(from, to) {

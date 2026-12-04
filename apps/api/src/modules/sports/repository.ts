@@ -14,7 +14,8 @@ export interface LockedMatchTx {
   /** Guarded like `SportsRepository.updateRequestStatus`. */
   updateRequestStatus(id: string, from: JoinRequestStatus, to: JoinRequestStatus, decidedAt: Date | null): Promise<RequestRecord | null>;
   /** Sets the locked match's status if it is still `from`. Returns whether it changed. */
-  updateMatchStatus(from: MatchStatus, to: MatchStatus): Promise<boolean>;
+  /** `at` stamps when it was cancelled (for the chat clean-up). */
+  updateMatchStatus(from: MatchStatus, to: MatchStatus, at?: Date): Promise<boolean>;
   /** Hands the locked match to a new organizer if `from` still organizes it. Returns whether it changed. */
   setOrganizer(from: string, to: string): Promise<boolean>;
   /** The locked match's accepted requests, in the order they were accepted (current as of the lock). */
@@ -73,4 +74,12 @@ export interface SportsRepository {
    * accepts can't both take the last spot. Returns null (without running `work`) for an unknown match.
    */
   withLockedMatch<T>(matchId: string, work: (match: MatchRecord, tx: LockedMatchTx) => Promise<T>): Promise<T | null>;
+
+  // Chat clean-up (docs/TECH.md decision 45): only the group chat, never the match row.
+  /** Of `ids`, the matches over before `cutoff`: started, or cancelled before it. */
+  endedAmong(ids: readonly string[], cutoff: Date): Promise<string[]>;
+  /** Matches over before `cutoff` that still have group chat lines. */
+  endedWithChat(cutoff: Date): Promise<string[]>;
+  /** Deletes the group chat lines and read cursors of `ids`. */
+  eraseChats(ids: readonly string[]): Promise<void>;
 }

@@ -50,6 +50,15 @@ export function createPgLostFoundRepository(pool: Queryable): LostFoundRepositor
       if (!row) throw new Error('Lost item insert returned no row');
       return toRecord(row);
     },
+    async endedAmong(ids, cutoff, postedBefore) {
+      if (ids.length === 0) return [];
+      const { rows } = await pool.query<{ id: string }>(
+        `SELECT id FROM content.lost_items WHERE id = ANY($1::uuid[])
+           AND ((status = 'resolved' AND resolved_at < $2) OR created_at < $3)`,
+        [ids, cutoff, postedBefore],
+      );
+      return rows.map((r) => r.id);
+    },
     async findById(id) {
       const { rows } = await pool.query<LostItemRow>(`SELECT ${COLUMNS} FROM content.lost_items WHERE id = $1`, [id]);
       return rows[0] ? toRecord(rows[0]) : null;

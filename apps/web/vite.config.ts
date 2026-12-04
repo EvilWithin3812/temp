@@ -29,13 +29,14 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), dropUnusedMedia()],
     // Local backend (apps/api on :3000). Lets VITE_API_URL=/api work without CORS; /media serves uploaded photos.
-    // Shared post links (/p/<id>) go to the API's preview page only with the real API; on mocks the
-    // app's own /p/:postId route sends them to the post. `^/p/` so /plans and /post stay in the app.
+    // Shared links (/p/<id> posts, /s/<kind>/<id> rides, games, listings, Lost & Found) go to the API's
+    // preview page only with the real API; on mocks the app's own /p/:postId and /s/:kind/:id routes
+    // send them on. `^/p/` and `^/s/` so /plans, /post and the like stay in the app.
     server: {
       proxy: {
         '/api': API,
         '/media': API,
-        ...(env.VITE_API_URL ? { '^/p/': API } : {}),
+        ...(env.VITE_API_URL ? { '^/p/': API, '^/s/': API } : {}),
       },
     },
     test: {

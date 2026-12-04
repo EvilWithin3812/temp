@@ -12,6 +12,7 @@ import type {
   MatchSubjects,
   MessageRecord,
   RideSubjects,
+  SubjectKind,
 } from './types';
 import type { StatsCounter } from '../stats';
 import type { ConversationSubject, NotificationSender } from '../notifications';
@@ -33,9 +34,9 @@ import type { ConversationSubject, NotificationSender } from '../notifications';
  *   sender) through the `NotificationSender` port, after it is stored; it never throws. The first
  *   message `DmDirectory` posts when a DM opens doesn't: the opening module sends its own.
  * - Privacy: listing DMs show the other side's first name + enrollment number; match and ride
- *   DMs the first name only (no `enrollment` key at all). Lost & Found: the poster sees the
+ *   DMs the first name only (no `enrollment` key at all), and so do Lost & Found: the poster sees the
  *   replier's first name; the replier sees "Anonymous" for an anonymous post (the poster's
- *   profile isn't even looked up), else the poster's first name + enrollment number.
+ *   profile isn't even looked up), else the poster's first name only.
  * Reads subjects through chat's own ports (`ListingSubjects`, `MatchSubjects`, `RideSubjects`)
  * and accounts' public interface only; imports none of market, sports or rides.
  */
@@ -48,6 +49,21 @@ export interface ChatService {
   messages(viewer: Viewer, conversationId: string): Promise<DmMessage[]>;
   /** 409 when the conversation can't be written in any more (`canReply` false). */
   send(viewer: Viewer, conversationId: string, text: string): Promise<DmMessage>;
+  /**
+   * Delete a chat for me (decision 44): it leaves my list (its messages so far count as read while
+   * it stays deleted, and its bell item is marked read); the other person
+   * keeps everything, and it comes back when they write again. 404 for non-participants; 409 for a
+   * seat or join request still waiting for my answer (answer it first).
+   */
+  hide(viewer: Viewer, conversationId: string): Promise<void>;
+  /** Undo `hide`. 404 for non-participants. */
+  restore(viewer: Viewer, conversationId: string): Promise<void>;
+
+  // Chat clean-up (decision 45): the job asks, then erases (after the bell items about them go).
+  /** DMs whose subject is over long enough at `at` (each subject's own module decides). */
+  conversationsDue(at: Date): Promise<string[]>;
+  /** Erases those DMs for both people. */
+  eraseConversations(conversationIds: readonly string[]): Promise<void>;
 }
 
 export interface ChatServiceDeps {
@@ -230,7 +246,8 @@ export function createChatService({
       if ((await lostItemOf(c)).anonymous) return ANONYMOUS;
       const poster = await accounts.getPublicProfile(otherId);
       if (!poster) throw new Error('Conversation refers to a missing participant');
-      return poster.enrollment ? { name: poster.name, enrollment: poster.enrollment } : ANONYMOUS;
+      // A named poster by first name only (staff and faculty always post anonymously).
+      return poster.enrollment ? { name: poster.name } : ANONYMOUS;
     }
     const profile = await accounts.getPublicProfile(otherId);
     const listing = c.subject.kind === 'listing';
@@ -251,6 +268,44 @@ export function createChatService({
       const conversations = await Promise.all(overviews.map((o) => toConversation(viewer, o)));
       await stats.count('open.dms');
       return conversations;
+    },
+
+    async hide(viewer, conversationId) {
+      const c = await participantConversation(viewer, conversationId);
+      if (c.ownerAuthorId === viewer.authorId && (c.subject.kind === 'ride' || c.subject.kind === 'match')) {
+        const subject = await subjectOf(c);
+        if ((subject.kind === 'ride' || subject.kind === 'match') && subject.request?.status === 'requested') {
+          throw new AppError('conflict', 'Accept or decline the request first.');
+        }
+      }
+      // The read cursor stays: messages up to the hide count as read only while it's hidden, so
+      // Undo brings the chat back exactly as it was. Its bell item counts as dealt with.
+      await repo.hide(c.id, viewer.authorId, now());
+      await notifications.conversationSeen(viewer.authorId, c.id);
+    },
+
+    async conversationsDue(at) {
+      const ports: Record<SubjectKind, { chatsDueAmong(ids: readonly string[], at: Date): Promise<string[]> }> = {
+        listing: listings,
+        match: matches,
+        ride: rides,
+        lost: lostItems,
+      };
+      const due: string[] = [];
+      for (const [kind, port] of Object.entries(ports) as Array<[SubjectKind, (typeof ports)[SubjectKind]]>) {
+        const subjects = await port.chatsDueAmong(await repo.subjectIdsWithDms(kind), at);
+        due.push(...(await repo.conversationIdsAbout(kind, subjects)));
+      }
+      return due;
+    },
+
+    async eraseConversations(conversationIds) {
+      await repo.erase(conversationIds);
+    },
+
+    async restore(viewer, conversationId) {
+      const c = await participantConversation(viewer, conversationId);
+      await repo.unhide(c.id, viewer.authorId);
     },
 
     async get(viewer, conversationId) {

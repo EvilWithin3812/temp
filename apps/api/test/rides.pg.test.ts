@@ -53,7 +53,7 @@ async function seedAccounts() {
   await seedDev(h.repos, h.services, () => NOW);
   // Start from no rides (or matches), so each test sees only its own.
   await h.ownerPool.query(
-    `TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.match_chat_reads, content.match_chat_messages, content.match_requests, content.matches,
+    `TRUNCATE content.notifications, content.dm_hidden, content.dm_reads, content.dm_messages, content.dm_conversations, content.match_chat_reads, content.match_chat_messages, content.match_requests, content.matches,
               content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides`,
   );
 }
@@ -199,7 +199,7 @@ describe('Rides on Postgres', () => {
   it('a leave and accepts racing for the same seats never overfill the ride (row lock)', async () => {
     await seedAccounts();
     for (let round = 0; round < 3; round++) {
-      await h.ownerPool.query('TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides');
+      await h.ownerPool.query('TRUNCATE content.notifications, content.dm_hidden, content.dm_reads, content.dm_messages, content.dm_conversations, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides');
       const r = await create(KABIR, { seatsTotal: 3 });
       const leaver = await ask(RIYA, KABIR, r.id);
       expect((await decide(KABIR, leaver.requestId, 'accept')).status).toBe(204);
@@ -461,7 +461,7 @@ describe('Rides on Postgres', () => {
       await seedAccounts();
       for (let round = 0; round < 3; round++) {
         await h.ownerPool.query(
-          'TRUNCATE content.notifications, content.dm_reads, content.dm_messages, content.dm_conversations, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides',
+          'TRUNCATE content.notifications, content.dm_hidden, content.dm_reads, content.dm_messages, content.dm_conversations, content.ride_chat_reads, content.ride_chat_messages, content.ride_requests, content.rides',
         );
         const r = await create(KABIR, { seatsTotal: 4 });
         await join(RIYA, KABIR, r.id);

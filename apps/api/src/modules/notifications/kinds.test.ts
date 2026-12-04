@@ -62,19 +62,26 @@ describe('upvotes', () => {
 });
 
 describe('DM messages', () => {
-  it('each message rings the other participant, naming the listing, never the sender', async () => {
+  it('messages ring the other participant as one item per chat that counts, naming the listing, never the sender', async () => {
     const listing = (await h.post('/api/market/listings', AARAV, listingInput())).body as { id: string };
     const cid = (await h.post(`/api/market/listings/${listing.id}/conversation`, KABIR)).body.conversationId as string;
     await h.post(`/api/messages/${cid}/messages`, KABIR, { text: 'Hi, is it available?' });
-    await h.post(`/api/messages/${cid}/messages`, KABIR, { text: 'Can pay cash' });
     expect(await bell(AARAV)).toEqual([
       item({ kind: 'dm_message', title: 'New message', body: 'Casio fx-991EX calculator', href: `/messages/${cid}` }),
-      item({ kind: 'dm_message', title: 'New message', body: 'Casio fx-991EX calculator', href: `/messages/${cid}` }),
+    ]);
+    await h.post(`/api/messages/${cid}/messages`, KABIR, { text: 'Can pay cash' });
+    expect(await bell(AARAV)).toEqual([
+      item({ kind: 'dm_message', title: '2 new messages', body: 'Casio fx-991EX calculator', href: `/messages/${cid}` }),
     ]);
     expect(await bell(KABIR)).toEqual([]);
     await h.post(`/api/messages/${cid}/messages`, AARAV, { text: 'Yes!' });
     expect(await kindsOf(KABIR)).toEqual(['dm_message']);
-    expect(await kindsOf(AARAV)).toHaveLength(2);
+
+    // Once read, the next message starts a new item; the read one stays as it was.
+    expect((await h.post('/api/notifications/read', AARAV)).status).toBe(204);
+    h.clock.advance(60_000);
+    await h.post(`/api/messages/${cid}/messages`, KABIR, { text: 'Still there?' });
+    expect((await bell(AARAV)).map((n) => [n.title, n.read])).toEqual([['New message', false], ['2 new messages', true]]);
   });
 
   it('names a ride, a game or a Lost & Found item the same way', async () => {
@@ -145,7 +152,7 @@ describe('rides: removal and the host leaving', () => {
     expect(await kindsOf(KABIR)).toEqual(['ride_request']);
   });
 
-  it('the host leaving rings every waiting rider (their DM with the host who left), not the new host', async () => {
+  it('the host leaving rings every waiting rider (their DM with the host who left), and tells the new host', async () => {
     const ride = (await h.post('/api/rides', KABIR, rideInput(h))).body as { id: string; departAt: string };
     const body = `IGI Airport, T3 · ${campusWhen(new Date(ride.departAt))}`;
     const riyaDm = (await h.post(`/api/rides/${ride.id}/requests`, RIYA)).body.conversationId as string;
@@ -155,8 +162,68 @@ describe('rides: removal and the host leaving', () => {
     expect((await bell(MEERA))[0]).toEqual(
       item({ kind: 'ride_declined', title: 'Your seat request was declined', body, href: `/messages/${meeraDm}` }),
     );
-    expect(await kindsOf(RIYA)).toEqual(['ride_accepted']);
-    expect(await kindsOf(KABIR)).toEqual(['ride_request', 'ride_request']);
+    expect((await bell(RIYA))[0]).toEqual(
+      item({ kind: 'ride_new_host', title: "You're now the host of a ride", body, href: `/rides/${ride.id}/chat` }),
+    );
+    expect(await kindsOf(RIYA)).toEqual(['ride_new_host', 'ride_accepted']);
+    expect(await kindsOf(KABIR)).toEqual(['ride_request', 'ride_request']); // never about my own leaving
+  });
+});
+
+describe('group chats', () => {
+  const requestIdOf = async (as: string, cid: string) => (await h.get(`/api/messages/${cid}`, as)).body.subject.request.id as string;
+
+  /** Kabir hosts a ride; Riya and Meera are in it. */
+  async function rideWithRiders() {
+    const ride = (await h.post('/api/rides', KABIR, { ...rideInput(h), seatsTotal: 4 })).body as { id: string; departAt: string };
+    for (const who of [RIYA, MEERA]) {
+      const dm = (await h.post(`/api/rides/${ride.id}/requests`, who)).body.conversationId as string;
+      await h.post(`/api/rides/requests/${await requestIdOf(KABIR, dm)}/accept`, KABIR);
+    }
+    return { ride, body: `IGI Airport, T3 · ${campusWhen(new Date(ride.departAt))}` };
+  }
+  const groupItems = async (as: string) => (await bell(as)).filter((n) => n.kind === 'group_message');
+
+  it('a ride message rings every other member, one item per chat that counts; never the sender', async () => {
+    const { ride, body } = await rideWithRiders();
+    const send = (as: string, text: string) => h.post(`/api/rides/${ride.id}/chat/messages`, as, { text });
+    expect((await send(RIYA, 'Gate 2 at 5?')).status).toBe(201);
+    await send(RIYA, 'Or 5:15');
+    const href = `/rides/${ride.id}/chat`;
+    expect(await groupItems(KABIR)).toEqual([item({ kind: 'group_message', title: '2 new messages in a group chat', body, href })]);
+    expect(await groupItems(MEERA)).toEqual([item({ kind: 'group_message', title: '2 new messages in a group chat', body, href })]);
+    expect(await groupItems(RIYA)).toEqual([]);
+    await send(KABIR, 'Works');
+    expect((await groupItems(RIYA)).map((n) => n.title)).toEqual(['New message in a group chat']);
+    expect((await groupItems(MEERA)).map((n) => n.title)).toEqual(['3 new messages in a group chat']);
+  });
+
+  it("a removed rider hears nothing more; the Messages switch turns group messages off", async () => {
+    const { ride } = await rideWithRiders();
+    const meeraRequest = (await h.get(`/api/rides/${ride.id}`, KABIR)).body.members.find((m: { name: string }) => m.name === 'Meera').requestId as string;
+    expect((await h.post(`/api/rides/requests/${meeraRequest}/remove`, KABIR)).status).toBe(204);
+    expect((await h.put('/api/me/notification-settings', RIYA, { messages: false })).status).toBe(200);
+    await h.post(`/api/rides/${ride.id}/chat/messages`, KABIR, { text: 'Leaving at 5' });
+    expect(await groupItems(MEERA)).toEqual([]);
+    expect(await groupItems(RIYA)).toEqual([]);
+  });
+
+  it('a game message and an organizer hand-over ring the members the same way', async () => {
+    const match = (await h.post('/api/sports/matches', KABIR, matchInput(h))).body as { id: string; startsAt: string };
+    for (const who of [RIYA, MEERA]) {
+      const dm = (await h.post(`/api/sports/matches/${match.id}/requests`, who)).body.conversationId as string;
+      await h.post(`/api/sports/requests/${await requestIdOf(KABIR, dm)}/accept`, KABIR);
+    }
+    const body = `Badminton · ${campusWhen(new Date(match.startsAt))}`;
+    const href = `/games/${match.id}/chat`;
+    await h.post(`/api/sports/matches/${match.id}/chat/messages`, MEERA, { text: 'Bringing shuttles' });
+    expect(await groupItems(RIYA)).toEqual([item({ kind: 'group_message', title: 'New message in a group chat', body, href })]);
+
+    expect((await h.post(`/api/sports/matches/${match.id}/leave`, KABIR)).status).toBe(204);
+    const handOver = async (as: string) => (await bell(as)).find((n) => n.kind === 'match_new_host');
+    expect(await handOver(RIYA)).toEqual(item({ kind: 'match_new_host', title: "You're now organizing a game", body, href }));
+    expect(await handOver(MEERA)).toEqual(item({ kind: 'match_new_host', title: "The game you're in has a new organizer", body, href }));
+    expect(await handOver(KABIR)).toBeUndefined();
   });
 });
 

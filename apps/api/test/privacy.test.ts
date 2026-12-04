@@ -148,17 +148,31 @@ describe('circle_content can use content tables, never identity', () => {
     ).rejects.toMatchObject({ code: '23514' }); // check_violation
   });
 
-  it('cannot delete content (nothing is ever deleted)', async () => {
+  it('cannot delete content: rides, games, listings and requests stay forever', async () => {
     for (const table of [
       'content.listings',
       'content.matches',
       'content.match_requests',
       'content.rides',
       'content.ride_requests',
-      'content.ride_chat_messages',
-      'content.ride_chat_reads',
+      'content.posts',
+      'content.lost_items',
     ]) {
       await expect(asRole(testEnv.contentDatabaseUrl, `DELETE FROM ${table}`)).rejects.toMatchObject({ code: '42501' });
+    }
+  });
+
+  it('can delete chats only: the hourly clean-up erases them once their subject is over (decision 45)', async () => {
+    for (const table of [
+      'content.dm_conversations',
+      'content.dm_messages',
+      'content.dm_reads',
+      'content.ride_chat_messages',
+      'content.ride_chat_reads',
+      'content.match_chat_messages',
+      'content.match_chat_reads',
+    ]) {
+      await expect(asRole(testEnv.contentDatabaseUrl, `DELETE FROM ${table} WHERE false`)).resolves.toBeDefined();
     }
   });
 

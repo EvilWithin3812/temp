@@ -5,7 +5,7 @@ export const NOTIFICATION_SWITCHES: Array<{ key: NotificationGroup; label: strin
   { key: 'replies', label: 'Replies' },
   { key: 'upvotes', label: 'Upvotes' },
   { key: 'polls', label: 'Polls' },
-  { key: 'messages', label: 'Messages' },
+  { key: 'messages', label: 'Messages and group chats' },
   { key: 'plans', label: 'Rides & sports' },
   { key: 'lostFound', label: 'Lost & Found' },
 ];

@@ -1,4 +1,5 @@
 import {
+  CHAT_KEEP_AFTER_ITEM_MS,
   isLostItemVisible,
   LOST_ITEM_MAX_AGE_MS,
   RESOLVED_LOST_ITEM_VISIBLE_MS,
@@ -7,9 +8,10 @@ import {
   type PublicAuthor,
 } from '@circle/shared';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
-import type { AccountsService } from '../accounts';
+import { namedAuthor, type AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { DmDirectory, LostItemSubjects } from '../chat';
 import { statusAt, transitionLostItem } from './itemState';
@@ -51,6 +53,16 @@ export interface LostFoundService extends LostItemSubjects {
    * (unless the DM exists), 400 when the check question isn't answered.
    */
   contact(viewer: Viewer, itemId: string, answer?: string): Promise<{ conversationId: string }>;
+  /**
+   * What a shared link may show (decision 43): an open item's kind, what and where. Never the poster,
+   * never the photo (it could be an ID card or a phone) and never the check question. Null once closed.
+   */
+  linkPreview(itemId: string): Promise<LinkPreview | null>;
+  /**
+   * Of `itemIds`, those whose chats are due to be erased at `at` (decision 45): resolved, or
+   * expired (LOST_ITEM_MAX_AGE_MS after posting), more than 3 days ago.
+   */
+  chatsDueAmong(itemIds: readonly string[], at: Date): Promise<string[]>;
 }
 
 export interface LostFoundServiceDeps {
@@ -90,7 +102,7 @@ export function createLostFoundService({
       media.urlsFor('lost', rows.map((r) => r.id)),
     ]);
     return rows.map((r) => {
-      const enrollment = r.anonymous ? null : profiles.get(r.posterAuthorId)?.enrollment;
+      const named = r.anonymous ? null : namedAuthor(profiles.get(r.posterAuthorId));
       const item: LostItem = {
         id: r.id,
         kind: r.kind,
@@ -98,7 +110,7 @@ export function createLostFoundService({
         where: r.place,
         when: r.happenedAt.toISOString(),
         photoUrls: photoUrls.get(r.id) ?? [],
-        author: enrollment ? { kind: 'enrollment', enrollment } : ANONYMOUS,
+        author: named ?? ANONYMOUS,
         status: statusAt(r, at),
         createdAt: r.createdAt.toISOString(),
         isMine: r.posterAuthorId === viewer.authorId,
@@ -202,6 +214,23 @@ export function createLostFoundService({
         about: async () => ({ conversationId: dm.conversationId, subject: { kind: 'lost', itemKind: row.kind, what: row.what } }),
       });
       return dm;
+    },
+
+    async chatsDueAmong(itemIds, at) {
+      const cutoff = at.getTime() - CHAT_KEEP_AFTER_ITEM_MS;
+      return repo.endedAmong(itemIds, new Date(cutoff), new Date(cutoff - LOST_ITEM_MAX_AGE_MS));
+    },
+
+    async linkPreview(itemId) {
+      const r = await repo.findById(itemId);
+      if (!r || statusAt(r, now()) !== 'open') return null;
+      const title = `${r.kind === 'lost' ? 'Lost' : 'Found'}: ${r.what}`;
+      return {
+        title,
+        description: r.place,
+        imageUrl: null,
+        card: { chip: 'Lost & Found', text: `${title} · ${r.place}`, colours: { fill: '#F5C4B3', text: '#712B13' } },
+      };
     },
 
     async getSummary(itemId) {

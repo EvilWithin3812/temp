@@ -40,17 +40,17 @@ describe('mock threads: authors', () => {
     expect((await api.feed.reply('p2', { replyToId: null, text: 'other thread', ...anon })).author).toEqual({ kind: 'anonymous' });
   });
 
-  it('shows my named reply with my enrollment number, and an anonymous one after it as Anonymous', async () => {
+  it('shows my named reply with my first name, course and year, and an anonymous one after it as Anonymous', async () => {
     const api = createMockApi({ signedIn: true });
     const named = await api.feed.reply('p2', { replyToId: null, text: 'named', anonymous: false });
-    expect(named.author).toEqual({ kind: 'enrollment', enrollment: 'E23BBAU0107' });
+    expect(named.author).toEqual({ kind: 'named', name: 'Kabir', course: 'BBA (Hons)', year: 4 });
     expect((await api.feed.reply('p2', { replyToId: null, text: 'anon', ...anon })).author).toEqual({ kind: 'anonymous' });
   });
 
   it('never marks my named reply OP on my anonymous post (that would unmask it)', async () => {
     const api = createMockApi({ signedIn: true });
     const named = await api.feed.reply('p3', { replyToId: null, text: 'Still cold today.', anonymous: false });
-    expect(named).toMatchObject({ author: { kind: 'enrollment' }, isOp: false });
+    expect(named).toMatchObject({ author: { kind: 'named' }, isOp: false });
   });
 
   it('marks the post author as OP, shown as Anonymous', async () => {

@@ -48,17 +48,17 @@ describe('accounts interface', () => {
     expect(await accounts.findByEnrollment('E23CSEU2281')).toBeNull();
   });
 
-  it('public profiles are first name + enrollment, keyed by author id, never the account id', async () => {
+  it('public profiles are first name, enrollment, course and year, keyed by author id, never the account id', async () => {
     const { accounts } = setup();
     const s = await active(accounts, student);
     const t = await active(accounts, staff);
     expect(s.authorId).not.toBe(s.accountId);
-    expect(await accounts.getPublicProfile(s.authorId)).toEqual({ name: 'Ansh', enrollment: 'E23CSEU2281' });
+    expect(await accounts.getPublicProfile(s.authorId)).toEqual({ name: 'Ansh', enrollment: 'E23CSEU2281', course: 'B.Tech CSE', year: 4 });
     expect(await accounts.getPublicProfile(s.accountId)).toBeNull();
     const many = await accounts.getPublicProfiles([s.authorId, t.authorId, s.authorId, 'unknown']);
     expect([...many.entries()]).toEqual([
-      [s.authorId, { name: 'Ansh', enrollment: 'E23CSEU2281' }],
-      [t.authorId, { name: 'Rahul', enrollment: null }],
+      [s.authorId, { name: 'Ansh', enrollment: 'E23CSEU2281', course: 'B.Tech CSE', year: 4 }],
+      [t.authorId, { name: 'Rahul', enrollment: null, course: null, year: null }],
     ]);
   });
 
@@ -66,7 +66,16 @@ describe('accounts interface', () => {
     const { accounts } = setup();
     await active(accounts, student);
     await accounts.findOrCreate(staff); // unverified
-    expect(await accounts.listPublicProfiles()).toEqual([{ name: 'Ansh', enrollment: 'E23CSEU2281' }]);
+    expect(await accounts.listPublicProfiles()).toEqual([{ name: 'Ansh', enrollment: 'E23CSEU2281', course: 'B.Tech CSE', year: 4 }]);
+  });
+
+  it('course and year show only while the student allows each ("Show with my name")', async () => {
+    const { accounts } = setup();
+    const s = await active(accounts, student);
+    await accounts.updateVisibility(s.accountId, { course: false });
+    expect(await accounts.getPublicProfile(s.authorId)).toMatchObject({ course: null, year: 4 });
+    await accounts.updateVisibility(s.accountId, { year: false });
+    expect(await accounts.getPublicProfile(s.authorId)).toMatchObject({ course: null, year: null });
   });
 
   it('a second Microsoft account with the same enrollment is refused', async () => {

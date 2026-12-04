@@ -13,3 +13,4 @@ export { createPgAccountsRepository } from './pgRepository';
 export { createPgPeopleRepository } from './pgPeopleRepository';
 export { ADMIN_PEOPLE_PAGE_SIZE, createPeopleReport } from './peopleReport';
 export { DEV_ACCOUNTS, devMicrosoftProfile, type DevAccount } from './devAccounts';
+export { namedAuthor } from './publicAuthor';

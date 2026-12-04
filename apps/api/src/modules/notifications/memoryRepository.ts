@@ -10,7 +10,24 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
 
   return {
     async insert(n) {
-      rows.push({ ...n, id: randomUUID(), readAt: null });
+      rows.push({ ...n, id: randomUUID(), readAt: null, messageCount: 1 });
+    },
+    async upsertMessage(n) {
+      const unread = rows.find(
+        (r) =>
+          r.recipientAuthorId === n.recipientAuthorId &&
+          r.kind === n.kind &&
+          r.readAt === null &&
+          r.conversationId === n.conversationId &&
+          r.rideId === n.rideId &&
+          r.matchId === n.matchId,
+      );
+      if (!unread) {
+        rows.push({ ...n, id: randomUUID(), readAt: null, messageCount: 1 });
+        return;
+      }
+      unread.messageCount += 1;
+      if (n.createdAt > unread.createdAt) unread.createdAt = n.createdAt;
     },
     async insertPollEnded(recipientAuthorId, ended) {
       for (const { postId, endedAt } of ended) {
@@ -25,6 +42,9 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
             postId,
             replyId: null,
             conversationId: null,
+            rideId: null,
+            matchId: null,
+            messageCount: 1,
             title: null,
             body: null,
             createdAt: endedAt,
@@ -45,8 +65,22 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
         if (r.recipientAuthorId === recipientAuthorId && r.readAt === null) r.readAt = at;
       }
     },
+    async markConversationRead(recipientAuthorId, conversationId, at) {
+      for (const r of rows) {
+        if (r.recipientAuthorId === recipientAuthorId && r.conversationId === conversationId && r.readAt === null) r.readAt = at;
+      }
+    },
     async deleteExpiredFor(recipientAuthorId, cutoff) {
       rows = rows.filter((r) => r.recipientAuthorId !== recipientAuthorId || r.createdAt > cutoff);
+    },
+    async deleteAboutConversations(conversationIds) {
+      const gone = new Set(conversationIds);
+      rows = rows.filter((r) => r.conversationId === null || !gone.has(r.conversationId));
+    },
+    async deleteAboutGroupChats(rideIds, matchIds) {
+      const rides = new Set(rideIds);
+      const matches = new Set(matchIds);
+      rows = rows.filter((r) => !(r.rideId !== null && rides.has(r.rideId)) && !(r.matchId !== null && matches.has(r.matchId)));
     },
     async deleteExpired(cutoff) {
       rows = rows.filter((r) => r.createdAt > cutoff);

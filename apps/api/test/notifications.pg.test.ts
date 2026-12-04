@@ -35,6 +35,28 @@ const bell = async (enrollment: string) =>
   notification.array().parse((await request(h.app).get('/api/notifications').set(as(enrollment)).expect(200)).body);
 
 describe('notifications on Postgres', () => {
+  it('group chat messages collapse into one unread item per chat, even when they arrive together', async () => {
+    const ride = await h.services.rides.create(viewer(KABIR), {
+      direction: 'leaving', destination: 'IGI Airport, T3', departAt: new Date(NOW.getTime() + 48 * HOUR_MS).toISOString(), seatsTotal: 4,
+    });
+    const group = { kind: 'ride', rideId: ride.id, subject: { kind: 'ride', destination: 'IGI Airport, T3', departAt: new Date(ride.departAt) } } as const;
+    const message = () =>
+      h.services.notifications.groupMessage({ group, memberAuthorIds: [viewer(KABIR).authorId, viewer(AARAV).authorId], senderAuthorId: viewer(KABIR).authorId });
+    await Promise.all([message(), message(), message()]);
+    expect((await bell(AARAV)).map((n) => [n.kind, n.title, n.href])).toEqual([
+      ['group_message', '3 new messages in a group chat', `/rides/${ride.id}/chat`],
+    ]);
+    expect(await bell(KABIR)).toEqual([]);
+    // Read, then a new message: a fresh item; the read one keeps its count.
+    await request(h.app).post('/api/notifications/read').set(as(AARAV)).expect(204);
+    h.clock.advance(60_000);
+    await message();
+    expect((await bell(AARAV)).map((n) => [n.title, n.read])).toEqual([
+      ['New message in a group chat', false],
+      ['3 new messages in a group chat', true],
+    ]);
+  });
+
   it('replies ring the right bell; marking read; removed posts drop out', async () => {
     const postId = await newPost();
     const replies = `/api/feed/posts/${postId}/replies`;
@@ -53,7 +75,7 @@ describe('notifications on Postgres', () => {
       `SELECT column_name FROM information_schema.columns WHERE table_schema = 'content' AND table_name = 'notifications'`,
     );
     expect(rows.map((r) => r.column_name).sort()).toEqual(
-      ['body', 'conversation_id', 'created_at', 'id', 'kind', 'post_id', 'read_at', 'recipient_author_id', 'reply_id', 'title'].sort(),
+      ['body', 'conversation_id', 'created_at', 'id', 'kind', 'match_id', 'message_count', 'post_id', 'read_at', 'recipient_author_id', 'reply_id', 'ride_id', 'title'].sort(),
     );
     const stored = await h.ownerPool.query(`SELECT title, body, conversation_id FROM content.notifications`);
     expect(stored.rows).toEqual([

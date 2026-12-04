@@ -44,7 +44,7 @@ describe('create sheets', () => {
       // The owner gets Edit and their seat requests instead of Ask for a seat.
       expect(await screen.findByRole('button', { name: 'Seat requests' })).toBeEnabled();
       expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Join ride' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Ask for a seat' })).not.toBeInTheDocument();
       // 4 seats for others + the owner: 4 left.
       expect(screen.getByText('4 left')).toBeInTheDocument();
       const going = screen.getByRole('region', { name: 'Going' });
@@ -242,7 +242,7 @@ describe('create sheets', () => {
       expect(within(sheet).getByText('Need 7')).toBeInTheDocument();
       expect(within(sheet).getByText(/^Football · .* · need 7$/)).toBeInTheDocument();
 
-      await user.click(within(sheet).getByRole('button', { name: 'Post match' }));
+      await user.click(within(sheet).getByRole('button', { name: 'Post game' }));
       // The seeded football match needs 3; ours needs 7 and we're already in it.
       const ours = (await screen.findByText('Need 7')).closest('li')!;
       expect(ours).toHaveAccessibleName(/^Football, /);

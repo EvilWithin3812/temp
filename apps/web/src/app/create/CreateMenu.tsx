@@ -8,7 +8,7 @@ import s from './CreateMenu.module.css';
 const TILES: Array<{ kind: CreateKind; name: string; hint: string; icon: IconName }> = [
   { kind: 'ride', name: 'Ride', hint: 'Share a cab', icon: 'car' },
   { kind: 'sell', name: 'Sell', hint: 'List something', icon: 'tag' },
-  { kind: 'lost', name: 'Lost / Found', hint: 'Report an item', icon: 'pin' },
+  { kind: 'lost', name: 'Lost & Found', hint: 'Report an item', icon: 'pin' },
   { kind: 'match', name: 'Find players', hint: 'Fill a game', icon: 'ball' },
 ];
 

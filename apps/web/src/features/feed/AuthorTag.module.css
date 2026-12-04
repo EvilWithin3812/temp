@@ -2,6 +2,9 @@
 .reply { gap: 7px; }
 .name { font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reply .name { font-weight: 600; color: var(--ink); }
+/* Course and year, when the author shows them: quieter, and the first thing to shorten. */
+.detail { min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { flex: none; max-width: 60%; }
 .ghost { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed #b5b3ad; }
 .op {
   flex: none; font-size: 11px; font-weight: 700; line-height: 16px; padding: 1px 7px; border-radius: 6px;

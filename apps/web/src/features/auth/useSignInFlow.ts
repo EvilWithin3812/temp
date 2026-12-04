@@ -6,7 +6,7 @@ import { useConfirmDetails } from '../session/hooks';
 import { useMicrosoftSignIn, usePendingDetails, usePickMicrosoftAccount } from '../session/signInHooks';
 import { initSignIn, signInReducer, type SignInState } from './signInMachine';
 
-const NETWORK_ERROR = "Couldn't reach Circle. Check your connection and try again.";
+const NETWORK_ERROR = "Couldn't reach Cirxle. Check your connection and try again.";
 
 /**
  * Drives the sign-in machine: each action dispatches an event, runs the API call, then feeds

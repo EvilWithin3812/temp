@@ -79,7 +79,7 @@ describe('Game group chat', () => {
   it("isn't available to anyone outside the game", async () => {
     renderApp({ path: '/games/m1/chat' });
     expect(await screen.findByText(/This group chat isn't available/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Messages' })).toHaveAttribute('href', '/plans?tab=messages');
+    expect(screen.getByRole('link', { name: 'Back to Plans' })).toHaveAttribute('href', '/plans');
   });
 
   it('the organizer removes a player after confirming: an event line, and they leave the members', async () => {
@@ -98,10 +98,10 @@ describe('Game group chat', () => {
     expect((await api.sports.get('m3')).members.map((m) => m.name)).toEqual(['Kabir']);
   });
 
-  it('back goes to Messages when opened directly', async () => {
+  it('back goes to Plans when opened directly', async () => {
     const { user, router } = renderApp({ path: '/games/m3/chat' });
     await user.click(await screen.findByRole('button', { name: 'Back' }));
     expect(router.state.location.pathname).toBe('/plans');
-    expect(router.state.location.search).toBe('?tab=messages');
+    expect(router.state.location.search).toBe('');
   });
 });

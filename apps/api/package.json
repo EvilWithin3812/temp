@@ -10,6 +10,7 @@
     "seed:dev": "tsx --env-file-if-exists=.env src/db/seedDevCli.ts",
     "admin:remove": "tsx --env-file-if-exists=.env src/db/adminRemoveCli.ts",
     "lost:move-photos": "tsx --env-file-if-exists=.env src/db/lostMovePhotosCli.ts",
+    "chats:cleanup": "tsx --env-file-if-exists=.env src/db/chatCleanupCli.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -34,12 +35,15 @@
     "@aws-sdk/s3-request-presigner": "^3.1183.0",
     "@circle/shared": "*",
     "@codegenie/serverless-express": "^4.17.1",
+    "@fontsource/inter": "^5.3.0",
+    "@resvg/resvg-wasm": "2.6",
     "cookie-parser": "^1.4.7",
     "express": "^5.3.0",
     "helmet": "^8.3.0",
     "jose": "^6.2.18",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
+    "satori": "^0.64.3",
     "zod": "^4.6.7"
   }
 }

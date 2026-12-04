@@ -43,3 +43,15 @@ export function campusWeekday(at: Date): number {
 export function campusIso(at: Date): string {
   return `${shifted(at).toISOString().slice(0, 19)}+05:30`;
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Campus time (IST), e.g. "Mon 2 Nov, 3:30 pm": the bell and shared-link previews. */
+export function campusWhen(at: Date): string {
+  const t = shifted(at);
+  const h = t.getUTCHours();
+  const minutes = String(t.getUTCMinutes()).padStart(2, '0');
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${WEEKDAYS[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}, ${hour12}:${minutes} ${h < 12 ? 'am' : 'pm'}`;
+}

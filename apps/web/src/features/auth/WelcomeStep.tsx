@@ -50,7 +50,7 @@ export function WelcomeStep({ notice, onMicrosoft, footer }: WelcomeStepProps) {
         <ul className={s.howList}>
           <li>Signing in with Microsoft only proves you're from Bennett. Your name sits in a separate, locked part of our database that the feed can't read, and your email is never stored in full.</li>
           <li>Anonymous posts and replies show just "Anonymous". Nobody can see who wrote them: not other students, not the university, not us. There's no tool to look it up.</li>
-          <li>Your enrollment number shows only on posts where you choose it, and on Buy &amp; Sell.</li>
+          <li>Posts you choose to sign show your first name (and your course and year, if you allow them). Only Buy &amp; Sell shows your enrollment number.</li>
           <li>Photos and videos have their location removed, on your phone and again on our server.</li>
           <li>What we can't hide is what you write. Details in a post, or a screenshot, can still give you away.</li>
         </ul>

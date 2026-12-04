@@ -53,6 +53,8 @@ const M_SELECT = `SELECT ${M_BASE}, ${ACCEPTED_COUNT} FROM content.matches m`;
 const UPCOMING = "m.status IN ('recruiting', 'full') AND m.starts_at > $1";
 const R_COLUMNS = 'id, match_id, player_author_id, status, declined_because_host_left, created_at, decided_at';
 const C_COLUMNS = 'id, match_id, author_id, kind, text, sent_at';
+/** Over before $2: started, or cancelled (a match cancelled before migration 022 counts from its start). */
+const ENDED = "(starts_at < $2 OR (status = 'cancelled' AND COALESCE(cancelled_at, starts_at) < $2))";
 /** The author organizes the match or holds an accepted spot in it (`$2`). */
 const MEMBER = `(m.organizer_author_id = $2
   OR EXISTS (SELECT 1 FROM content.match_requests r
@@ -201,6 +203,24 @@ export function createPgSportsRepository(pool: Pool): SportsRepository {
       );
       return rows.map(toMatch);
     },
+    async endedAmong(ids, cutoff) {
+      if (ids.length === 0) return [];
+      const { rows } = await pool.query<{ id: string }>(`SELECT id FROM content.matches WHERE id = ANY($1::uuid[]) AND ${ENDED}`, [ids, cutoff]);
+      return rows.map((r) => r.id);
+    },
+    async endedWithChat(cutoff) {
+      const { rows } = await pool.query<{ id: string }>(
+        `SELECT id FROM content.matches WHERE ${ENDED.replaceAll('$2', '$1')}
+           AND EXISTS (SELECT 1 FROM content.match_chat_messages c WHERE c.match_id = content.matches.id)`,
+        [cutoff],
+      );
+      return rows.map((r) => r.id);
+    },
+    async eraseChats(ids) {
+      if (ids.length === 0) return;
+      await pool.query('DELETE FROM content.match_chat_reads WHERE match_id = ANY($1::uuid[])', [ids]);
+      await pool.query('DELETE FROM content.match_chat_messages WHERE match_id = ANY($1::uuid[])', [ids]);
+    },
     async listChatMessages(matchId) {
       const { rows } = await pool.query<ChatMessageRow>(
         `SELECT ${C_COLUMNS} FROM content.match_chat_messages WHERE match_id = $1 ORDER BY sent_at, id`,
@@ -255,8 +275,12 @@ export function createPgSportsRepository(pool: Pool): SportsRepository {
         if (!row) throw new Error('Locked match vanished');
         const tx: LockedMatchTx = {
           updateRequestStatus: (...args) => updateRequestStatus(client, ...args),
-          async updateMatchStatus(from, to) {
-            const res = await client.query('UPDATE content.matches SET status = $3 WHERE id = $1 AND status = $2', [matchId, from, to]);
+          async updateMatchStatus(from, to, at) {
+            const res = await client.query(
+              `UPDATE content.matches SET status = $3, cancelled_at = CASE WHEN $3 = 'cancelled' THEN $4::timestamptz ELSE cancelled_at END
+               WHERE id = $1 AND status = $2`,
+              [matchId, from, to, at ?? null],
+            );
             return res.rowCount === 1;
           },
           async setOrganizer(from, to) {

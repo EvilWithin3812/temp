@@ -2,7 +2,8 @@ import s from './controls.module.css';
 
 interface SegmentedProps<T extends string> {
   label: string;
-  options: ReadonlyArray<{ value: T; label: string }>;
+  /** `count`: an unread number after the label (hidden at 0). */
+  options: ReadonlyArray<{ value: T; label: string; count?: number }>;
   value: T;
   onChange: (value: T) => void;
   /** Small and only as wide as its labels (e.g. Hot | New on the feed). Default: full width. */
@@ -22,6 +23,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
           onClick={() => onChange(o.value)}
         >
           {o.label}
+          {o.count ? <span className={s.segmentCount}>{o.count}<span className="visually-hidden"> unread</span></span> : null}
         </button>
       ))}
     </div>

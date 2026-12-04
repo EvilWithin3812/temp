@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Match, Ride } from '@circle/shared';
-import { itemActionLabel, itemHref, itemIsMine, itemMeta, itemTitle, matchHref, mergePlanItems, rideHref } from './planItems';
+import { itemActionLabel, itemChatHref, itemHref, itemMeta, itemRole, itemRowMeta, itemTitle, mergePlanItems } from './planItems';
 
 const now = new Date(2026, 10, 29, 10, 0);
 const iso = (d: number, h: number) => new Date(2026, 10, 29 + d, h, 0).toISOString();
@@ -31,25 +31,27 @@ describe('plan items', () => {
     expect(itemMeta(r!, now)).toBe(`${day(3)} · 6:00 PM · 2 of 4 seats`);
   });
 
-  it('a match opens its game page, for the organizer and players alike', () => {
-    expect(matchHref(match())).toBe('/games/m3');
-    expect(matchHref(match({ isMine: false, myRequest: 'accepted', conversationId: 'dm9' }))).toBe('/games/m3');
-    expect(itemActionLabel(mergePlanItems([], [match()])[0]!)).toBe('Open game');
+  it('a row opens its page; its chat button opens its group chat', () => {
+    const [m] = mergePlanItems([], [match()]);
+    expect(itemHref(m!)).toBe('/games/m3');
+    expect(itemChatHref(m!)).toBe('/games/m3/chat');
+    expect(itemActionLabel(m!)).toBe('Open game');
+    const [r] = mergePlanItems([ride()], []);
+    expect(itemHref(r!)).toBe('/rides/ride3');
+    expect(itemChatHref(r!)).toBe('/rides/ride3/chat');
+    expect(itemActionLabel(r!)).toBe('Open ride');
   });
 
-  it('a ride I am in (host or rider) opens its group chat', () => {
-    expect(rideHref(ride())).toBe('/rides/ride3/chat');
-    const theirs = ride({ isMine: false, myRequest: 'accepted', conversationId: 'dm7', members: [{ name: 'Aarav', isOrganizer: true, isMe: false }] });
-    expect(rideHref(theirs)).toBe('/rides/ride3/chat');
-    const [item] = mergePlanItems([theirs], []);
-    expect(itemHref(item!)).toBe('/rides/ride3/chat');
-    expect(itemIsMine(item!)).toBe(false);
-    expect(itemActionLabel(item!)).toBe('Open group chat');
-    expect(itemActionLabel(mergePlanItems([ride()], [])[0]!)).toBe('Open group chat');
+  it('no chat button when I am not in the group chat', () => {
+    expect(itemChatHref(mergePlanItems([ride({ inGroupChat: false })], [])[0]!)).toBeNull();
+    expect(itemChatHref(mergePlanItems([], [match({ inGroupChat: false })])[0]!)).toBeNull();
   });
 
-  it('outside the group chat, a ride falls back to the DM with the host or my requests', () => {
-    expect(rideHref(ride({ inGroupChat: false }))).toBe('/plans?tab=messages');
-    expect(rideHref(ride({ inGroupChat: false, isMine: false, conversationId: 'dm7' }))).toBe('/messages/dm7');
+  it('says my part in it', () => {
+    expect(itemRole(mergePlanItems([ride()], [])[0]!)).toBe('You host');
+    expect(itemRole(mergePlanItems([ride({ isMine: false, myRequest: 'accepted' })], [])[0]!)).toBe("You're in");
+    expect(itemRole(mergePlanItems([], [match()])[0]!)).toBe('You organize');
+    expect(itemRole(mergePlanItems([], [match({ isMine: false, myRequest: 'accepted' })])[0]!)).toBe("You're playing");
+    expect(itemRowMeta(mergePlanItems([ride()], [])[0]!, now)).toBe(`${day(3)} · 6:00 PM · You host`);
   });
 });

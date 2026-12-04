@@ -20,7 +20,7 @@ export function AdminScreen({ tab }: { tab: AdminTab }) {
     <Screen nav={false}>
       <div className={s.page}>
         <header className={s.header}>
-          <Link to="/" className={s.logoLink} aria-label="Back to Circle"><Logo /></Link>
+          <Link to="/" className={s.logoLink} aria-label="Back to Cirxle"><Logo /></Link>
           <span className={s.badge}>Admin</span>
         </header>
         <BigTitle>{title}</BigTitle>

@@ -162,7 +162,7 @@ export function LostSheet({ submitting, error, onClose }: CreateSheetProps) {
         ) : (
           <Switch
             label="Post anonymously"
-            hint={draft.anonymous ? 'People reply to you privately. Nobody sees who you are.' : 'Your enrollment number shows on the post.'}
+            hint={draft.anonymous ? 'People reply to you privately. Nobody sees who you are.' : 'Your first name shows on the post (and your course and year, if you show them).'}
             checked={draft.anonymous}
             onChange={(v) => set('anonymous', v)}
           />
