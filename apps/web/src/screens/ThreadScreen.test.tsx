@@ -15,7 +15,7 @@ describe('Thread', () => {
     expect(screen.queryByRole('switch', { name: /Anonymous/ })).not.toBeInTheDocument();
   });
 
-  it('shows the post, OP / Anonymous / enrollment authors and nested replies', async () => {
+  it('shows the post, OP / Anonymous / named authors and nested replies', async () => {
     renderApp({ path: '/post/p5' });
     expect(await screen.findByRole('heading', { level: 1, name: /Shaded benches/ })).toBeInTheDocument();
     await screen.findByRole('list', { name: 'Replies' });
@@ -31,7 +31,8 @@ describe('Thread', () => {
     expect(within(kids[1]!).getByText('replying to OP')).toBeInTheDocument();
     expect(within(replyItem('The library one works, at least.')).getByText('replying to Anonymous')).toBeInTheDocument();
 
-    expect(screen.getByText('E21ECEU0213')).toBeInTheDocument();
+    expect(screen.getAllByText('Meera').length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/E21ECEU0213/);
     expect(topLevel().map((li) => li.querySelector('p')?.textContent)).toEqual([
       'Yes please. Even a few trees would help, the walk back from labs is the worst.',
       "There's a campus feedback form on the portal. If enough of us submit it, it comes up in the monthly meeting.",
@@ -74,7 +75,7 @@ describe('Thread', () => {
     expect(screen.getByLabelText('Write a reply')).toHaveValue('');
   });
 
-  it('replies to a reply with the enrollment number after a warning', async () => {
+  it('replies to a reply with my first name after a warning', async () => {
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('list', { name: 'Replies' });
     await user.click(within(replyItem('Add water coolers to that list.')).getAllByRole('button', { name: 'Reply to Anonymous' })[0]!);
@@ -82,11 +83,11 @@ describe('Thread', () => {
     expect(screen.getByLabelText('Write a reply')).toHaveAttribute('placeholder', 'Reply to Anonymous…');
 
     await user.click(screen.getByRole('switch', { name: /Anonymous/ }));
-    expect(screen.getByText('Your enrollment number E23BBAU0107 will show on this reply.')).toBeInTheDocument();
+    expect(screen.getByText('Shown on this reply: Kabir · BBA (Hons) · 4th year.')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Write a reply'), 'And shade at the bus stop.');
     await user.click(screen.getByRole('button', { name: 'Send reply' }));
-    expect(await screen.findByText('Replied as E23BBAU0107.')).toBeInTheDocument();
+    expect(await screen.findByText('Replied as Kabir.')).toBeInTheDocument();
 
     const parent = topLevel().find((li) => li.textContent?.includes('Add water coolers'))!;
     await waitFor(() => expect(within(parent).getByText('And shade at the bus stop.')).toBeInTheDocument());
@@ -97,8 +98,8 @@ describe('Thread', () => {
   it('cancels a reply target', async () => {
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('list', { name: 'Replies' });
-    await user.click(screen.getByRole('button', { name: 'Reply to E21ECEU0213' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel replying to E21ECEU0213' }));
+    await user.click(screen.getByRole('button', { name: 'Reply to Meera' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel replying to Meera' }));
     expect(screen.getByLabelText('Write a reply')).toHaveAttribute('placeholder', 'Add a reply…');
   });
 

@@ -33,9 +33,9 @@ import type { ConversationSubject, NotificationSender } from '../notifications';
  *   sender) through the `NotificationSender` port, after it is stored; it never throws. The first
  *   message `DmDirectory` posts when a DM opens doesn't: the opening module sends its own.
  * - Privacy: listing DMs show the other side's first name + enrollment number; match and ride
- *   DMs the first name only (no `enrollment` key at all). Lost & Found: the poster sees the
+ *   DMs the first name only (no `enrollment` key at all), and so do Lost & Found: the poster sees the
  *   replier's first name; the replier sees "Anonymous" for an anonymous post (the poster's
- *   profile isn't even looked up), else the poster's first name + enrollment number.
+ *   profile isn't even looked up), else the poster's first name only.
  * Reads subjects through chat's own ports (`ListingSubjects`, `MatchSubjects`, `RideSubjects`)
  * and accounts' public interface only; imports none of market, sports or rides.
  */
@@ -230,7 +230,8 @@ export function createChatService({
       if ((await lostItemOf(c)).anonymous) return ANONYMOUS;
       const poster = await accounts.getPublicProfile(otherId);
       if (!poster) throw new Error('Conversation refers to a missing participant');
-      return poster.enrollment ? { name: poster.name, enrollment: poster.enrollment } : ANONYMOUS;
+      // A named poster by first name only (staff and faculty always post anonymously).
+      return poster.enrollment ? { name: poster.name } : ANONYMOUS;
     }
     const profile = await accounts.getPublicProfile(otherId);
     const listing = c.subject.kind === 'listing';

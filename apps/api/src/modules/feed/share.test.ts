@@ -169,9 +169,10 @@ describe('GET /p/:postId', () => {
 
   it('a named post shows neither the enrollment number nor anything else about the author', async () => {
     const id = await createPost(KABIR, { anonymous: false });
-    expect((await h.get(`/api/feed/posts/${id}`, AARAV)).body.author.enrollment).toBe(KABIR);
+    expect((await h.get(`/api/feed/posts/${id}`, AARAV)).body.author.name).toBe('Kabir');
     const res = await page(id);
     expect(res.text).not.toContain(KABIR);
+    expect(res.text).not.toContain('Kabir');
     expectNothingAboutTheAuthorOrActivity(res.text);
   });
 

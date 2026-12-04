@@ -121,7 +121,7 @@ describe('You', () => {
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(router.state.location.pathname).toBe('/you');
-    expect(await screen.findByText('Plan members see')).toBeInTheDocument();
+    expect(await screen.findByText('Shown with your name')).toBeInTheDocument();
   });
 
   it('opens Saved as a page with my saved posts, most recently saved first', async () => {

@@ -34,7 +34,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - **Save** is a bookmark icon on every post (filled when saved). The ••• menu is only on your own
     posts and holds Delete. No Show less, Block or Report for now.
 - **Compose:** Threads style. An avatar and a small **Anonymous ⌄** chip beside the text; the chip
-  opens Post as (Anonymous or your enrollment number, and what stays private), text (500 characters), a flair, and up
+  opens Post as (Anonymous or your first name, and what stays private), text (500 characters), a flair, and up
   to 5 photos **or** 1 video **or** a poll (2–4 options).
 - **Thread:**
   - Replies always Top first (most upvoted; no sort switch; a reply you just sent shows first
@@ -91,8 +91,9 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   **I'm in** (or full). Players see **Open group chat**, **Message organizer** and **Leave game**.
   - Organizer: **Remove** next to each player; leaving says who becomes organizer (or that the game will be cancelled).
 - **You:** no profile photo (initials only, decision 27).
-  - **Plan members see:** switches for course, year and interests, saved to your account at once,
-    with a live preview line.
+  - **Shown with your name:** switches for course, year and interests, saved to your account at once,
+    with a live preview line. Course and year show next to your first name on posts, replies and
+    Lost & Found you sign, and to plan members; interests to plan members only.
   - **Never shown:** your Bennett email; your enrollment number, with where it does show.
   - **Your posts** and **Saved:** a row each with a count; tapping opens a full page
     (`/you/posts`, `/you/saved`) with back. Only you can see which anonymous posts are yours.
@@ -179,15 +180,17 @@ Private page at `/admin`, only for Ansh and Nitesh (others see the normal "page 
 
 | Where | Default | Can change? | Others see |
 |---|---|---|---|
-| Feed posts and polls | Anonymous | Per post | "Anonymous", or the enrollment number ✓ |
+| Feed posts and polls | Anonymous | Per post | "Anonymous", or first name ✓ (+ course and year if you show them) |
 | Poll votes | Private | No | Totals only, after voting |
-| Thread replies | Anonymous | Per reply | Anonymous, OP, or the enrollment number ✓ |
-| Lost & Found | Anonymous | Yes (staff: no) | "Anonymous", or the enrollment number ✓. In the reply chat: "Anonymous", or first name + enrollment number; the poster sees the replier's first name |
+| Thread replies | Anonymous | Per reply | Anonymous, OP, or first name ✓ (+ course and year if you show them) |
+| Lost & Found | Anonymous | Yes (staff: no) | "Anonymous", or first name ✓ (+ course and year if you show them). In the reply chat: "Anonymous", or the first name; the poster sees the replier's first name |
 | **Buy & Sell** | **Enrollment number** | **No** | The enrollment number ✓ |
 | Rides, matches, plans, chat | First name | Choose the profile fields shown | First name and allowed fields |
 
 - **The email is never shown, to anyone.**
 - **Staff and faculty always post anonymously** (they have no enrollment number).
+- **The enrollment number shows only on Buy & Sell.** It is the first half of the sign-in email, so
+  posts, replies and Lost & Found show a first name instead (decision 39).
 - **Nobody can look up who wrote a post**: not faculty, not moderators, not Ansh or Nitesh.
   We build no tool for it.
 - **Sessions last 30 days**, then sign in with Microsoft again. **You** has "Sign out" and

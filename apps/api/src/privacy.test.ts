@@ -13,6 +13,25 @@ const UNKNOWN = '00000000-0000-4000-8000-000000000000';
  * every response body.
  */
 describe('privacy', () => {
+  it('named posts, replies and Lost & Found show a first name, never an enrollment number (only Buy & Sell does)', async () => {
+    const h = await createHarness();
+    const post = await h.post('/api/feed/posts', KABIR, { flair: 'event', text: 'Open mic Friday', anonymous: false });
+    await h.post(`/api/feed/posts/${post.body.id}/replies`, AARAV, { replyToId: null, text: 'Count me in', anonymous: false });
+    const when = h.clock.now().toISOString();
+    const item = await h.post('/api/lost/items', MEERA, { kind: 'lost', what: 'Black umbrella', where: 'Gym', when, anonymous: false });
+    const dm = (await h.post(`/api/lost/items/${item.body.id}/conversation`, RIYA, {})).body.conversationId as string;
+    const seen = [
+      (await h.get('/api/feed/posts', RIYA)).body,
+      (await h.get(`/api/feed/posts/${post.body.id}/replies`, RIYA)).body,
+      (await h.get('/api/lost/items', RIYA)).body,
+      (await h.get(`/api/messages/${dm}`, RIYA)).body,
+    ];
+    h.close();
+    const text = JSON.stringify(seen);
+    expect(text).not.toMatch(ENROLLMENT);
+    for (const name of ['Kabir', 'Aarav', 'Meera']) expect(text).toContain(`"name":"${name}"`);
+  });
+
   it('no response contains an email, an account id or an author id', async () => {
     const h = await createHarness();
 

@@ -258,7 +258,8 @@ describe('Explore', () => {
       expect(earbuds).toHaveTextContent('FOUND');
       expect(earbuds).toHaveTextContent('Anonymous');
       const id = within(list).getByRole('button', { name: /Student ID/ });
-      expect(within(id).getByText('E21ECEU0213')).toBeInTheDocument();
+      expect(within(id).getByText('Meera · BBA · 2nd year')).toBeInTheDocument();
+      expect(id.textContent).not.toMatch(/E21ECEU0213/);
       await user.click(earbuds);
       expect(router.state.location.pathname).toBe('/lost/l1');
       expect(await screen.findByRole('heading', { name: 'Black earbuds case' })).toBeInTheDocument();

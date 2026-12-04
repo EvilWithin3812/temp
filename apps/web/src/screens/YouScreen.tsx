@@ -40,7 +40,7 @@ export function YouScreen() {
         <div className={s.verified}><VerifiedCheck size={18} /> {me.kind === 'student' ? 'Verified Bennett student' : 'Verified Bennett account'}</div>
       </section>
 
-      <h2 className={s.label}>Plan members see</h2>
+      <h2 className={s.label}>Shown with your name</h2>
       <div className={s.group}>
         {VISIBILITY_FIELDS.map((f) => (
           <div key={f.key} className={s.switchRow}>

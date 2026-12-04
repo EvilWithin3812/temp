@@ -4,6 +4,14 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-04 (first name instead of enrollment on posts; Cirxle name in the UI; committed locally, not pushed)**
+- Done: signed posts, replies and Lost & Found show first name ✓ + course and year (each only if
+  the author shows it on You → "Shown with your name"). Buy & Sell keeps the enrollment number.
+  Decision 39. The app's visible name is now Cirxle (code, docs and repo still say Circle).
+- Notes for Nitesh: `PublicAuthor` lost `kind: 'enrollment'`; it is `kind: 'named'` with `name`,
+  `course?`, `year?`. Build it with accounts' `namedAuthor(profile)`. Lost & Found DMs no longer send
+  the poster's enrollment.
+
 **2026-12-04 (one bell item per chat, group chats ring the bell; notifications phase 2 of 3; committed locally, not pushed)**
 - Done: DM and group chat messages collapse into one unread bell item per chat ("3 new messages"),
   group chat messages ring the other members, a host / organizer hand-over rings the members.

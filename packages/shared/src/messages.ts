@@ -10,14 +10,13 @@ import { joinRequest } from './sports';
  * - a Ride: one per (ride, rider, host): asking the new host after a host change opens a new one. First name only. Once the ride isn't open, only accepted riders
  *   (and the owner, with them) can still write; other DMs about it become read-only (`canReply`).
  * - a Lost & Found item: one per (item, person who replies). The replier sees the poster as
- *   "Anonymous" (anonymous posts) or first name + enrollment number; the poster sees the replier's
- *   first name only.
+ *   "Anonymous" (anonymous posts) or the first name; the poster sees the replier's first name only.
  * Never an email. The conversation's `starter` is the buyer / player, the `owner` the seller / organizer.
  */
 export const dmParticipant = z.object({
   /** First name only, or "Anonymous" when `anonymous` is set. */
   name: z.string().min(1).max(40),
-  /** Buy & Sell DMs, and the poster of a named Lost & Found item. */
+  /** Buy & Sell DMs only. */
   enrollment: enrollmentNumber.optional(),
   /** The poster of an anonymous Lost & Found item: nothing about them is shown. */
   anonymous: z.literal(true).optional(),

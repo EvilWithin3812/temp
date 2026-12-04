@@ -37,10 +37,15 @@ export type AccountRef = {
   enrollment: string | null;
 };
 
-/** What other people may see about an author: first name, and the enrollment number (students). */
+/**
+ * What other people may see about an author: first name; for students the enrollment number (Buy &
+ * Sell only) and their course and year, each only when they allow it (You → "Show with my name").
+ */
 export type PublicProfile = {
   name: string;
   enrollment: string | null;
+  course: string | null;
+  year: number | null;
 };
 
 /** Another Microsoft account already holds this enrollment number. Carries no values. */

@@ -9,9 +9,10 @@ import { useContactPoster, useResolveLostItem } from './hooks';
 import { LostPhoto } from './LostPhoto';
 import { closedTag, kindLabel, lostAction, replyLabel, resolveLabel } from './view';
 import s from './LostItemDetail.module.css';
+import { authorDetail } from '../feed/AuthorTag';
 
 /**
- * One Lost & Found post: photo, what, where, when, who (Anonymous or the enrollment number) and the
+ * One Lost & Found post: photo, what, where, when, who (Anonymous or the first name) and the
  * one action that fits. Replies are private: they open a DM with the poster, never a public thread.
  */
 export function LostItemDetail({ item }: { item: LostItem }) {
@@ -43,10 +44,10 @@ export function LostItemDetail({ item }: { item: LostItem }) {
           <div className={s.fact}>
             <dt>Posted by</dt>
             <dd>
-              {item.author.kind === 'enrollment' ? (
+              {item.author.kind === 'named' ? (
                 <span className={s.author}>
                   <VerifiedCheck size={12} />
-                  {item.author.enrollment}
+                  {[item.author.name, authorDetail(item.author)].filter(Boolean).join(' · ')}
                 </span>
               ) : (
                 'Anonymous'
@@ -109,7 +110,7 @@ function LostActions({ item }: { item: LostItem }) {
             {label}
           </Button>
           <span className={s.hint}>
-            Opens a private chat with {item.author.kind === 'enrollment' ? 'the poster' : 'the poster (they stay anonymous)'}
+            Opens a private chat with {item.author.kind === 'named' ? item.author.name : 'the poster (they stay anonymous)'}
           </span>
           {sheet === 'answer' && item.checkQuestion && (
             <AnswerSheet itemId={item.id} question={item.checkQuestion} title={label} onClose={() => setSheet(null)} />

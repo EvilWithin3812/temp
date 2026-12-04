@@ -9,7 +9,7 @@ import {
 import type { Clock } from '../../clock';
 import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
-import type { AccountsService } from '../accounts';
+import { namedAuthor, type AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { DmDirectory, LostItemSubjects } from '../chat';
 import { statusAt, transitionLostItem } from './itemState';
@@ -90,7 +90,7 @@ export function createLostFoundService({
       media.urlsFor('lost', rows.map((r) => r.id)),
     ]);
     return rows.map((r) => {
-      const enrollment = r.anonymous ? null : profiles.get(r.posterAuthorId)?.enrollment;
+      const named = r.anonymous ? null : namedAuthor(profiles.get(r.posterAuthorId));
       const item: LostItem = {
         id: r.id,
         kind: r.kind,
@@ -98,7 +98,7 @@ export function createLostFoundService({
         where: r.place,
         when: r.happenedAt.toISOString(),
         photoUrls: photoUrls.get(r.id) ?? [],
-        author: enrollment ? { kind: 'enrollment', enrollment } : ANONYMOUS,
+        author: named ?? ANONYMOUS,
         status: statusAt(r, at),
         createdAt: r.createdAt.toISOString(),
         isMine: r.posterAuthorId === viewer.authorId,

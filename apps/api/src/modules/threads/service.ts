@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { CreateReplyInput, PublicAuthor, Reply, ReplySort } from '@circle/shared';
 import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
-import type { AccountsService, PublicProfile } from '../accounts';
+import { namedAuthor, type AccountsService, type PublicProfile } from '../accounts';
 import type { Viewer } from '../auth';
 import type { PostLookup, ThreadPost } from '../feed';
 import type { NotificationSender } from '../notifications';
@@ -79,9 +79,8 @@ export function createThreadsService({ repo, posts, accounts, notifications, sta
     // On an anonymous post, a reply with the author's name is never marked OP: that would show
     // everyone who wrote the post.
     const isOp = r.authorId === op.authorId && (r.anonymous || !op.anonymous);
-    const enrollment = r.anonymous ? null : profiles.get(r.authorId)?.enrollment;
-    if (enrollment) return { author: { kind: 'enrollment', enrollment } satisfies PublicAuthor, isOp };
-    return { author: ANONYMOUS, isOp };
+    const named = r.anonymous ? null : namedAuthor(profiles.get(r.authorId));
+    return { author: named ?? ANONYMOUS, isOp };
   }
 
   /** `targets` must hold every reply that a row answers (`replyToId`). */

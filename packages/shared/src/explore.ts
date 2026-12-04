@@ -195,7 +195,7 @@ export const lostItem = z.object({
   photoUrls: z.array(z.string().min(1)).max(LOST_MAX_PHOTOS),
   /** Found items only: people who say it's theirs answer it privately in the DM. */
   checkQuestion: z.string().max(LOST_CHECK_MAX).optional(),
-  /** "Anonymous", or the enrollment number. Never a name or email. */
+  /** "Anonymous", or first name (+ course / year if allowed). Never an enrollment number or email. */
   author: publicAuthor,
   status: lostItemStatus,
   createdAt: z.string(),

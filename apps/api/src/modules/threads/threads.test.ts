@@ -6,6 +6,7 @@ import type { Viewer } from '../auth';
 import { createPostLookup } from '../feed';
 import { createMemoryThreadsRepository } from './memoryRepository';
 import { createThreadsService, type ThreadsService } from './service';
+import { namedAs } from '../../testing/authors';
 
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 const postInput = (overrides: Partial<CreatePostInput> = {}): CreatePostInput => ({
@@ -51,11 +52,11 @@ describe('threads service', () => {
     expect(a1).toMatchObject({ isOp: false, isMine: true, deleted: false, upvotes: 0, upvotedByMe: false, parentId: null, replyingTo: null });
     expect([a2, r1].map((r) => r.replyingTo)).toEqual(Array(2).fill({ author: { kind: 'anonymous' }, isOp: false }));
     const d1 = await say(dev, { anonymous: false });
-    expect(d1.author).toEqual({ kind: 'enrollment', enrollment: DEV });
+    expect(d1.author).toEqual(namedAs(DEV));
     expect((await say(dev)).author).toEqual({ kind: 'anonymous' });
 
     const list = await threads.list(riya, postId, 'newest');
-    for (const r of list.filter((x) => x.author.kind !== 'enrollment')) {
+    for (const r of list.filter((x) => x.author.kind !== 'named')) {
       expect(r.author).toStrictEqual({ kind: 'anonymous' });
     }
     expect(JSON.stringify(list)).not.toMatch(/"label"/);
@@ -66,12 +67,12 @@ describe('threads service', () => {
     expect(anon).toMatchObject({ author: { kind: 'anonymous' }, isOp: true });
     expect((await say(aarav)).author).toEqual({ kind: 'anonymous' });
     const namedPost = (await h.services.feed.create(kabir, postInput({ text: 'Named post', anonymous: false }))).id;
-    expect(await say(kabir, { anonymous: false }, namedPost)).toMatchObject({ author: { kind: 'enrollment', enrollment: KABIR }, isOp: true });
+    expect(await say(kabir, { anonymous: false }, namedPost)).toMatchObject({ author: namedAs(KABIR), isOp: true });
   });
 
   it('never marks a named reply OP on an anonymous post (that would unmask the post)', async () => {
     const named = await say(kabir, { anonymous: false });
-    expect(named).toMatchObject({ author: { kind: 'enrollment', enrollment: KABIR }, isOp: false });
+    expect(named).toMatchObject({ author: namedAs(KABIR), isOp: false });
   });
 
   it('staff and faculty always reply anonymously', async () => {
@@ -86,7 +87,7 @@ describe('threads service', () => {
     expect(child).toMatchObject({ parentId: top.id, replyingTo: { author: { kind: 'anonymous' }, isOp: false } });
     expect(grandchild).toMatchObject({ parentId: top.id, replyingTo: { author: { kind: 'anonymous' }, isOp: false } });
     const toNamed = await say(aarav, { replyToId: grandchild.id });
-    expect(toNamed.replyingTo).toEqual({ author: { kind: 'enrollment', enrollment: KABIR }, isOp: false });
+    expect(toNamed.replyingTo).toEqual({ author: namedAs(KABIR), isOp: false });
   });
 
   it('refuses replyToId outside this thread, and unknown or removed posts', async () => {

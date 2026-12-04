@@ -82,20 +82,20 @@ describe('Compose', () => {
     expect(within(sheet).queryByRole('radiogroup', { name: 'Post as' })).not.toBeInTheDocument();
   });
 
-  it('shows the enrollment number only as the named option', async () => {
+  it('shows my first name only as the named option', async () => {
     const { user } = renderApp({ path: '/compose' });
     // Anonymous by default, shown on the small chip beside the text.
     await user.click(await screen.findByRole('button', { name: 'Posting as Anonymous' }));
     const sheet = screen.getByRole('dialog', { name: 'Post as' });
     const postAs = within(sheet).getByRole('radiogroup', { name: 'Post as' });
     expect(within(postAs).getByRole('radio', { name: 'Anonymous' })).toHaveAttribute('aria-checked', 'true');
-    expect(await within(postAs).findByRole('radio', { name: 'E23BBAU0107' })).toBeInTheDocument();
+    expect(await within(postAs).findByRole('radio', { name: 'Kabir' })).toBeInTheDocument();
     expect(within(sheet).getByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
     expect(within(sheet).getByText('Your sign-in email is never shown, to anyone')).toBeInTheDocument();
-    await user.click(within(postAs).getByRole('radio', { name: 'E23BBAU0107' }));
-    expect(within(sheet).getByText('Readers see your enrollment number with a check.')).toBeInTheDocument();
+    await user.click(within(postAs).getByRole('radio', { name: 'Kabir' }));
+    expect(within(sheet).getByText('Readers see your first name with a check (and your course and year, if you show them on You).')).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('button', { name: 'Posting as E23BBAU0107' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Posting as Kabir' })).toBeInTheDocument();
   });
 
   it('uploads picked photos right away and posts them in order', async () => {

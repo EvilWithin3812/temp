@@ -15,7 +15,7 @@ import {
 import type { Clock } from '../../clock';
 import type { UnitOfWork } from '../../db/transaction';
 import { AppError } from '../../http/errors';
-import type { AccountsService } from '../accounts';
+import { namedAuthor, type AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
 import type { AttachedMedia, MediaAttacher } from '../media';
 import type { NotificationSender } from '../notifications';
@@ -158,7 +158,7 @@ export function createFeedService({
       media.attachedFor('post', ids),
     ]);
     return rows.map((r) => {
-      const enrollment = r.anonymous ? null : profiles.get(r.authorId)?.enrollment;
+      const named = r.anonymous ? null : namedAuthor(profiles.get(r.authorId));
       const poll = pollViews.get(r.id);
       const postMedia = postMediaOf(attached.get(r.id));
       return {
@@ -166,7 +166,7 @@ export function createFeedService({
         flair: r.flair,
         text: r.text,
         createdAt: r.createdAt.toISOString(),
-        author: enrollment ? { kind: 'enrollment', enrollment } : ANONYMOUS,
+        author: named ?? ANONYMOUS,
         ...(postMedia ? { media: postMedia } : {}),
         ...(poll ? { poll } : {}),
         replyCount: replyCounts.get(r.id) ?? 0,

@@ -102,7 +102,7 @@ describe('mock API privacy', () => {
     const replies = await api.feed.replies('p5', 'newest');
     const op = replies.find((r) => r.isOp);
     expect(op?.author).toEqual({ kind: 'anonymous' });
-    const anonymous = replies.filter((r) => r.author.kind !== 'enrollment');
+    const anonymous = replies.filter((r) => r.author.kind !== 'named');
     expect(anonymous.length).toBeGreaterThan(2);
     for (const r of anonymous) expect(r.author).toStrictEqual({ kind: 'anonymous' });
     expect(JSON.stringify(replies)).not.toMatch(/"label"/);

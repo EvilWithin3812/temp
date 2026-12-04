@@ -17,7 +17,9 @@ describe('Feed', () => {
     expect(posts()).toHaveLength(5);
 
     const named = screen.getByRole('article', { name: /Made a one-page summary/ });
-    expect(within(named).getByText('E22CSEU0451')).toBeInTheDocument();
+    expect(within(named).getByText('Aarav')).toBeInTheDocument();
+    expect(within(named).getByText('CSE · 3rd year')).toBeInTheDocument();
+    expect(named.textContent).not.toMatch(/E22CSEU0451/);
     expect(within(named).getByRole('img', { name: 'Verified student' })).toBeInTheDocument();
     expect(within(named).getByRole('link', { name: /Made a one-page summary/ })).toHaveAttribute('href', '/post/p2');
 
