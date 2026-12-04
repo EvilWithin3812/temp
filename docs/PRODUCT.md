@@ -91,10 +91,10 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   **I'm in** (or full). Players see **Open group chat**, **Message organizer** and **Leave game**.
   - Organizer: **Remove** next to each player; leaving says who becomes organizer (or that the game will be cancelled).
 - **You:** no profile photo (initials only, decision 27).
-  - **Shown with your name:** switches for course, year and interests, saved to your account at once,
-    with a live preview line. Course and year show next to your first name on posts, replies and
-    Lost & Found you sign, and to plan members; interests to plan members only.
-  - **Never shown:** your Bennett email; your enrollment number, with where it does show.
+  - **Shown with your name:** switches for course and year, saved to your account at once, with a
+    live preview line. They show next to your first name on posts, replies and Lost & Found you sign.
+    Staff and faculty see a note that their posts are always anonymous instead.
+  - **Kept private:** your Bennett email (never shown) and your enrollment number (only on Buy & Sell).
   - **Your posts** and **Saved:** a row each with a count; tapping opens a full page
     (`/you/posts`, `/you/saved`) with back. Only you can see which anonymous posts are yours.
   - **Notifications:** one switch per kind (Replies, Upvotes, Polls, Messages, Rides & sports,

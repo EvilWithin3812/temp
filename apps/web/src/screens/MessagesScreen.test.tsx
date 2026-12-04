@@ -41,7 +41,7 @@ describe('Plans → Messages', () => {
     api.rides.chats = async () => [];
     api.sports.chats = async () => [];
     renderApp({ path: '/plans?tab=messages', api });
-    expect(await screen.findByText('No messages yet. Ask for a seat in Rides, message a seller in Buy & Sell, or join a match in Sports.')).toBeInTheDocument();
+    expect(await screen.findByText('No messages yet. Chats with sellers, hosts, organizers and Lost & Found posters show up here.')).toBeInTheDocument();
   });
 });
 

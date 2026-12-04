@@ -20,7 +20,7 @@ export function ConversationList() {
   if (isPending) return <EmptyState>Loading messages…</EmptyState>;
   if (isError || !data) return <EmptyState>Couldn't load your messages. Try again in a bit.</EmptyState>;
   if (data.requests.length === 0 && data.chats.length === 0) {
-    return <EmptyState>No messages yet. Ask for a seat in Rides, message a seller in Buy &amp; Sell, or join a match in Sports.</EmptyState>;
+    return <EmptyState>No messages yet. Chats with sellers, hosts, organizers and Lost &amp; Found posters show up here.</EmptyState>;
   }
 
   return (

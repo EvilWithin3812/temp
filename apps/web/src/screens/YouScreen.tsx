@@ -40,23 +40,36 @@ export function YouScreen() {
         <div className={s.verified}><VerifiedCheck size={18} /> {me.kind === 'student' ? 'Verified Bennett student' : 'Verified Bennett account'}</div>
       </section>
 
-      <h2 className={s.label}>Shown with your name</h2>
-      <div className={s.group}>
-        {VISIBILITY_FIELDS.map((f) => (
-          <div key={f.key} className={s.switchRow}>
-            <Switch
-              label={<span style={{ fontWeight: 400 }}>{f.label}</span>}
-              checked={me.visibility[f.key]}
-              onChange={(on) => updateVisibility.mutate({ [f.key]: on })}
-            />
+      {me.kind === 'student' ? (
+        <>
+        <h2 className={s.label}>Shown with your name</h2>
+        <div className={s.group}>
+          {VISIBILITY_FIELDS.map((f) => (
+            <div key={f.key} className={s.switchRow}>
+              <Switch
+                label={<span style={{ fontWeight: 400 }}>{f.label}</span>}
+                checked={me.visibility[f.key]}
+                onChange={(on) => updateVisibility.mutate({ [f.key]: on })}
+              />
+            </div>
+          ))}
+          <div className={s.preview} aria-live="polite">
+            As <span className={s.previewName}>{planName(me)}</span> · {visibilityPreview(me)}
           </div>
-        ))}
-        <div className={s.preview} aria-live="polite">
-          As <span className={s.previewName}>{planName(me)}</span> · {visibilityPreview(me)}
         </div>
-      </div>
+        </>
+      ) : (
+        <>
+          <h2 className={s.label}>Shown with your name</h2>
+          <div className={s.group}>
+            <div className={s.info}>
+              <span className={s.infoHint}>Your posts, replies and Lost &amp; Found items are always anonymous.</span>
+            </div>
+          </div>
+        </>
+      )}
 
-      <h2 className={s.label}>Never shown</h2>
+      <h2 className={s.label}>Kept private</h2>
       <div className={s.group}>
         <div className={s.info}>
           <span className={s.infoMain}>Your Bennett email</span>
@@ -66,8 +79,8 @@ export function YouScreen() {
           <div className={s.info}>
             <span className={s.infoMain}>{me.enrollment}</span>
             <span className={s.infoHint}>
-              Shown only on posts where you choose it, and on Buy &amp; Sell. Anyone who sees it can work out your
-              college email.
+              Shown only on Buy &amp; Sell. Posts you sign show your first name instead, because anyone who sees
+              this number can work out your college email.
             </span>
           </div>
         )}

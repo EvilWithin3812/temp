@@ -9,7 +9,7 @@ import { groupEventText, memberMeta, type GroupChatLine, type GroupLeader, type 
 import dm from '../../screens/DmScreen.module.css';
 import s from './GroupChat.module.css';
 
-const MESSAGES = '/plans?tab=messages';
+const PLANS = '/plans';
 /** Show how much room is left only when it's getting close. */
 const COUNTER_FROM = DM_MAX_LENGTH - 100;
 
@@ -69,8 +69,8 @@ export function GroupChatView(props: GroupChatViewProps) {
   const [draft, setDraft] = useState('');
   const [membersOpen, setMembersOpen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
-  // Opened from a link (e.g. a reload) there's nothing to go back to: Messages it is.
-  const back = () => (location.key === 'default' ? navigate(MESSAGES) : navigate(-1));
+  // Opened from a link (e.g. a reload) there's nothing to go back to: Plans it is (group chats live there).
+  const back = () => (location.key === 'default' ? navigate(PLANS) : navigate(-1));
 
   useEffect(() => {
     const el = logRef.current;
@@ -80,7 +80,7 @@ export function GroupChatView(props: GroupChatViewProps) {
   if (failed) {
     return (
       <Screen nav={false}>
-        <EmptyState>This group chat isn't available. <Link to={MESSAGES}>Back to Messages</Link></EmptyState>
+        <EmptyState>This group chat isn't available. <Link to={PLANS}>Back to Plans</Link></EmptyState>
       </Screen>
     );
   }

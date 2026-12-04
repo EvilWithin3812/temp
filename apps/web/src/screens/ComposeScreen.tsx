@@ -235,6 +235,7 @@ export function ComposeScreen() {
             onChange={(v) => update({ anonymous: v === 'anon' })}
           />
         )}
+        {!signed && <p className={s.reader}>Your posts are always anonymous.</p>}
         <p className={s.reader}>
           {draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your first name with a check (and your course and year, if you show them on You).'}
         </p>

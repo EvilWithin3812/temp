@@ -120,7 +120,7 @@ export function DmScreen() {
               id="dm-draft"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={c ? `Message ${c.other.name}` : 'Message'}
+              placeholder={c ? (c.other.anonymous ? 'Message the poster' : `Message ${c.other.name}`) : 'Message'}
               maxLength={DM_MAX_LENGTH}
               autoComplete="off"
             />

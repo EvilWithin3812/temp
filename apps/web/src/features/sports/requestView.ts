@@ -28,7 +28,7 @@ export const takesRequests = (subject: RequestSubject) =>
 /** Words that differ between a match (spot) and a ride (seat). */
 const WORDS = {
   match: {
-    asked: 'asked to join', full: 'the match is full', invite: (name: string) => `Want to play? Ask ${name} for a spot.`,
+    asked: 'asked to join', full: 'the game is full', invite: (name: string) => `Want to play? Ask ${name} for a spot.`,
     thing: 'game', leader: 'organizer', hostLeft: 'The organizer left. Ask again to join with the new organizer.',
   },
   ride: {

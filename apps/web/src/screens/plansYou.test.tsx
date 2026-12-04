@@ -86,7 +86,7 @@ describe('You', () => {
     const { user } = renderApp({ path: '/you' });
     expect(await screen.findByText('Your Bennett email')).toBeInTheDocument();
     expect(screen.getByText(/Never stored in full, never shown to anyone/)).toBeInTheDocument();
-    expect(screen.getByText(/Anyone who sees it can work out your\s+college email/)).toBeInTheDocument();
+    expect(screen.getByText(/anyone who sees\s+this number can work out your college email/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     const preview = (text: string) => screen.getByText((_, el) => el?.textContent === text);
     expect(preview('As Kabir · BBA (Hons) · 4th year')).toBeInTheDocument();
@@ -162,14 +162,14 @@ describe('You', () => {
 
     it('shows a switch per kind (all on by default) and the 7-day note', async () => {
       renderApp({ path: '/you' });
-      for (const name of ['Replies', 'Upvotes', 'Polls', 'Messages', 'Rides & sports', 'Lost & Found']) {
+      for (const name of ['Replies', 'Upvotes', 'Polls', 'Messages and group chats', 'Rides & sports', 'Lost & Found']) {
         expect(await screen.findByRole('switch', { name })).toHaveAttribute('aria-checked', 'true');
       }
       expect(screen.getByText('Notifications are cleared after 7 days.')).toBeInTheDocument();
     });
 
     it.each([
-      ['Replies', 'replies'], ['Upvotes', 'upvotes'], ['Polls', 'polls'], ['Messages', 'messages'],
+      ['Replies', 'replies'], ['Upvotes', 'upvotes'], ['Polls', 'polls'], ['Messages and group chats', 'messages'],
       ['Rides & sports', 'plans'], ['Lost & Found', 'lostFound'],
     ])('%s sends { %s: false } and stays off', async (name, key) => {
       const api = createMockApi({ signedIn: true });

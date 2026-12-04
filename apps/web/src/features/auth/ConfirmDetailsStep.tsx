@@ -72,7 +72,7 @@ export function ConfirmDetailsStep({ details, entering, error, onConfirm }: Conf
         </dl>
       </div>
 
-      <p className={s.showAs}>Your posts stay anonymous by default. Your email is never shown.</p>
+      <p className={s.showAs}>{details.kind === 'student' ? 'Your posts stay anonymous by default.' : 'Your posts are always anonymous.'} Your email is never shown.</p>
 
       {error && <span role="alert" className={s.error}>{error}</span>}
       <span className={s.grow} />

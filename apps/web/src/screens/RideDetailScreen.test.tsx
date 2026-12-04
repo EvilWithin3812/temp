@@ -26,7 +26,7 @@ describe('Ride detail', () => {
   it('Ask for a seat opens a private DM with the owner, then shows Requested', async () => {
     const { user, router } = renderApp({ path: '/rides/ride1' });
     expect(await screen.findByText('Opens a private chat with Aarav')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Join ride' }));
+    await user.click(screen.getByRole('button', { name: 'Ask for a seat' }));
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/messages\/dm_/));
     expect(await screen.findByRole('region', { name: 'Seat request' })).toHaveTextContent('Request sent · waiting for Aarav');
   });
@@ -34,7 +34,7 @@ describe('Ride detail', () => {
   it("can't ask on a full ride, and there's no way to contact the owner", async () => {
     renderApp({ path: '/rides/ride4' });
     expect(await screen.findByRole('button', { name: 'Ride is full' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Join ride' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask for a seat' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Message/ })).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Going' })).getByText('Dev')).toBeInTheDocument();
   });
@@ -67,7 +67,7 @@ describe('Ride detail: leaving', () => {
     conversations: (rows) => [...rows, { id: 'dm_igi', subject: { kind: 'ride', rideId: 'ride1' }, starterId: 'a_me', ownerId: 'a_451', createdAt: new Date().toISOString(), readCount: {} }],
   });
 
-  it('an accepted rider leaves after confirming: toast, the seat goes back, and Join ride returns', async () => {
+  it('an accepted rider leaves after confirming: toast, the seat goes back, and Ask for a seat returns', async () => {
     const { user } = renderApp({ path: '/rides/ride1', api: riding() });
     expect(await screen.findByRole('button', { name: 'Message Aarav' })).toBeInTheDocument();
     expect(screen.getByText('1 left')).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe('Ride detail: leaving', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Leave ride' }));
 
     expect(await screen.findByText('You left the ride')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ask for a seat' })).toBeInTheDocument();
     expect(screen.getByText('2 left')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Going' })).queryByText('Kabir')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Leave ride' })).not.toBeInTheDocument();
@@ -106,11 +106,11 @@ describe('Ride detail: leaving', () => {
     await act(() => router.navigate('/rides/ride1'));
     await user.click(await screen.findByRole('button', { name: 'Leave ride' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Leave this ride?' })).getByRole('button', { name: 'Leave ride' }));
-    expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ask for a seat' })).toBeInTheDocument();
 
     await act(() => router.navigate('/explore/rides'));
     await waitFor(async () => expect(within(await card()).getByText('1 seat left')).toBeInTheDocument());
-    expect(within(await card()).getByRole('button', { name: 'Join ride to IGI Airport, T3' })).toBeInTheDocument();
+    expect(within(await card()).getByRole('button', { name: 'Ask for a seat to IGI Airport, T3' })).toBeInTheDocument();
     expect(within(await card()).queryByText('Full')).not.toBeInTheDocument();
   });
 
@@ -122,7 +122,7 @@ describe('Ride detail: leaving', () => {
 
   it('is not offered on a ride I have not joined', async () => {
     renderApp({ path: '/rides/ride1' });
-    expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ask for a seat' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Leave ride' })).not.toBeInTheDocument();
   });
 });
@@ -135,7 +135,7 @@ describe('Ride detail: group chat', () => {
     await act(() => router.navigate('/rides/ride5'));
     expect(await screen.findByRole('button', { name: 'Open group chat' })).toBeInTheDocument();
     await act(() => router.navigate('/rides/ride1'));
-    expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ask for a seat' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open group chat' })).not.toBeInTheDocument();
   });
 
@@ -181,7 +181,7 @@ describe('Ride detail: the host removes a rider', () => {
     renderApp({ path: '/rides/ride1', api });
     expect(await screen.findByText('The host removed you from this ride')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Removed from this ride' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Join ride' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask for a seat' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open group chat' })).not.toBeInTheDocument();
   });
 });
@@ -197,7 +197,7 @@ describe('Ride detail: the host leaves', () => {
     expect(await screen.findByText('You left the ride. Aarav is the host now.')).toBeInTheDocument();
     const going = screen.getByRole('region', { name: 'Going' });
     await waitFor(() => expect(within(going).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['AAaravHost', 'DDev']));
-    expect(await screen.findByRole('button', { name: 'Join ride' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ask for a seat' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open group chat' })).not.toBeInTheDocument();
   });
 

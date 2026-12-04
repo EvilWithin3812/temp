@@ -69,7 +69,7 @@ function PlansTab() {
   if (rides.isError || matches.isError) return <EmptyState>Couldn't load your plans. Try again in a bit.</EmptyState>;
 
   const [next, ...later] = mergePlanItems(rides.data, matches.data);
-  if (!next) return <EmptyState>Nothing planned yet. Ask for a seat on a ride or join a match from Explore.</EmptyState>;
+  if (!next) return <EmptyState>Nothing planned yet. Ask for a seat on a ride or join a game from Explore.</EmptyState>;
   const unreadOf = (item: PlanItem) => (item.kind === 'ride' ? unread.rides.get(item.ride.id) : unread.games.get(item.match.id)) ?? 0;
 
   return (
