@@ -4,6 +4,12 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-04 (sharing phase 1: shared links open after sign-in; text fixes; committed locally, not pushed)**
+- Done: a shared post link opened while signed out now lands on that post after sign-in (decision 40).
+  Also fixed outdated text across the app (You page, group chat back to Plans, "game", "Ask for a seat").
+- Next: sharing phases 2–4 (`.claude/plan-sharing.md`): share message, real post card image, sharing
+  rides / games / listings / Lost & Found (tell Nitesh before phase 4).
+
 **2026-12-04 (first name instead of enrollment on posts; Cirxle name in the UI; committed locally, not pushed)**
 - Done: signed posts, replies and Lost & Found show first name ✓ + course and year (each only if
   the author shows it on You → "Shown with your name"). Buy & Sell keeps the enrollment number.
