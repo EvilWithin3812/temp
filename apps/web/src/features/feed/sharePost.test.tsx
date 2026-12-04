@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test/render';
 import { sharePostUrl } from './sharePost';
 
+const LINE = 'On Cirxle: "Shaded benches between the sports complex and the academic blocks, please."';
+
 /** Gives jsdom a share sheet (it has none). */
 function stubShare(impl: (data: ShareData) => Promise<void>) {
   const share = vi.fn(impl);
@@ -27,12 +29,12 @@ describe('Share a post', () => {
     expect(sharePostUrl('p5')).toBe(`${window.location.origin}/p/p5`);
   });
 
-  it('opens the share sheet with just the link, and says nothing after', async () => {
+  it('opens the share sheet with a short line and the link (never the author), and says nothing after', async () => {
     const share = stubShare(async () => {});
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('heading', { level: 1, name: /Shaded benches/ });
     await user.click(screen.getByRole('button', { name: 'Share post' }));
-    expect(share).toHaveBeenCalledWith({ url: `${window.location.origin}/p/p5` });
+    expect(share).toHaveBeenCalledWith({ text: LINE, url: `${window.location.origin}/p/p5` });
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
@@ -57,13 +59,13 @@ describe('Share a post', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  it('without a share sheet, copies the link and says so', async () => {
+  it('without a share sheet, copies the line and the link and says so', async () => {
     const { user } = renderApp({ path: '/post/p5' });
     await screen.findByRole('heading', { level: 1, name: /Shaded benches/ });
     // user-event installs its own clipboard on setup; spy on that one.
     const writeText = vi.spyOn(navigator.clipboard, 'writeText');
     await user.click(screen.getByRole('button', { name: 'Share post' }));
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/p/p5`);
+    expect(writeText).toHaveBeenCalledWith(`${LINE}\n${window.location.origin}/p/p5`);
     expect(await screen.findByText('Link copied')).toBeInTheDocument();
   });
 
@@ -83,7 +85,7 @@ describe('Share a post', () => {
     await screen.findByRole('heading', { level: 1, name: /Shaded benches/ });
     const writeText = vi.spyOn(navigator.clipboard, 'writeText');
     await user.click(screen.getByRole('button', { name: 'Share post' }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/p/p5`));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${LINE}\n${window.location.origin}/p/p5`));
     expect(await screen.findByText('Link copied')).toBeInTheDocument();
   });
 });

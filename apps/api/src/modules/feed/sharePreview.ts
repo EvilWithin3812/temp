@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { flairLabel } from '@circle/shared';
+import { excerpt, flairLabel, SHARE_EXCERPT_MAX } from '@circle/shared';
+
+export { excerpt };
 import type { PostPreview } from './types';
 
 /**
@@ -14,7 +16,7 @@ import type { PostPreview } from './types';
 
 export const SITE_NAME = 'Bennett Cirxle';
 /** Characters of post text in the description (before the "…"). */
-export const PREVIEW_TEXT_MAX = 100;
+export const PREVIEW_TEXT_MAX = SHARE_EXCERPT_MAX;
 /** Crawlers and CloudFront may keep a preview 5 minutes, so a removed post's card is gone soon after. */
 export const SHARE_CACHE_CONTROL = 'public, max-age=300';
 export const GONE_DESCRIPTION = 'This post is no longer available.';
@@ -42,21 +44,6 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
 }
 
-/**
- * Whitespace collapsed; longer than `max` characters → cut at the last word boundary (dropping a
- * trailing `.,;:`), with "…".
- * Counts code points, so an emoji is never split.
- */
-export function excerpt(text: string, max = PREVIEW_TEXT_MAX): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  const chars = Array.from(flat);
-  if (chars.length <= max) return flat;
-  const head = chars.slice(0, max).join('');
-  // A word ending exactly at the limit stays; otherwise drop the partial word (unless it's the only one).
-  const space = chars[max] === ' ' ? head.length : head.lastIndexOf(' ');
-  const cut = space > 0 ? head.slice(0, space) : head;
-  return `${cut.replace(/[\s.,;:]+$/, '')}…`;
-}
 
 export function sharePage({ origin, postId, preview }: SharePageInput): SharePage {
   const abs = (path: string) => new URL(path, origin).href;

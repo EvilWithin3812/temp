@@ -176,7 +176,7 @@ Private page at `/admin`, only for Ansh and Nitesh (others see the normal "page 
 
 ## Privacy
 
-- **Shared links (decision 28):** a shared post's link preview shows its flair, first ~100 characters and first photo or video cover to anyone who has the link, never who wrote it. Everything else (the full post, replies, votes, people) needs a Bennett sign-in. Someone who opens the link signed out signs in and then lands on that post, not the feed.
+- **Shared links (decision 28):** a shared post's link preview shows its flair, first ~100 characters and first photo or video cover to anyone who has the link, never who wrote it. Everything else (the full post, replies, votes, people) needs a Bennett sign-in. Someone who opens the link signed out signs in and then lands on that post, not the feed. Sharing sends a short line with the link: `On Cirxle: "…"` (the start of the post).
 
 | Where | Default | Can change? | Others see |
 |---|---|---|---|

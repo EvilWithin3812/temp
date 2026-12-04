@@ -10,11 +10,14 @@ describe('publicAuthor', () => {
     const parsed = publicAuthor.parse({ kind: 'anonymous', email: 'a@bennett.edu.in' });
     expect(parsed).toEqual({ kind: 'anonymous' });
   });
-  it('accepts a valid enrollment number', () => {
-    expect(publicAuthor.safeParse({ kind: 'enrollment', enrollment: 'E22CSEU0451' }).success).toBe(true);
+  it('a named author is a first name with optional course and year, never an enrollment number', () => {
+    expect(publicAuthor.safeParse({ kind: 'named', name: 'Aarav', course: 'CSE', year: 3 }).success).toBe(true);
+    expect(publicAuthor.safeParse({ kind: 'named', name: 'Aarav' }).success).toBe(true);
+    expect(publicAuthor.safeParse({ kind: 'enrollment', enrollment: 'E22CSEU0451' }).success).toBe(false);
+    expect(publicAuthor.parse({ kind: 'named', name: 'Aarav', enrollment: 'E22CSEU0451' })).toEqual({ kind: 'named', name: 'Aarav' });
   });
   it('has no per-thread labels: anonymous is always just Anonymous', () => {
-    expect(publicAuthor.options.map((o) => o.shape.kind.value)).toEqual(['anonymous', 'enrollment']);
+    expect(publicAuthor.options.map((o) => o.shape.kind.value)).toEqual(['anonymous', 'named']);
     expect(publicAuthor.parse({ kind: 'anonymous', label: 1 })).toEqual({ kind: 'anonymous' });
   });
 });

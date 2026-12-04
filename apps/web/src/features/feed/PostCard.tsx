@@ -45,7 +45,7 @@ export function PostCard({ post, variant = 'feed', onMore }: PostCardProps) {
         <time className={s.time} dateTime={post.createdAt}>{timeAgo(post.createdAt)}</time>
         <span className={s.actions}>
           <IconButton icon="bookmark" label="Save post" pressed={post.savedByMe} iconSize={20} className={s.save} onClick={toggleSaved} />
-          <IconButton icon="share" label="Share post" iconSize={20} className={s.share} onClick={() => void share(post.id)} />
+          <IconButton icon="share" label="Share post" iconSize={20} className={s.share} onClick={() => void share(post)} />
           {post.isMine && <IconButton icon="more" label="Post options" iconSize={20} className={s.more} onClick={() => onMore(post)} />}
         </span>
       </div>
