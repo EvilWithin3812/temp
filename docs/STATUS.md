@@ -4,6 +4,20 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-05 (fixes from a fresh review of the unpushed commits; committed locally, not pushed)**
+
+Four fresh reviewers checked the 13 unpushed commits (list in `.claude/review-unpushed.md`). Fixed the 8 bugs in its group A:
+- A new seat / join request brings a chat back for a host who had deleted it (`DmDirectory.openFor({ awaitsOwner })`), so a request is never hidden.
+- Ride and game link previews no longer show the meeting point or venue (public).
+- Share cards draw ₹ and accented letters (Inter + "Inter Ext" latin-ext; infra copies two more font files).
+- CloudFront caches `/p/*` and `/s/*` by path plus `?v=`, so an updated card shows at once.
+- Chat clean-up: a DM erase is one transaction; the DM and group-chat steps run independently.
+- A sign-out no longer saves the page as the "return to" path (only a visitor who arrived signed out does).
+- Deleting a chat no longer moves the read cursor (Undo restores the unread count) and marks its bell item read (new `NotificationSender.conversationSeen`).
+- The Plans tab count only counts group chats whose ride / game is still a Plans row.
+
+**Notes for Nitesh:** touches chat (`directory.ts`, hide, erase), rides and sports (`openDm` on a new request, `linkPreview`) and notifications (`conversationSeen`). Groups B–G of the review are still open.
+
 **2026-12-05 (chats erase themselves; chat clean-up phase 2 of 2; committed locally, not pushed)**
 - Done: an hourly clean-up erases chats (DMs, group chats, their bell items) 24 h after a ride / game
   and 3 days after a sold listing / resolved or expired Lost & Found item. Runs in the API Lambda on an
