@@ -1,3 +1,4 @@
+import { CHAT_KEEP_AFTER_PLAN_MS } from '@circle/shared';
 import {
   compareMatches,
   MATCH_LIST_GRACE_MS,
@@ -79,6 +80,14 @@ export interface SportsService extends MatchGroupChat {
   getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
   /** The DM's owner (`ownerAuthorId`) still organizes the match. A DM with a former organizer is read-only. */
   canReply(matchId: string, playerAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+
+  // Chat clean-up (decision 45): chats erase themselves 24 h after the game starts or is cancelled.
+  /** Of `matchIds`, those whose chats are due to be erased at `at` (for chat's DMs). */
+  chatsDueAmong(matchIds: readonly string[], at: Date): Promise<string[]>;
+  /** Games whose group chat is due to be erased at `at`. */
+  groupChatsDue(at: Date): Promise<string[]>;
+  /** Erases those games' group chats (lines and read cursors); the games stay. */
+  eraseGroupChats(matchIds: readonly string[]): Promise<void>;
 
   /** What a shared link may show (decision 43): a game still recruiting that hasn't started, or null when it's no longer available. Never a person. */
   linkPreview(matchId: string): Promise<LinkPreview | null>;
@@ -268,7 +277,7 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       const [next] = accepted;
       if (!next) {
         const cancelled = transitionMatch(locked.status, 'cancelled');
-        if (!(await tx.updateMatchStatus(locked.status, cancelled))) throw changed();
+        if (!(await tx.updateMatchStatus(locked.status, cancelled, at))) throw changed();
         return { waiting, handOver: null };
       }
       const promoted = transitionRequest(next.status, 'promoted');
@@ -427,6 +436,18 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       if (!request || request.playerAuthorId !== viewer.authorId) throw notFoundRequest();
       const next = transitionRequest(request.status, 'withdrawn');
       if (!(await repo.updateRequestStatus(request.id, request.status, next, now()))) throw changed();
+    },
+
+    async chatsDueAmong(matchIds, at) {
+      return repo.endedAmong(matchIds, new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async groupChatsDue(at) {
+      return repo.endedWithChat(new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async eraseGroupChats(matchIds) {
+      await repo.eraseChats(matchIds);
     },
 
     async linkPreview(matchId) {

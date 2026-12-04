@@ -17,6 +17,10 @@ export interface NotificationsRepository {
   markAllRead(recipientAuthorId: string, at: Date): Promise<void>;
   /** Deletes the recipient's notifications created at or before `cutoff`. */
   deleteExpiredFor(recipientAuthorId: string, cutoff: Date): Promise<void>;
+  /** Deletes every item about these DMs (their chats are being erased, decision 45). */
+  deleteAboutConversations(conversationIds: readonly string[]): Promise<void>;
+  /** Deletes every item about these ride and game group chats (being erased, decision 45). */
+  deleteAboutGroupChats(rideIds: readonly string[], matchIds: readonly string[]): Promise<void>;
   /** Deletes everyone's notifications created at or before `cutoff` (the hourly sweep). */
   deleteExpired(cutoff: Date): Promise<void>;
 

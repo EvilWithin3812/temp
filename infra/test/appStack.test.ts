@@ -457,4 +457,13 @@ describe('AppStack', () => {
       return rules[0]!;
     }
   });
+
+  it('runs the chat clean-up on the API function every hour', () => {
+    const rules = Object.values(template.findResources('AWS::Events::Rule')) as Resource[];
+    const cleanup = rules.find((r) => JSON.stringify(r).includes('chat-cleanup'))!;
+    expect(cleanup.Properties.ScheduleExpression).toBe('rate(1 hour)');
+    const target = (cleanup.Properties.Targets as Array<Record<string, unknown>>)[0]!;
+    expect(JSON.parse(target.Input as string)).toEqual({ job: 'chat-cleanup' });
+    expect(JSON.stringify(target.Arn)).toContain('Api');
+  });
 });

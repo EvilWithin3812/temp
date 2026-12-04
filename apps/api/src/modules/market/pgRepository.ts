@@ -50,6 +50,14 @@ export function createPgMarketRepository(pool: Queryable): MarketRepository {
       if (!row) throw new Error('Listing insert returned no row');
       return toRecord(row);
     },
+    async soldBefore(ids, cutoff) {
+      if (ids.length === 0) return [];
+      const { rows } = await pool.query<{ id: string }>(
+        "SELECT id FROM content.listings WHERE id = ANY($1::uuid[]) AND status = 'sold' AND sold_at < $2",
+        [ids, cutoff],
+      );
+      return rows.map((r) => r.id);
+    },
     async findById(id) {
       const { rows } = await pool.query<ListingRow>(`SELECT ${COLUMNS} FROM content.listings WHERE id = $1`, [id]);
       return rows[0] ? toRecord(rows[0]) : null;

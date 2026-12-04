@@ -97,3 +97,12 @@ export type DmMessage = z.infer<typeof dmMessage>;
 
 export const sendDmInput = z.object({ text: z.string().trim().min(1).max(DM_MAX_LENGTH) });
 export type SendDmInput = z.infer<typeof sendDmInput>;
+
+/**
+ * Chats erase themselves for both people once their subject is over (docs/TECH.md decision 45):
+ * rides and games 24 hours after they leave / start (or are cancelled); Buy & Sell listings and
+ * Lost & Found items 3 days after they're sold / resolved (or expire). Until then anyone can
+ * screenshot or report what they need.
+ */
+export const CHAT_KEEP_AFTER_PLAN_MS = 24 * 60 * 60 * 1000;
+export const CHAT_KEEP_AFTER_ITEM_MS = 3 * 24 * 60 * 60 * 1000;

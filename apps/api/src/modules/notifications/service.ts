@@ -47,6 +47,9 @@ export interface NotificationsService extends NotificationSender {
   markAllRead(viewer: Viewer): Promise<void>;
   /** My switches (all on until I change one). */
   settings(viewer: Viewer): Promise<NotificationSettings>;
+  /** Chat clean-up (decision 45): removes bell items about chats that are being erased. */
+  forgetConversations(conversationIds: readonly string[]): Promise<void>;
+  forgetGroupChats(rideIds: readonly string[], matchIds: readonly string[]): Promise<void>;
   /** Changes the given switches; returns all of them. */
   updateSettings(viewer: Viewer, patch: Partial<NotificationSettings>): Promise<NotificationSettings>;
 }
@@ -218,6 +221,14 @@ export function createNotificationsService({ repo, posts, replies, polls, log, n
         const text = r.kind === 'reply_upvoted' ? (r.replyId ? replyTexts.get(r.replyId) : undefined) : postText;
         return text === undefined ? [] : [view(r, POST_TITLES[r.kind], bodyOf(text), `/post/${r.postId}`)];
       });
+    },
+
+    async forgetConversations(conversationIds) {
+      await repo.deleteAboutConversations(conversationIds);
+    },
+
+    async forgetGroupChats(rideIds, matchIds) {
+      await repo.deleteAboutGroupChats(rideIds, matchIds);
     },
 
     async markAllRead(viewer) {

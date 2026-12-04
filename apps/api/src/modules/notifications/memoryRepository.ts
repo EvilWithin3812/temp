@@ -68,6 +68,15 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
     async deleteExpiredFor(recipientAuthorId, cutoff) {
       rows = rows.filter((r) => r.recipientAuthorId !== recipientAuthorId || r.createdAt > cutoff);
     },
+    async deleteAboutConversations(conversationIds) {
+      const gone = new Set(conversationIds);
+      rows = rows.filter((r) => r.conversationId === null || !gone.has(r.conversationId));
+    },
+    async deleteAboutGroupChats(rideIds, matchIds) {
+      const rides = new Set(rideIds);
+      const matches = new Set(matchIds);
+      rows = rows.filter((r) => !(r.rideId !== null && rides.has(r.rideId)) && !(r.matchId !== null && matches.has(r.matchId)));
+    },
     async deleteExpired(cutoff) {
       rows = rows.filter((r) => r.createdAt > cutoff);
     },

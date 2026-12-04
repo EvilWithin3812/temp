@@ -12,6 +12,7 @@ import type {
   MatchSubjects,
   MessageRecord,
   RideSubjects,
+  SubjectKind,
 } from './types';
 import type { StatsCounter } from '../stats';
 import type { ConversationSubject, NotificationSender } from '../notifications';
@@ -56,6 +57,12 @@ export interface ChatService {
   hide(viewer: Viewer, conversationId: string): Promise<void>;
   /** Undo `hide`. 404 for non-participants. */
   restore(viewer: Viewer, conversationId: string): Promise<void>;
+
+  // Chat clean-up (decision 45): the job asks, then erases (after the bell items about them go).
+  /** DMs whose subject is over long enough at `at` (each subject's own module decides). */
+  conversationsDue(at: Date): Promise<string[]>;
+  /** Erases those DMs for both people. */
+  eraseConversations(conversationIds: readonly string[]): Promise<void>;
 }
 
 export interface ChatServiceDeps {
@@ -273,6 +280,25 @@ export function createChatService({
       const at = now();
       await repo.hide(c.id, viewer.authorId, at);
       await repo.advanceReadCursor(c.id, viewer.authorId, at);
+    },
+
+    async conversationsDue(at) {
+      const ports: Record<SubjectKind, { chatsDueAmong(ids: readonly string[], at: Date): Promise<string[]> }> = {
+        listing: listings,
+        match: matches,
+        ride: rides,
+        lost: lostItems,
+      };
+      const due: string[] = [];
+      for (const [kind, port] of Object.entries(ports) as Array<[SubjectKind, (typeof ports)[SubjectKind]]>) {
+        const subjects = await port.chatsDueAmong(await repo.subjectIdsWithDms(kind), at);
+        due.push(...(await repo.conversationIdsAbout(kind, subjects)));
+      }
+      return due;
+    },
+
+    async eraseConversations(conversationIds) {
+      await repo.erase(conversationIds);
     },
 
     async restore(viewer, conversationId) {

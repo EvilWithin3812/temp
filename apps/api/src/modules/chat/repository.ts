@@ -33,6 +33,13 @@ export interface ChatRepository {
   hide(conversationId: string, authorId: string, at: Date): Promise<void>;
   /** Undo a hide. */
   unhide(conversationId: string, authorId: string): Promise<void>;
+  // Chat clean-up (decision 45).
+  /** The subjects of `kind` that still have DMs. */
+  subjectIdsWithDms(kind: SubjectKind): Promise<string[]>;
+  /** The DMs of `kind` about any of `subjectIds`. */
+  conversationIdsAbout(kind: SubjectKind, subjectIds: readonly string[]): Promise<string[]>;
+  /** Erases those DMs: messages, read cursors, hidden marks and the conversations themselves. */
+  erase(conversationIds: readonly string[]): Promise<void>;
   /** Moves the author's read cursor forward to `at` (never backwards). */
   advanceReadCursor(conversationId: string, authorId: string, at: Date): Promise<void>;
 }

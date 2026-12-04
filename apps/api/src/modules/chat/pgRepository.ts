@@ -161,6 +161,30 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
       );
       return rows.map(toOverview);
     },
+    async subjectIdsWithDms(kind) {
+      const col = SUBJECT_COLUMN[kind];
+      const { rows } = await pool.query<{ id: string }>(
+        `SELECT DISTINCT ${col} AS id FROM content.dm_conversations WHERE subject_kind = $1 AND ${col} IS NOT NULL`,
+        [kind],
+      );
+      return rows.map((r) => r.id);
+    },
+    async conversationIdsAbout(kind, subjectIds) {
+      if (subjectIds.length === 0) return [];
+      const col = SUBJECT_COLUMN[kind];
+      const { rows } = await pool.query<{ id: string }>(
+        `SELECT id FROM content.dm_conversations WHERE subject_kind = $1 AND ${col} = ANY($2::uuid[])`,
+        [kind, subjectIds],
+      );
+      return rows.map((r) => r.id);
+    },
+    async erase(conversationIds) {
+      if (conversationIds.length === 0) return;
+      for (const table of ['dm_hidden', 'dm_reads', 'dm_messages']) {
+        await pool.query(`DELETE FROM content.${table} WHERE conversation_id = ANY($1::uuid[])`, [conversationIds]);
+      }
+      await pool.query('DELETE FROM content.dm_conversations WHERE id = ANY($1::uuid[])', [conversationIds]);
+    },
     async hide(conversationId, authorId, at) {
       await pool.query(
         `INSERT INTO content.dm_hidden (conversation_id, author_id, hidden_at) VALUES ($1, $2, $3)

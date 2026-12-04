@@ -4,7 +4,7 @@ import type { ConversationKey, ConversationOverview, ConversationRecord, Message
 
 export function createMemoryChatRepository(): ChatRepository {
   const conversations = new Map<string, ConversationRecord>();
-  const messages: MessageRecord[] = []; // insertion order = send order
+  let messages: MessageRecord[] = []; // insertion order = send order
   const reads = new Map<string, Date>(); // `${conversationId}:${authorId}` → last_read_at
   const hidden = new Map<string, Date>(); // `${conversationId}:${authorId}` → hidden_at
 
@@ -74,6 +74,19 @@ export function createMemoryChatRepository(): ChatRepository {
       messages.push(m);
       c.lastMessageAt = n.sentAt;
       return copyM(m);
+    },
+    async subjectIdsWithDms(kind) {
+      return [...new Set([...conversations.values()].filter((c) => c.subject.kind === kind).map((c) => c.subject.id))];
+    },
+    async conversationIdsAbout(kind, subjectIds) {
+      const wanted = new Set(subjectIds);
+      return [...conversations.values()].filter((c) => c.subject.kind === kind && wanted.has(c.subject.id)).map((c) => c.id);
+    },
+    async erase(conversationIds) {
+      const gone = new Set(conversationIds);
+      for (const id of gone) conversations.delete(id);
+      messages = messages.filter((m) => !gone.has(m.conversationId));
+      for (const map of [reads, hidden]) for (const key of [...map.keys()]) if (gone.has(key.split(':')[0]!)) map.delete(key);
     },
     async hide(conversationId, authorId, at) {
       hidden.set(`${conversationId}:${authorId}`, at);

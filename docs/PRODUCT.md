@@ -189,6 +189,9 @@ Private page at `/admin`, only for Ansh and Nitesh (others see the normal "page 
 | **Buy & Sell** | **Enrollment number** | **No** | The enrollment number ✓ |
 | Rides, matches, plans, chat | First name | Choose the profile fields shown | First name and allowed fields |
 
+- **Chats don't stay forever:** a chat is erased for both people 24 hours after its ride leaves or
+  game starts (or it's cancelled), and 3 days after its Buy & Sell listing is sold or its Lost &
+  Found item is resolved or expires. Until then you can screenshot or report anything you need.
 - **The email is never shown, to anyone.**
 - **Staff and faculty always post anonymously** (they have no enrollment number).
 - **The enrollment number shows only on Buy & Sell.** It is the first half of the sign-in email, so

@@ -1,4 +1,5 @@
 import {
+  CHAT_KEEP_AFTER_ITEM_MS,
   isLostItemVisible,
   LOST_ITEM_MAX_AGE_MS,
   RESOLVED_LOST_ITEM_VISIBLE_MS,
@@ -57,6 +58,11 @@ export interface LostFoundService extends LostItemSubjects {
    * never the photo (it could be an ID card or a phone) and never the check question. Null once closed.
    */
   linkPreview(itemId: string): Promise<LinkPreview | null>;
+  /**
+   * Of `itemIds`, those whose chats are due to be erased at `at` (decision 45): resolved, or
+   * expired (LOST_ITEM_MAX_AGE_MS after posting), more than 3 days ago.
+   */
+  chatsDueAmong(itemIds: readonly string[], at: Date): Promise<string[]>;
 }
 
 export interface LostFoundServiceDeps {
@@ -208,6 +214,11 @@ export function createLostFoundService({
         about: async () => ({ conversationId: dm.conversationId, subject: { kind: 'lost', itemKind: row.kind, what: row.what } }),
       });
       return dm;
+    },
+
+    async chatsDueAmong(itemIds, at) {
+      const cutoff = at.getTime() - CHAT_KEEP_AFTER_ITEM_MS;
+      return repo.endedAmong(itemIds, new Date(cutoff), new Date(cutoff - LOST_ITEM_MAX_AGE_MS));
     },
 
     async linkPreview(itemId) {

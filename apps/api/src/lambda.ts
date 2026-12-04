@@ -3,7 +3,9 @@ import serverlessExpress from '@codegenie/serverless-express';
 import type { Context, Handler } from 'aws-lambda';
 import type { RequestListener } from 'node:http';
 import { loadConfig } from './config';
-import { createRuntime } from './runtime';
+import { systemClock } from './clock';
+import { runChatCleanup } from './jobs/chatCleanup';
+import { createRuntime, type Runtime } from './runtime';
 import { readSsmParameters } from './ssmEnv';
 
 /**
@@ -17,7 +19,11 @@ export function toLambdaHandler(app: RequestListener): Handler {
   return serverlessExpress({ app, binarySettings: { contentTypes: ['image/*'] } });
 }
 
-async function start(): Promise<Handler> {
+/** The hourly EventBridge rule's input (infra `ChatCleanupSchedule`); HTTP events never look like this. */
+const isChatCleanup = (event: unknown): boolean =>
+  typeof event === 'object' && event !== null && (event as { job?: unknown }).job === 'chat-cleanup';
+
+async function start(): Promise<{ http: Handler; runtime: Runtime }> {
   const path = process.env.SSM_PARAMETER_PATH;
   if (!path) throw new Error('SSM_PARAMETER_PATH is not set.');
   const secrets = await readSsmParameters(new SSMClient({}), path);
@@ -30,10 +36,11 @@ async function start(): Promise<Handler> {
     ...secrets,
     ...process.env,
   });
-  return toLambdaHandler(createRuntime(config).app);
+  const runtime = createRuntime(config);
+  return { http: toLambdaHandler(runtime.app), runtime };
 }
 
-let started: Promise<Handler> | undefined;
+let started: Promise<{ http: Handler; runtime: Runtime }> | undefined;
 
 export const handler: Handler = async (event: unknown, context: Context) => {
   // A failed start isn't cached, so the next request tries again.
@@ -41,6 +48,8 @@ export const handler: Handler = async (event: unknown, context: Context) => {
     started = undefined;
     throw err;
   });
-  const run = await started;
-  return run(event, context, () => undefined);
+  const { http, runtime } = await started;
+  // The hourly chat clean-up (decision 45) runs here, with the same services and pools.
+  if (isChatCleanup(event)) return runChatCleanup({ ...runtime.services, log: runtime.log }, systemClock());
+  return http(event, context, () => undefined);
 };

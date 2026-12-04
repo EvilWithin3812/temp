@@ -93,6 +93,14 @@ export function createPgNotificationsRepository(db: Db): NotificationsRepository
         cutoff,
       ]);
     },
+    async deleteAboutConversations(conversationIds) {
+      if (conversationIds.length === 0) return;
+      await db.query('DELETE FROM content.notifications WHERE conversation_id = ANY($1::uuid[])', [conversationIds]);
+    },
+    async deleteAboutGroupChats(rideIds, matchIds) {
+      if (rideIds.length === 0 && matchIds.length === 0) return;
+      await db.query('DELETE FROM content.notifications WHERE ride_id = ANY($1::uuid[]) OR match_id = ANY($2::uuid[])', [rideIds, matchIds]);
+    },
     async deleteExpired(cutoff) {
       await db.query('DELETE FROM content.notifications WHERE created_at <= $1', [cutoff]);
     },

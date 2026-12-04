@@ -1,4 +1,4 @@
-import type { CreateRideInput, JoinRequest, MyJoinRequest, Ride, RideStatus } from '@circle/shared';
+import { CHAT_KEEP_AFTER_PLAN_MS, type CreateRideInput, type JoinRequest, type MyJoinRequest, type Ride, type RideStatus } from '@circle/shared';
 import { campusWhen } from '../../campusTime';
 import type { Clock } from '../../clock';
 import type { LinkPreview } from '../../http/sharePage';
@@ -97,6 +97,14 @@ export interface RidesService extends RideGroupChat {
    * written in: they are still the host, and the ride is `open` or the rider accepted.
    */
   canReply(rideId: string, riderAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+
+  // Chat clean-up (decision 45): chats erase themselves 24 h after the ride leaves or is cancelled.
+  /** Of `rideIds`, those whose chats are due to be erased at `at` (for chat's DMs). */
+  chatsDueAmong(rideIds: readonly string[], at: Date): Promise<string[]>;
+  /** Rides whose group chat is due to be erased at `at`. */
+  groupChatsDue(at: Date): Promise<string[]>;
+  /** Erases those rides' group chats (lines and read cursors); the rides stay. */
+  eraseGroupChats(rideIds: readonly string[]): Promise<void>;
 
   /** What a shared link may show (decision 43): an open ride that hasn't left, or null when it's no longer available. Never a person. */
   linkPreview(rideId: string): Promise<LinkPreview | null>;
@@ -293,7 +301,7 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
       const [next] = accepted;
       if (!next) {
         const cancelled = transitionRide(locked.status, 'cancelled');
-        if (!(await tx.updateRideStatus(locked.status, cancelled))) throw changed();
+        if (!(await tx.updateRideStatus(locked.status, cancelled, at))) throw changed();
         return { waiting, handOver: null };
       }
       const promoted = transitionSeatRequest(next.status, 'promoted');
@@ -478,6 +486,18 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
     async getRequestOf(rideId, riderAuthorId) {
       const r = await repo.findRequestFor(rideId, riderAuthorId);
       return r ? toJoinRequest(r) : null;
+    },
+
+    async chatsDueAmong(rideIds, at) {
+      return repo.endedAmong(rideIds, new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async groupChatsDue(at) {
+      return repo.endedWithChat(new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async eraseGroupChats(rideIds) {
+      await repo.eraseChats(rideIds);
     },
 
     async linkPreview(rideId) {

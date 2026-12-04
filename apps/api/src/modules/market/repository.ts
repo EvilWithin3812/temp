@@ -16,4 +16,6 @@ export interface MarketRepository {
    * or null when the listing is missing or its status changed meanwhile.
    */
   updateStatus(id: string, from: ListingStatus, to: ListingStatus, soldAt: Date | null): Promise<ListingRecord | null>;
+  /** Of `ids`, listings sold before `cutoff` (chat clean-up, decision 45). */
+  soldBefore(ids: readonly string[], cutoff: Date): Promise<string[]>;
 }

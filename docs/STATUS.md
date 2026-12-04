@@ -4,6 +4,15 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-05 (chats erase themselves; chat clean-up phase 2 of 2; committed locally, not pushed)**
+- Done: an hourly clean-up erases chats (DMs, group chats, their bell items) 24 h after a ride / game
+  and 3 days after a sold listing / resolved or expired Lost & Found item. Runs in the API Lambda on an
+  EventBridge schedule (needs a deploy); locally `npm run chats:cleanup`. Migration `022`. Decision 45.
+- Notes for Nitesh: rides and sports services gained `chatsDueAmong`, `groupChatsDue`,
+  `eraseGroupChats`; market and lostfound `chatsDueAmong`; the repos `endedAmong` / `eraseChats`.
+  `updateRideStatus` / `updateMatchStatus` take an optional `at` (stamps `cancelled_at`). Group chats
+  now list for 24 h after the ride / game (was 7 days). The content role may now delete chat tables.
+
 **2026-12-05 (delete a chat for me; chat clean-up phase 1 of 2; committed locally, not pushed)**
 - Done: swipe a chat in Messages → Delete → confirm → Undo toast. Only for me (`dm_hidden`,
   migration `021`); comes back if the other person writes. Not for waiting requests. Decision 44.

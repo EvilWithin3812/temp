@@ -355,6 +355,12 @@ export class AppStack extends Stack {
         conditions: { StringEquals: { 'cloudwatch:namespace': HEALTH_NAMESPACE } },
       }),
     );
+    // Chats erase themselves once their ride, game, listing or item is over long enough (decision 45):
+    // every hour the API function runs the clean-up with its own services (lambda.ts `chat-cleanup`).
+    new events.Rule(this, 'ChatCleanupSchedule', {
+      schedule: events.Schedule.rate(Duration.hours(1)),
+      targets: [new targets.LambdaFunction(api, { event: events.RuleTargetInput.fromObject({ job: 'chat-cleanup' }) })],
+    });
     new events.Rule(this, 'HealthCheckSchedule', {
       schedule: events.Schedule.rate(Duration.minutes(5)),
       targets: [new targets.LambdaFunction(healthCheck)],

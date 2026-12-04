@@ -1,8 +1,8 @@
-import { MATCH_LIST_GRACE_MS } from '@circle/shared';
+import { CHAT_KEEP_AFTER_PLAN_MS, MATCH_LIST_GRACE_MS } from '@circle/shared';
 import type { MatchRecord } from './types';
 
 /** A game's group chat stays in my chat list until this long after the start (read-only by then). */
-export const MATCH_CHAT_HISTORY_MS = 7 * 24 * 60 * 60 * 1000;
+export const MATCH_CHAT_HISTORY_MS = CHAT_KEEP_AFTER_PLAN_MS; // erased then (decision 45)
 
 /**
  * "Upcoming": recruiting or full, and starting less than `MATCH_LIST_GRACE_MS` before `at`. Listed
