@@ -139,6 +139,8 @@ describe('notifications service', () => {
         postId,
         replyId: postId,
         conversationId: null,
+        rideId: null,
+        matchId: null,
         title: null,
         body: null,
         createdAt: new Date(h.clock.now().getTime() + i),

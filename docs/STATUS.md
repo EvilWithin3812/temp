@@ -4,6 +4,16 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-04 (one bell item per chat, group chats ring the bell; notifications phase 2 of 3; committed locally, not pushed)**
+- Done: DM and group chat messages collapse into one unread bell item per chat ("3 new messages"),
+  group chat messages ring the other members, a host / organizer hand-over rings the members.
+  Migration `020` (run `npm run db:migrate`). Decision 37.
+- Notes for Nitesh: this touches your code. `rides/groupChat.ts` and `sports/groupChat.ts` now take
+  `notifications` and call `groupMessage` after a message commits; `hostLeaves` / `organizerLeaves`
+  call `notifications.newHost` after a hand-over. Three new kinds: `group_message` (Messages switch),
+  `ride_new_host`, `match_new_host` (Rides & sports switch).
+- Next: phase 3, phone push.
+
 **2026-12-04 (live bell, notifications phase 1 of 3; committed locally, not pushed)**
 - Done: the bell, DM list and group chat lists refresh every 30 s while open and on return (decision 36).
 - Next: phase 2 (one bell item per chat, group chats ring the bell; touches Nitesh's group chat code,

@@ -3,6 +3,7 @@ import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
+import type { NotificationSender } from '../notifications';
 import { acceptedByMatch, matchMembers } from './members';
 import type { SportsRepository } from './repository';
 import type { MatchChatMessageRecord, MatchRecord } from './types';
@@ -22,7 +23,8 @@ import { isUpcoming, MATCH_CHAT_HISTORY_MS } from './upcoming';
  * - `canSend` while the game is upcoming (recruiting or full, until `MATCH_LIST_GRACE_MS` after the
  *   start); read-only after that (409 on send). Listed for `MATCH_CHAT_HISTORY_MS` after the start.
  * - Unread: lines by others after my read cursor (none yet: all of them); opening the messages
- *   moves the cursor to the newest line. Messages don't ring the bell (v1).
+ *   moves the cursor to the newest line. A message rings every other member's bell, one item per
+ *   chat ("3 new messages in a group chat"), never naming who wrote.
  * - Privacy: first names only (`from`, `members`), never an author id or enrollment number;
  *   `requestId` on members only for the organizer.
  */
@@ -40,6 +42,8 @@ export interface MatchGroupChat {
 export interface MatchGroupChatDeps {
   repo: SportsRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
+  /** The bell: a message rings every other member (collapsed per chat). */
+  notifications: Pick<NotificationSender, 'groupMessage'>;
   now: Clock;
 }
 
@@ -50,7 +54,7 @@ const notFound = () => new AppError('not_found', 'Chat not found');
 
 export const playersIn = (m: Pick<MatchRecord, 'playersAlreadyIn' | 'acceptedCount'>) => m.playersAlreadyIn + m.acceptedCount;
 
-export function createMatchGroupChat({ repo, accounts, now }: MatchGroupChatDeps): MatchGroupChat {
+export function createMatchGroupChat({ repo, accounts, notifications, now }: MatchGroupChatDeps): MatchGroupChat {
   /** The match, if the viewer is in its chat. 404 otherwise (existence not revealed). */
   async function memberMatch(viewer: Viewer, matchId: string): Promise<MatchRecord> {
     const match = await repo.findMatch(matchId);
@@ -138,16 +142,22 @@ export function createMatchGroupChat({ repo, accounts, now }: MatchGroupChatDeps
       // Under the match lock, so a player removed (or an organizer who left) a moment ago can't post.
       const sent = await repo.withLockedMatch(matchId, async (locked, tx) => {
         if (locked.status === 'cancelled') throw notFound();
-        const isMember =
-          locked.organizerAuthorId === viewer.authorId || (await tx.listAccepted()).some((q) => q.playerAuthorId === viewer.authorId);
-        if (!isMember) throw notFound();
+        const members = [locked.organizerAuthorId, ...(await tx.listAccepted()).map((q) => q.playerAuthorId)];
+        if (!members.includes(viewer.authorId)) throw notFound();
         const at = now();
         if (!isUpcoming(locked, at)) throw new AppError('conflict', 'This game is over. The group chat is read-only now.');
-        return tx.insertChatMessage({ authorId: viewer.authorId, kind: 'text', text: body, sentAt: at });
+        const message = await tx.insertChatMessage({ authorId: viewer.authorId, kind: 'text', text: body, sentAt: at });
+        return { message, match: locked, members };
       });
       if (!sent) throw notFound();
+      // After the commit: the other members' bells (one item per chat, never who wrote).
+      await notifications.groupMessage({
+        group: { kind: 'match', matchId, subject: { kind: 'match', sport: sent.match.sport, startsAt: sent.match.startsAt } },
+        memberAuthorIds: sent.members,
+        senderAuthorId: viewer.authorId,
+      });
       const names = await accounts.getPublicProfiles([viewer.authorId]);
-      return toMessage(viewer, sent, names);
+      return toMessage(viewer, sent.message, names);
     },
   };
 }

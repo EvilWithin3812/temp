@@ -206,6 +206,10 @@ describe('privacy', () => {
     const m2spot = (await h.get(`/api/messages/${m2cid}`, AARAV)).body.subject.request.id as string;
     await h.post(`/api/sports/requests/${m2spot}/accept`, AARAV);
     expect((await h.post(`/api/sports/requests/${m2spot}/remove`, AARAV)).status).toBe(204); // match_removed
+    // Group chats: a message naming someone, then both hosts leave (their riders / players take over).
+    await h.post(`/api/rides/${ride.body.id}/chat/messages`, RIYA, { text: 'Group hello from Riya Kapoor' });
+    expect((await h.post(`/api/rides/${ride.body.id}/leave`, KABIR)).status).toBe(204); // ride_new_host
+    expect((await h.post(`/api/sports/matches/${match.body.id}/leave`, KABIR)).status).toBe(204); // match_new_host
     const when = h.clock.now().toISOString();
     const found = await h.post('/api/lost/items', KABIR, { kind: 'found', what: 'Blue bottle', where: 'Library', when, checkQuestion: 'Colour of the lid?', anonymous: false });
     await h.post(`/api/lost/items/${found.body.id}/conversation`, RIYA, { answer: 'Red, ask Riya Kapoor' });
@@ -222,7 +226,7 @@ describe('privacy', () => {
     const all = JSON.stringify(scanned);
     for (const kind of NOTIFICATION_KINDS) expect(all).toContain(`"kind":"${kind}"`); // sanity: every kind rang
     // Never what someone else wrote (replies, DMs, a check answer); my own upvoted reply only in my bell.
-    expect(all).not.toMatch(/Anon reply|OP reply|is it available|Yes Kabir|Red, ask/);
+    expect(all).not.toMatch(/Anon reply|OP reply|is it available|Yes Kabir|Red, ask|Group hello/);
     for (const [as, bell] of bells) expect(bell.includes('Named reply')).toBe(as === AARAV);
   });
 

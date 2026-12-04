@@ -11,9 +11,11 @@ import type { Viewer } from '../auth';
 import { notificationStatus } from './notificationState';
 import type { NotificationsRepository } from './repository';
 import { GROUP_OF, settingsFrom } from './settings';
-import { bodyOf, conversationTitle, isPostKind, POST_TITLES, subjectLine } from './text';
+import { bodyOf, conversationTitle, isPostKind, messageTitle, newHostTitle, POST_TITLES, subjectLine } from './text';
+import { MESSAGE_KINDS } from './types';
 import type {
   EndedPolls,
+  GroupRef,
   NewNotification,
   NotificationPosts,
   NotificationRecord,
@@ -29,6 +31,9 @@ import type {
  *   post or reply, an upvote turned on for my post or reply, a DM message to me, a seat or spot
  *   asked for / accepted / declined (auto-declines too), someone claiming my Lost & Found item.
  *   Never for my own action, and never when my switch for that group is off.
+ * - Messages (a DM or a ride / game group chat) collapse: one unread item per chat that counts
+ *   ("3 new messages") and moves to the top; after the bell is read, the next message starts a new
+ *   one. A ride or game changing hands tells its members (the new host in their own words).
  * - My poll ending: with no scheduled jobs, created when I list the bell, once per poll.
  * - Kept 7 days (NOTIFICATION_TTL_DAYS): my expired ones are deleted when I list, and everyone's
  *   at most once an hour per server when one is created. The list only shows newer ones.
@@ -69,7 +74,15 @@ function recipientOf(e: ReplyEvent): { kind: NotificationKind; authorId: string 
   return to.authorId === e.replierAuthorId ? null : to;
 }
 
-const aboutPost = (postId: string, replyId: string | null) => ({ postId, replyId, conversationId: null, title: null, body: null });
+const NO_LINKS = { postId: null, replyId: null, conversationId: null, rideId: null, matchId: null } as const;
+const aboutPost = (postId: string, replyId: string | null) => ({ ...NO_LINKS, postId, replyId, title: null, body: null });
+/** The group chat an item links to, and its subject's name. */
+const aboutGroup = (g: GroupRef) => ({
+  ...NO_LINKS,
+  ...(g.kind === 'ride' ? { rideId: g.rideId } : { matchId: g.matchId }),
+  body: subjectLine(g.subject),
+});
+const groupHref = (r: NotificationRecord) => (r.rideId !== null ? `/rides/${r.rideId}/chat` : `/games/${r.matchId}/chat`);
 
 export function createNotificationsService({ repo, posts, replies, polls, log, now }: NotificationsServiceDeps): NotificationsService {
   let lastSweepAt = Number.NEGATIVE_INFINITY;
@@ -110,7 +123,9 @@ export function createNotificationsService({ repo, posts, replies, polls, log, n
       if (!(await isOn(recipientAuthorId, kind))) return;
       const about = await build();
       if (!about) return;
-      await repo.insert({ recipientAuthorId, kind, createdAt: now(), ...about });
+      const item = { recipientAuthorId, kind, createdAt: now(), ...about };
+      // Messages collapse into one unread item per chat (migration 020); everything else is its own item.
+      await (MESSAGE_KINDS.has(kind) ? repo.upsertMessage(item) : repo.insert(item));
     } catch (err) {
       failed(kind, err, 'Notification not sent');
       return;
@@ -150,13 +165,28 @@ export function createNotificationsService({ repo, posts, replies, polls, log, n
         const about = await event.about();
         if (!about) return null;
         return {
-          postId: null,
-          replyId: null,
+          ...NO_LINKS,
           conversationId: about.conversationId,
           title: conversationTitle(event.kind, about.subject),
           body: subjectLine(about.subject),
         };
       });
+    },
+
+    async groupMessage({ group, memberAuthorIds, senderAuthorId }) {
+      const title = messageTitle('group_message', 1);
+      await Promise.all(
+        memberAuthorIds.map((to) => deliver('group_message', to, senderAuthorId, async () => ({ ...aboutGroup(group), title }))),
+      );
+    },
+
+    async newHost({ group, memberAuthorIds, newHostAuthorId, formerHostAuthorId }) {
+      const kind = group.kind === 'ride' ? 'ride_new_host' : 'match_new_host';
+      await Promise.all(
+        memberAuthorIds.map((to) =>
+          deliver(kind, to, formerHostAuthorId, async () => ({ ...aboutGroup(group), title: newHostTitle(group.kind, to === newHostAuthorId) })),
+        ),
+      );
     },
 
     async list(viewer) {
@@ -176,8 +206,11 @@ export function createNotificationsService({ repo, posts, replies, polls, log, n
         upvotedReplyIds.length > 0 ? replies.publishedTexts(upvotedReplyIds) : Promise.resolve(new Map<string, string>()),
       ]);
       return rows.flatMap((r): Notification[] => {
-        if (r.conversationId !== null) {
-          return r.title !== null && r.body !== null ? [view(r, r.title, r.body, `/messages/${r.conversationId}`)] : [];
+        if (r.conversationId !== null || r.rideId !== null || r.matchId !== null) {
+          if (r.title === null || r.body === null) return [];
+          // A message item says how many messages it stands for; the others keep the title they were written with.
+          const title = r.kind === 'dm_message' || r.kind === 'group_message' ? messageTitle(r.kind, r.messageCount) : r.title;
+          return [view(r, title, r.body, r.conversationId !== null ? `/messages/${r.conversationId}` : groupHref(r))];
         }
         // About a post: left out once the post (or, for an upvoted reply, the reply) is removed.
         const postText = r.postId ? postTexts.get(r.postId) : undefined;

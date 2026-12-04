@@ -10,7 +10,24 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
 
   return {
     async insert(n) {
-      rows.push({ ...n, id: randomUUID(), readAt: null });
+      rows.push({ ...n, id: randomUUID(), readAt: null, messageCount: 1 });
+    },
+    async upsertMessage(n) {
+      const unread = rows.find(
+        (r) =>
+          r.recipientAuthorId === n.recipientAuthorId &&
+          r.kind === n.kind &&
+          r.readAt === null &&
+          r.conversationId === n.conversationId &&
+          r.rideId === n.rideId &&
+          r.matchId === n.matchId,
+      );
+      if (!unread) {
+        rows.push({ ...n, id: randomUUID(), readAt: null, messageCount: 1 });
+        return;
+      }
+      unread.messageCount += 1;
+      if (n.createdAt > unread.createdAt) unread.createdAt = n.createdAt;
     },
     async insertPollEnded(recipientAuthorId, ended) {
       for (const { postId, endedAt } of ended) {
@@ -25,6 +42,9 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
             postId,
             replyId: null,
             conversationId: null,
+            rideId: null,
+            matchId: null,
+            messageCount: 1,
             title: null,
             body: null,
             createdAt: endedAt,

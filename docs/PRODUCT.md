@@ -132,9 +132,12 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   - **Replies:** a reply to your post, a reply to your reply.
   - **Upvotes:** every upvote on your post or reply (each time one is turned on).
   - **Polls:** your poll ended.
-  - **Messages:** a new DM message.
+  - **Messages:** new messages in a DM or in a ride or game group chat you're in: **one item per
+    chat** that counts ("3 new messages") and moves to the top; after you open the bell, the next
+    message starts a new one.
   - **Rides & sports:** someone asks for a seat or a spot in your game; your request is accepted,
-    declined, or the host removed you from a ride or the organizer from a game.
+    declined, or the host removed you from a ride or the organizer from a game; the ride or game
+    you're in has a new host or organizer (or you are it now).
   - **Lost & Found:** someone says your found item is theirs, or says they found your lost item.
   - **Never says who** (no name, enrollment or "Anonymous" label): only what happened, the start
     of your post or reply, or the subject (listing, ride, game, item), and a link.

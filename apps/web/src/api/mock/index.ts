@@ -84,6 +84,9 @@ const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
   match_declined: 'Your request to join was declined',
   match_removed: 'You were removed from a game',
   lost_claim: 'Someone replied to your Lost & Found post',
+  group_message: 'New message in a group chat',
+  ride_new_host: "The ride you're in has a new host",
+  match_new_host: "The game you're in has a new organizer",
 };
 /** Which You → Notifications switch covers each kind. */
 const GROUP_OF_KIND = Object.fromEntries(

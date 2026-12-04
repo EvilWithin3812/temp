@@ -3,6 +3,12 @@ import type { NewNotification, NotificationRecord } from './types';
 
 export interface NotificationsRepository {
   insert(n: NewNotification): Promise<void>;
+  /**
+   * A message item (`dm_message`, `group_message`): the recipient's unread one for that chat gets
+   * one more message and moves to `createdAt`; with none, a new one (count 1). Atomic: two racing
+   * messages never make two items.
+   */
+  upsertMessage(n: NewNotification): Promise<void>;
   /** One `poll_ended` per (recipient, post), created at the poll's end; ones that exist are skipped. */
   insertPollEnded(recipientAuthorId: string, ended: ReadonlyArray<{ postId: string; endedAt: Date }>): Promise<void>;
   /** The recipient's notifications created after `since`, newest first (ties on id), at most `limit`. */

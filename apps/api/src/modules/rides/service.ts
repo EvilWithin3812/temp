@@ -52,7 +52,8 @@ export { RIDE_LIST_GRACE_MS };
  * - The bell (through `NotificationSender`, after the change commits, never failing it): a new
  *   seat request rings the host; accepting, declining (auto-declines too) or removing rings the
  *   rider. Each links to the rider's DM with the host who decided and names the ride (destination
- *   and time), never a person. Group chat messages don't ring it (v1).
+ *   and time), never a person. Group chat messages ring every other member (one item per chat), and
+ *   a host hand-over tells the members.
  * - Staff and faculty: unlike Buy & Sell, nothing in Rides shows an enrollment number, so staff
  *   (who have none) may offer and ask for seats like students. No `viewer.enrollment` check.
  */
@@ -155,7 +156,7 @@ function assertBeforeDeparture(r: RideRecord, at: Date): void {
 export function createRidesService({ repo, accounts, dms, stats, notifications, now }: RidesServiceDeps): RidesService {
   const listSince = () => new Date(now().getTime() - RIDE_LIST_GRACE_MS);
   const subjectOf = (rideId: string) => ({ kind: 'ride', id: rideId }) as const;
-  const groupChat = createRideGroupChat({ repo, accounts, now });
+  const groupChat = createRideGroupChat({ repo, accounts, notifications, now });
 
   async function toRides(viewer: Viewer, rows: RideRecord[]): Promise<Ride[]> {
     const ids = rows.map((r) => r.id);
@@ -278,16 +279,17 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
    * nobody else is in it. Every waiting request is declined (`declinedBecauseHostLeft`).
    */
   async function hostLeaves(viewer: Viewer, ride: RideRecord): Promise<void> {
-    const declined = await repo.withLockedRide(ride.id, async (locked, tx) => {
+    const outcome = await repo.withLockedRide(ride.id, async (locked, tx) => {
       if (locked.ownerAuthorId !== viewer.authorId) throw changed(); // handed over meanwhile
       const at = now();
       assertBeforeDeparture(locked, at);
       const waiting = await tx.declineWaitingBecauseHostLeft(at);
-      const [next] = await tx.listAccepted();
+      const accepted = await tx.listAccepted();
+      const [next] = accepted;
       if (!next) {
         const cancelled = transitionRide(locked.status, 'cancelled');
         if (!(await tx.updateRideStatus(locked.status, cancelled))) throw changed();
-        return waiting;
+        return { waiting, handOver: null };
       }
       const promoted = transitionSeatRequest(next.status, 'promoted');
       if (!(await tx.updateRequestStatus(next.id, 'accepted', promoted, at))) throw changed();
@@ -296,10 +298,21 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
       await event(tx, 'left', viewer.authorId, at);
       // 1 ms later, so "left" always reads before "host" (lines are ordered by time).
       await event(tx, 'host', next.riderAuthorId, new Date(at.getTime() + 1));
-      return waiting;
+      // The members now: the new host and the other accepted riders.
+      return { waiting, handOver: { newHost: next.riderAuthorId, members: accepted.map((q) => q.riderAuthorId) } };
     });
-    // After the commit: each waiting rider hears from their DM with the host who left.
-    for (const riderAuthorId of declined ?? []) await tellRider('ride_declined', ride, viewer.authorId, riderAuthorId);
+    if (!outcome) return;
+    // After the commit: each waiting rider hears from their DM with the host who left, and the
+    // members hear there's a new host (the new host in their own words).
+    for (const riderAuthorId of outcome.waiting) await tellRider('ride_declined', ride, viewer.authorId, riderAuthorId);
+    if (outcome.handOver) {
+      await notifications.newHost({
+        group: { kind: 'ride', rideId: ride.id, subject: rideSubject(ride) },
+        memberAuthorIds: outcome.handOver.members,
+        newHostAuthorId: outcome.handOver.newHost,
+        formerHostAuthorId: viewer.authorId,
+      });
+    }
   }
 
   return {
