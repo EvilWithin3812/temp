@@ -92,3 +92,16 @@ describe('Buy & Sell and Lost & Found', () => {
     expect(await dmStatus(cid, MEERA)).toBe(404);
   });
 });
+
+describe('a failing step', () => {
+  it('does not stop the other step, and the run still fails', async () => {
+    const m = (await h.post('/api/sports/matches', AARAV, matchInput(h, {}, 2))).body as { id: string };
+    const cid = (await h.post(`/api/sports/matches/${m.id}/requests`, MEERA)).body.conversationId as string;
+    await h.post(`/api/sports/requests/${await requestIdOf(cid, AARAV)}/accept`, AARAV);
+    h.clock.advance(2 * HOUR + DAY + HOUR);
+    const broken = { ...h.services.chat, eraseConversations: () => Promise.reject(new Error('mid-erase write')) };
+    await expect(runChatCleanup({ ...h.services, chat: broken, log: createLogger('silent') }, h.clock.now())).rejects.toThrow('mid-erase write');
+    expect(await h.services.sports.groupChatsDue(h.clock.now())).toEqual([]); // the game chat still went
+    expect(await cleanup()).toEqual({ dms: 1, rideChats: 0, gameChats: 0 }); // the next run finishes the DM
+  });
+});

@@ -62,9 +62,11 @@ const OVERVIEW_SQL = `
          (SELECT count(*) FROM content.dm_messages m
             WHERE m.conversation_id = c.id
               AND m.sender_author_id <> $1
-              AND m.sent_at > COALESCE(r.last_read_at, '-infinity'::timestamptz)) AS unread
+              AND m.sent_at > GREATEST(COALESCE(r.last_read_at, '-infinity'::timestamptz),
+                                       COALESCE(h.hidden_at, '-infinity'::timestamptz))) AS unread
   FROM content.dm_conversations c
   LEFT JOIN content.dm_reads r ON r.conversation_id = c.id AND r.author_id = $1
+  LEFT JOIN content.dm_hidden h ON h.conversation_id = c.id AND h.author_id = $1
   LEFT JOIN LATERAL (
     SELECT id, sender_author_id, text, sent_at FROM content.dm_messages
     WHERE conversation_id = c.id
@@ -180,10 +182,23 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
     },
     async erase(conversationIds) {
       if (conversationIds.length === 0) return;
-      for (const table of ['dm_hidden', 'dm_reads', 'dm_messages']) {
-        await pool.query(`DELETE FROM content.${table} WHERE conversation_id = ANY($1::uuid[])`, [conversationIds]);
+      // One transaction, the conversations locked first: a message or bell item written meanwhile
+      // waits for the erase (then fails on the missing conversation) instead of breaking it halfway.
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT id FROM content.dm_conversations WHERE id = ANY($1::uuid[]) FOR UPDATE', [conversationIds]);
+        for (const table of ['dm_hidden', 'dm_reads', 'dm_messages']) {
+          await client.query(`DELETE FROM content.${table} WHERE conversation_id = ANY($1::uuid[])`, [conversationIds]);
+        }
+        await client.query('DELETE FROM content.dm_conversations WHERE id = ANY($1::uuid[])', [conversationIds]);
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
       }
-      await pool.query('DELETE FROM content.dm_conversations WHERE id = ANY($1::uuid[])', [conversationIds]);
     },
     async hide(conversationId, authorId, at) {
       await pool.query(

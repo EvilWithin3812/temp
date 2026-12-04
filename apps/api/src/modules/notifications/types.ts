@@ -146,5 +146,7 @@ export interface NotificationSender {
   conversationEvent(event: ConversationEvent): Promise<void>;
   groupMessage(event: GroupMessageEvent): Promise<void>;
   newHost(event: NewHostEvent): Promise<void>;
+  /** The recipient dealt with this DM (deleted it for themself): its unread bell item counts as read. */
+  conversationSeen(recipientAuthorId: string, conversationId: string): Promise<void>;
 }
 

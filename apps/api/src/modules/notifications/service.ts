@@ -192,6 +192,14 @@ export function createNotificationsService({ repo, posts, replies, polls, log, n
       );
     },
 
+    async conversationSeen(recipientAuthorId, conversationId) {
+      try {
+        await repo.markConversationRead(recipientAuthorId, conversationId, now());
+      } catch (err) {
+        failed('dm_message', err, 'Notification read failed');
+      }
+    },
+
     async list(viewer) {
       const since = cutoff();
       await repo.deleteExpiredFor(viewer.authorId, since);

@@ -189,8 +189,9 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
     return match;
   }
 
-  const openDm = (viewer: Viewer, match: MatchRecord) =>
-    dms.openFor({ subject: subjectOf(match.id), starterAuthorId: viewer.authorId, ownerAuthorId: match.organizerAuthorId });
+  /** `asked`: a new join request, so the DM comes back for an organizer who had deleted it. */
+  const openDm = (viewer: Viewer, match: MatchRecord, asked = false) =>
+    dms.openFor({ subject: subjectOf(match.id), starterAuthorId: viewer.authorId, ownerAuthorId: match.organizerAuthorId, awaitsOwner: asked });
 
   const notFoundRequest = () => new AppError('not_found', 'Request not found');
 
@@ -361,7 +362,7 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
         if (raced?.status !== 'requested') throw changed();
         return openDm(viewer, match);
       }
-      const dm = await openDm(viewer, match);
+      const dm = await openDm(viewer, match, true);
       await notifications.conversationEvent({
         kind: 'match_request',
         recipientAuthorId: match.organizerAuthorId,
@@ -458,7 +459,8 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       const when = campusWhen(m.startsAt);
       return {
         title: m.sport,
-        description: [when, m.venue, needs].filter(Boolean).join(' · '),
+        // Never the venue: this page is public (docs/PRODUCT.md → Privacy).
+        description: `${when} · ${needs}`,
         imageUrl: null,
         card: { chip: 'Game', text: `${m.sport} · ${when} · ${needs}`, colours: { fill: '#C0DD97', text: '#27500A' } },
       };

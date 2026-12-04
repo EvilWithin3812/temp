@@ -230,8 +230,9 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
     return { request, ride };
   }
 
-  const openDm = (viewer: Viewer, ride: RideRecord) =>
-    dms.openFor({ subject: subjectOf(ride.id), starterAuthorId: viewer.authorId, ownerAuthorId: ride.ownerAuthorId });
+  /** `asked`: a new seat request, so the DM comes back for a host who had deleted it. */
+  const openDm = (viewer: Viewer, ride: RideRecord, asked = false) =>
+    dms.openFor({ subject: subjectOf(ride.id), starterAuthorId: viewer.authorId, ownerAuthorId: ride.ownerAuthorId, awaitsOwner: asked });
 
   const changed = () => new AppError('conflict', 'This request changed meanwhile; refresh and try again');
 
@@ -391,7 +392,7 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
         if (raced?.status !== 'requested') throw changed();
         return openDm(viewer, ride);
       }
-      const dm = await openDm(viewer, ride);
+      const dm = await openDm(viewer, ride, true);
       await notifications.conversationEvent({
         kind: 'ride_request',
         recipientAuthorId: ride.ownerAuthorId,
@@ -509,7 +510,8 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
       const when = campusWhen(r.departAt);
       return {
         title,
-        description: [when, r.meetPoint ? `from ${r.meetPoint}` : null, seats].filter(Boolean).join(' · '),
+        // Never the meeting point: this page is public (docs/PRODUCT.md → Privacy).
+        description: `${when} · ${seats}`,
         imageUrl: null,
         card: { chip: 'Ride', text: `${title} · ${when} · ${seats}`, colours: { fill: '#B5D4F4', text: '#0C447C' } },
       };

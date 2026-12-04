@@ -87,6 +87,13 @@ export function createPgNotificationsRepository(db: Db): NotificationsRepository
         [recipientAuthorId, at],
       );
     },
+    async markConversationRead(recipientAuthorId, conversationId, at) {
+      await db.query(
+        `UPDATE content.notifications SET read_at = $3
+         WHERE recipient_author_id = $1 AND conversation_id = $2 AND read_at IS NULL`,
+        [recipientAuthorId, conversationId, at],
+      );
+    },
     async deleteExpiredFor(recipientAuthorId, cutoff) {
       await db.query('DELETE FROM content.notifications WHERE recipient_author_id = $1 AND created_at <= $2', [
         recipientAuthorId,

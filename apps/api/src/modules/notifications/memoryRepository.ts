@@ -65,6 +65,11 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
         if (r.recipientAuthorId === recipientAuthorId && r.readAt === null) r.readAt = at;
       }
     },
+    async markConversationRead(recipientAuthorId, conversationId, at) {
+      for (const r of rows) {
+        if (r.recipientAuthorId === recipientAuthorId && r.conversationId === conversationId && r.readAt === null) r.readAt = at;
+      }
+    },
     async deleteExpiredFor(recipientAuthorId, cutoff) {
       rows = rows.filter((r) => r.recipientAuthorId !== recipientAuthorId || r.createdAt > cutoff);
     },

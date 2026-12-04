@@ -15,6 +15,8 @@ export interface NotificationsRepository {
   listFor(recipientAuthorId: string, since: Date, limit: number): Promise<NotificationRecord[]>;
   /** `unread → read` for every unread one of the recipient (read ones keep their read_at). */
   markAllRead(recipientAuthorId: string, at: Date): Promise<void>;
+  /** `unread → read` for the recipient's unread items about one DM. */
+  markConversationRead(recipientAuthorId: string, conversationId: string, at: Date): Promise<void>;
   /** Deletes the recipient's notifications created at or before `cutoff`. */
   deleteExpiredFor(recipientAuthorId: string, cutoff: Date): Promise<void>;
   /** Deletes every item about these DMs (their chats are being erased, decision 45). */

@@ -50,6 +50,28 @@ describe('delete a chat for me', () => {
     expect(await ids(AARAV)).toContain(cid);
   });
 
+  it('Undo brings back its unread messages; deleting marks its bell item read', async () => {
+    const cid = await listingDm();
+    const bellUnread = async () =>
+      ((await h.get('/api/notifications', AARAV)).body as Array<{ href: string; read: boolean }>).filter((n) => n.href.includes(cid) && !n.read).length;
+    expect(await bellUnread()).toBe(1);
+    await h.delete(`/api/messages/${cid}`, AARAV);
+    expect(await bellUnread()).toBe(0);
+    await h.post(`/api/messages/${cid}/restore`, AARAV);
+    expect(await unreadOf(AARAV, cid)).toBe(1);
+  });
+
+  it('a new seat request brings a deleted chat back for the host (nobody is silently ignored)', async () => {
+    const ride = (await h.post('/api/rides', KABIR, rideInput(h))).body as { id: string };
+    const cid = (await h.post(`/api/rides/${ride.id}/requests`, RIYA)).body.conversationId as string;
+    const requestId = (await h.get(`/api/messages/${cid}`, KABIR)).body.subject.request.id as string;
+    await h.post(`/api/rides/requests/${requestId}/decline`, KABIR);
+    await h.delete(`/api/messages/${cid}`, KABIR);
+    expect(await ids(KABIR)).not.toContain(cid);
+    expect((await h.post(`/api/rides/${ride.id}/requests`, RIYA)).body.conversationId).toBe(cid);
+    expect(await ids(KABIR)).toContain(cid);
+  });
+
   it("someone else's chat is not found", async () => {
     const cid = await listingDm();
     expect((await h.delete(`/api/messages/${cid}`, MEERA)).status).toBe(404);

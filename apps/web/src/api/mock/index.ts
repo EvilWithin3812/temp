@@ -177,6 +177,8 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   const id = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
   /** Chats I deleted (for me only): conversation id → when. */
   const hiddenAt = new Map<string, string>();
+  const readBeforeHide = new Map<string, number>(); // Undo puts the unread count back as it was
+
   /**
    * A named author as others see them (same rule as the backend's `namedAuthor`): first name, plus
    * course and year when shown (my own switches on You; the seeded people show both).
@@ -1095,12 +1097,16 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
         const waiting = (c.subject.kind === 'ride' || c.subject.kind === 'match') && c.role === 'organizer' && c.subject.request?.status === 'requested';
         if (waiting) return fail('conflict', 'Accept or decline the request first.');
         hiddenAt.set(row.id, now().toISOString());
+        readBeforeHide.set(row.id, row.readCount[ME_AUTHOR_ID] ?? 0);
         row.readCount[ME_AUTHOR_ID] = dmsOf(row.id).length;
         return wait(undefined);
       },
       restore: async (conversationId) => {
         requireMe();
-        hiddenAt.delete(findConversation(conversationId).id);
+        const row = findConversation(conversationId);
+        const before = readBeforeHide.get(row.id);
+        if (hiddenAt.delete(row.id) && before !== undefined) row.readCount[ME_AUTHOR_ID] = before;
+        readBeforeHide.delete(row.id);
         return wait(undefined);
       },
       get: async (conversationId) => wait(toConversation(findConversation(conversationId))),

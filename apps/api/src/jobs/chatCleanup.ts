@@ -30,16 +30,45 @@ export interface ChatCleanupResult {
 
 export async function runChatCleanup(deps: ChatCleanupDeps, at: Date): Promise<ChatCleanupResult> {
   const { chat, rides, sports, notifications, log } = deps;
+  // Each step stands alone: one failing (e.g. a message written into a DM mid-erase) doesn't stop
+  // the others, and whatever it left is found again by the next hourly run. Any failure is
+  // rethrown at the end so the run still shows as failed.
+  const failures: unknown[] = [];
+  async function step<T>(name: string, work: () => Promise<T>, none: T): Promise<T> {
+    try {
+      return await work();
+    } catch (err) {
+      failures.push(err);
+      log.error({ step: name, error: err instanceof Error ? err.name : 'unknown' }, 'chat clean-up step failed');
+      return none;
+    }
+  }
+
   // DMs: their bell items first (they point at the conversation), then the DMs.
-  const dms = await chat.conversationsDue(at);
-  await notifications.forgetConversations(dms);
-  await chat.eraseConversations(dms);
+  const dms = await step(
+    'dms',
+    async () => {
+      const due = await chat.conversationsDue(at);
+      await notifications.forgetConversations(due);
+      await chat.eraseConversations(due);
+      return due.length;
+    },
+    0,
+  );
   // Group chats: their bell items, then the lines and read cursors.
-  const [rideChats, gameChats] = await Promise.all([rides.groupChatsDue(at), sports.groupChatsDue(at)]);
-  await notifications.forgetGroupChats(rideChats, gameChats);
-  await Promise.all([rides.eraseGroupChats(rideChats), sports.eraseGroupChats(gameChats)]);
-  const result = { dms: dms.length, rideChats: rideChats.length, gameChats: gameChats.length };
+  const [rideChats, gameChats] = await step(
+    'group chats',
+    async () => {
+      const [rideIds, gameIds] = await Promise.all([rides.groupChatsDue(at), sports.groupChatsDue(at)]);
+      await notifications.forgetGroupChats(rideIds, gameIds);
+      await Promise.all([rides.eraseGroupChats(rideIds), sports.eraseGroupChats(gameIds)]);
+      return [rideIds.length, gameIds.length] as const;
+    },
+    [0, 0] as const,
+  );
+  const result = { dms, rideChats, gameChats };
   // Counts only: never an id or anything about a person.
   log.info(result, 'chat clean-up');
+  if (failures.length > 0) throw failures[0];
   return result;
 }

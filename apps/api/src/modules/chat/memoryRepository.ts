@@ -22,11 +22,13 @@ export function createMemoryChatRepository(): ChatRepository {
   function overview(c: ConversationRecord, authorId: string): ConversationOverview {
     const own = messages.filter((m) => m.conversationId === c.id);
     const cursor = reads.get(`${c.id}:${authorId}`);
+    const hiddenAt = hidden.get(`${c.id}:${authorId}`);
     const last = own[own.length - 1];
     return {
       conversation: copyC(c),
       lastMessage: last ? copyM(last) : null,
-      unread: own.filter((m) => m.senderAuthorId !== authorId && (!cursor || m.sentAt > cursor)).length,
+      // Messages from before I deleted the chat count as read while it stays deleted.
+      unread: own.filter((m) => m.senderAuthorId !== authorId && (!cursor || m.sentAt > cursor) && (!hiddenAt || m.sentAt > hiddenAt)).length,
     };
   }
 

@@ -28,8 +28,11 @@ export interface DmDirectory {
   /**
    * Get-or-create the starter's DM with the owner about `subject`. 403 if they're the same author.
    * `firstMessage` is sent from the starter only when the DM is new (e.g. a Lost & Found check answer).
+   * `awaitsOwner`: the starter just asked something the owner must answer (a seat or join request),
+   * so if the owner had deleted this DM it comes back to their list (decision 44: nobody is
+   * silently ignored).
    */
-  openFor(args: ConversationKey & { firstMessage?: string }): Promise<{ conversationId: string }>;
+  openFor(args: ConversationKey & { firstMessage?: string; awaitsOwner?: boolean }): Promise<{ conversationId: string }>;
   /** The starter's existing DM with the owner about `subject`, if any. */
   findFor(key: ConversationKey): Promise<string | null>;
   /**
@@ -51,7 +54,7 @@ export function createDmDirectory({ repo, stats, now }: { repo: ChatRepository; 
     }));
 
   return {
-    async openFor({ subject, starterAuthorId, ownerAuthorId, firstMessage }) {
+    async openFor({ subject, starterAuthorId, ownerAuthorId, firstMessage, awaitsOwner }) {
       if (starterAuthorId === ownerAuthorId) throw new AppError('forbidden', "You can't message yourself");
       const createdAt = now();
       const c = await repo.getOrCreate({ subject, starterAuthorId, ownerAuthorId, createdAt });
@@ -60,6 +63,7 @@ export function createDmDirectory({ repo, stats, now }: { repo: ChatRepository; 
         await repo.insertMessage({ conversationId: c.id, senderAuthorId: starterAuthorId, text: firstMessage, sentAt: createdAt });
         await stats.count('dm.message');
       }
+      if (awaitsOwner) await repo.unhide(c.id, ownerAuthorId);
       return { conversationId: c.id };
     },
     async findFor(key) {

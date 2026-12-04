@@ -50,7 +50,8 @@ export interface ChatService {
   /** 409 when the conversation can't be written in any more (`canReply` false). */
   send(viewer: Viewer, conversationId: string, text: string): Promise<DmMessage>;
   /**
-   * Delete a chat for me (decision 44): it leaves my list (and counts as read); the other person
+   * Delete a chat for me (decision 44): it leaves my list (its messages so far count as read while
+   * it stays deleted, and its bell item is marked read); the other person
    * keeps everything, and it comes back when they write again. 404 for non-participants; 409 for a
    * seat or join request still waiting for my answer (answer it first).
    */
@@ -277,9 +278,10 @@ export function createChatService({
           throw new AppError('conflict', 'Accept or decline the request first.');
         }
       }
-      const at = now();
-      await repo.hide(c.id, viewer.authorId, at);
-      await repo.advanceReadCursor(c.id, viewer.authorId, at);
+      // The read cursor stays: messages up to the hide count as read only while it's hidden, so
+      // Undo brings the chat back exactly as it was. Its bell item counts as dealt with.
+      await repo.hide(c.id, viewer.authorId, now());
+      await notifications.conversationSeen(viewer.authorId, c.id);
     },
 
     async conversationsDue(at) {
