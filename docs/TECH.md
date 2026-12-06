@@ -375,7 +375,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 
 | Part | Service | Notes |
 |---|---|---|
-| One address | CloudFront | Free `*.cloudfront.net` until launch, then our own domain. One origin for web, API and media (enables the `__Host-` cookie) |
+| One address | CloudFront + `cirxle.in` | `https://cirxle.in` since 2026-12-06 (decision 46); `www.` and the old `*.cloudfront.net` address redirect to it. One origin for web, API and media (enables the `__Host-` cookie) |
 | Website | S3 | Built `apps/web/dist` |
 | API | Lambda, `ap-south-1` (Mumbai), Node 22 | Same Express app; a small `lambda.ts` entry beside `server.ts`. Localhost unchanged |
 | Database | Supabase free (Postgres) | Only the API connects, through the pooler, small pool per Lambda. Supabase's Data API and keys are never used by the browser |
@@ -409,8 +409,9 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 - **Deploy order** (`deploy.yml`, after a merge to `main`): the CI checks, then migrations, then
   the web build (`VITE_API_URL=/api`), then `cdk deploy CircleApp`. The dev "Testing as" picker
   never appears in a production build.
-- **Still to do at launch:** add `<SiteUrl>/api/auth/microsoft/callback` as a Microsoft
-  redirect URI; the `__Host-` cookie on our own domain.
+- **Microsoft redirect URIs:** `https://cirxle.in/api/auth/microsoft/callback` (added 2026-12-06)
+  and the old `cloudfront.net` one, kept until the switch is checked; then remove it.
+- **Still to do:** the `__Host-` cookie prefix on our own domain.
 
 ## Admin page and metrics
 
@@ -418,7 +419,9 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 - **Counters:** `stats.counts (metric, hour, flair, n)`, hour = start of the IST hour; +1 after an action commits, through the `StatsCounter` port, which never throws. Only feed metrics registered with `byFlair` may carry a flair. Migration `015` backfilled history from existing rows (shares opened, feature opens and "ride became full" start on 2026-12-02).
 - **Active users:** `identity.account_days (account_id, day)`, marked by `requireUser` at most once a day; "last seen" is the latest day.
 - **Privacy rule:** the admin, stats and people code never reads `author_links` or `author_id` (a test greps for it). Content numbers are totals, by flair, hour or day, never by kind, course or batch. People details only in people counts and the accounts list. No export.
-- **System numbers:** CloudWatch (Lambda in ap-south-1, CloudFront in us-east-1, S3), `pg_database_size`, Cost Explorer (cached 24 h); everything else cached 5 minutes; read only when an admin opens the page.
+- **System numbers:** CloudWatch (Lambda in ap-south-1, CloudFront in us-east-1, S3), `pg_database_size`, Cost Explorer (cached 24 h); everything else cached 5 minutes; read only when an admin opens the page. A read where any part failed is kept 1 minute only (`RETRY_MS`), so a passing AWS hiccup doesn't show "—" for a day.
+- **System status:** decided on the server (`healthStatus` in the admin service), the page only words it: `down` when the database doesn't answer, `errors` when the API logged any error in 24 h, else `normal`.
+- **Admin visits:** one `identity.admin_visits` row per admin per 10 minutes, checked and written in one step in Postgres (an advisory lock per admin), so it holds across Lambda instances. The `admin.view` log line carries no identity; `enrollment` is in the logger's redact list too.
 - **Alerts:** SNS topic `circle-alerts` (email subscriptions are set up once from the CLI, never in code); alarms `circle-api-errors` and `circle-site-down` (health-check Lambda every 5 minutes); daily-report Lambda at 09:00 IST (summary, milestones kept in SSM `/circle/prod/stats/LAST_MILESTONE`, database ≥ 80%).
 - **How to add a metric:** add one entry to `STAT_METRICS` in `packages/shared/src/stats.ts` (label, section, `byFlair` only for feed content), then call `stats.count('<name>')` right after the action commits. The registry-coverage test fails until it's counted somewhere; the admin page shows it automatically.
 
@@ -433,7 +436,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 5 | Anonymous by default; identity separated from content |
 | 6 | Buy & Sell is never anonymous (shows enrollment number) |
 | 7 | Hangouts removed; Explore = Rides, Buy & Sell, Sports, Lost & Found |
-| 8 | One repo (`evilwithin3812/temp`), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
+| 8 | One repo (`circle-college/Cirxle`, moved from `evilwithin3812/temp` on 2026-12-06; both owners), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
 | 9 | Opus orchestrator, max 2 Opus builders + 1 Sonnet helper |
 | 10 | No hosted preview for now: both developers check changes on localhost (`npm run dev`, mock data) |
 | 11 | Server-side PKCE sign-in; fixed 30-day sessions (in Postgres since decision 25) |
@@ -470,3 +473,4 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 43 | Sharing rides, games, listings and Lost & Found (2026-12-04): a Share button on each (ride and game pages, listing cards, Lost & Found pages) shares `/s/<kind>/<id>` with a one-line message. The preview page is built by one shared renderer (`http/sharePage.ts`, also used by posts) from what the owning module's `linkPreview` allows, never a person: a ride's destination, time and seats left; a game's sport, time and players needed (never a meeting point or venue: anyone with the link sees it); a listing's title, price and first photo (never the seller); a Lost & Found item's kind, what and where (never the poster, its photo or the check question). Full, cancelled, departed, sold or closed things show "This is no longer available." The link opens the ride, game or Lost & Found page, or Buy & Sell for a listing (it has no page yet). CloudFront sends `/s/*` to the API like `/p/*`, caching by path plus the card's `?v=` only. Cards use Inter plus "Inter Ext" (latin-ext, for ₹ and accented letters). Phase 4 of `.claude/plan-sharing.md` |
 | 44 | Delete a chat for me (2026-12-05): swiping a chat in Messages and confirming hides it from my list only (`content.dm_hidden`), counts it as read while hidden (its bell item is marked read), and offers Undo (which restores its unread count); the other person keeps everything, and it comes back when they write after I hid it. Not for a seat or join request still waiting for my answer (409, "Accept or decline the request first"); group chats aren't deleted by hand (they're erased automatically, phase 2 of `.claude/plan-chat-cleanup.md`). Migration `021` |
 | 45 | Chats erase themselves (2026-12-05): once their subject is over, a chat is erased for both people, with the bell items about it: rides and games 24 h after they leave / start or are cancelled (`cancelled_at`, migration `022`), Buy & Sell listings 3 days after they're sold, Lost & Found items 3 days after they're resolved or expire (`CHAT_KEEP_AFTER_PLAN_MS`, `CHAT_KEEP_AFTER_ITEM_MS`). Each module decides what is due by its own rule (`chatsDueAmong`, `groupChatsDue`), chat erases DMs, rides and sports erase their group chats, notifications forgets the items; only chats go, never the ride, game, listing or item. Runs every hour in the API function (EventBridge `ChatCleanupSchedule` → `{ job: 'chat-cleanup' }`, `jobs/chatCleanup.ts`), locally with `npm run chats:cleanup`. `circle_content` may delete chat tables only. A DM erase is one transaction (conversations locked first), and the DM and group-chat steps run independently: a failed step is logged, the other still runs, and the next hour picks up what was left. Group chats are listed for 24 h after the ride / game (was 7 days). Listings can't be withdrawn or expire yet; when they can, stamp the time and add it to `chatsDueAmong`. Phase 2 of `.claude/plan-chat-cleanup.md` |
+| 46 | Our own domain, `cirxle.in` (2026-12-06): registered at GoDaddy (Nitesh's account; renew there), DNS in a Route 53 zone in the AWS account (GoDaddy points at its 4 nameservers; ~$0.50/month), certificate in ACM `us-east-1` for `cirxle.in` and `www.cirxle.in` (CloudFront only takes certificates from there; free, renews itself). The zone and certificate were made once by hand; `infra/bin/circle.ts` passes their ids to `CircleApp` (`domain`). CloudFront answers on both names; a viewer-request function (`viewerRequestCode`) sends any other host (`www.`, the old `*.cloudfront.net`) to the same path on `https://cirxle.in` with a 301, on pages and on `/p/*` and `/s/*` share links, so there's one address for cookies and the API's origin check (`PUBLIC_ORIGIN` = `https://cirxle.in`). `/api/*` and `/media/*` aren't redirected (a page on `cirxle.in` only calls `cirxle.in`). The domain and `www` A/AAAA alias records are in CDK. Switching signed everyone out once (cookies belong to an address). The repo moved to `circle-college/Cirxle` the same day, so the deploy role's trust (`CircleSetup`, `githubRepo`) changed with it |

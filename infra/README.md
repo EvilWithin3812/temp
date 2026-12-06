@@ -5,7 +5,7 @@ Everything Bennett Circle runs on in AWS, as code. Region `ap-south-1` (Mumbai).
 
 | Stack | What | Deployed by |
 |---|---|---|
-| `CircleSetup` (`lib/setupStack.ts`) | GitHub OIDC provider, the `circle-github-deploy` role (only `main` of `evilwithin3812/temp` can assume it), monthly cost budget | **Once, by hand, by Ansh** |
+| `CircleSetup` (`lib/setupStack.ts`) | GitHub OIDC provider, the `circle-github-deploy` role (only `main` of `circle-college/Cirxle` can assume it), monthly cost budget | **Once, by hand, by Ansh** |
 | `CircleApp` (`lib/appStack.ts`) | Private S3 web bucket, API Lambda (Node 22, arm64) with a function URL, one CloudFront distribution (`/` → S3, `/api/*` → Lambda), `PUBLIC_ORIGIN` SSM parameter | **GitHub Actions only**, after a merge to `main` |
 
 Deploys never run from a Claude session or a laptop (except the one-time `CircleSetup`).
@@ -33,7 +33,7 @@ Without `budgetEmail` no budget is created (synth prints a warning). AWS budgets
 
 Then set the repo variable `AWS_DEPLOY_ROLE_ARN` to the `DeployRoleArn` output, so
 `.github/workflows/deploy.yml` deploys after each merge to `main` (until then its deploy job is
-skipped): `gh variable set AWS_DEPLOY_ROLE_ARN --repo evilwithin3812/temp --body <arn>`.
+skipped): `gh variable set AWS_DEPLOY_ROLE_ARN --repo circle-college/Cirxle --body <arn>`.
 
 ## SSM parameters (create before the first `CircleApp` deploy)
 

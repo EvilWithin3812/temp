@@ -7,13 +7,9 @@ import { useAdminSystem } from './hooks';
 import { LoadError, Meter, Panel, Skeleton, StatCard } from './parts';
 import s from './Admin.module.css';
 
-type Health = 'normal' | 'errors' | 'down';
+type Health = AdminSystem['health']['status'];
 
-/** Site down if the health check failed; errors if any in the last 24 h; otherwise normal. */
-export function healthOf(health: AdminSystem['health']): Health {
-  if (!health.ok) return 'down';
-  return (health.errors24h ?? 0) > 0 ? 'errors' : 'normal';
-}
+/** The server decides the status (`healthStatus` in the admin service); the page only words it. */
 const HEALTH_TEXT: Record<Health, string> = {
   normal: 'All systems normal',
   errors: 'Some errors in the last 24 h',
@@ -38,7 +34,7 @@ export function SystemTab() {
 }
 
 function SystemBody({ data }: { data: AdminSystem }) {
-  const health = healthOf(data.health);
+  const health = data.health.status;
   const dbPct = percent(data.database.bytes, data.database.limitBytes);
   const { cost } = data;
   return (

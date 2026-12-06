@@ -13,8 +13,9 @@ const rangeQuery = z.object({ range: adminRange.default('7d') });
 /**
  * Admins only (`ADMIN_ACCOUNT_IDS`). Everyone else, signed in or not, gets exactly what an
  * unknown address gets (404 `not_found`), so nothing tells them the admin page exists. Each
- * admin request is recorded (`identity.admin_visits`) and logged as `admin.view` with the
- * admin's enrollment number (admins only; staff admins have none).
+ * admin request is recorded (`identity.admin_visits`, at most one row per 10 minutes) and logged as
+ * `admin.view` with no identity: the enrollment number is half of the sign-in email, which never goes
+ * into logs (CLAUDE.md golden rule 4).
  */
 export function requireAdmin(deps: {
   auth: Pick<AuthService, 'resolveViewer'>;
@@ -34,7 +35,7 @@ export function requireAdmin(deps: {
     if (!adminIds.has(viewer.accountId)) throw notFoundError();
     req.user = viewer;
     await admin.recordVisit(viewer);
-    log.info({ enrollment: viewer.enrollment }, 'admin.view');
+    log.info('admin.view');
     next();
   };
 }

@@ -193,7 +193,7 @@ describe('admin API on Postgres', () => {
     });
   }
 
-  it('non-admins and signed-out requests get exactly the unknown-address 404; admins get in, visit recorded and logged', async () => {
+  it('non-admins and signed-out requests get exactly the unknown-address 404; admins get in, visit recorded and logged without who', async () => {
     const refs = await seedDevAccounts(h.accounts);
     const kabir = refs.find((r) => r.enrollment === KABIR)!;
     const app = await adminApp([kabir.accountId]);
@@ -219,8 +219,9 @@ describe('admin API on Postgres', () => {
     expect((await as('/api/admin/system')).status).toBe(200);
     const visits = await h.ownerPool.query<{ account_id: string }>('SELECT account_id FROM identity.admin_visits');
     expect(visits.rows).toEqual([{ account_id: kabir.accountId }]);
-    const line = h.logLines.map((l) => JSON.parse(l) as { msg: string; enrollment?: string }).find((l) => l.msg === 'admin.view');
-    expect(line?.enrollment).toBe(KABIR);
+    // Logged, but never with the enrollment number (half of the sign-in email).
+    expect(h.logLines.some((l) => (JSON.parse(l) as { msg: string }).msg === 'admin.view')).toBe(true);
+    expect(h.logLines.join('')).not.toContain(KABIR);
   });
 
   it('every endpoint answers in the shared shapes, from Postgres', async () => {
@@ -244,7 +245,7 @@ describe('admin API on Postgres', () => {
     const page = adminPeople.parse((await as('/api/admin/people?q=%25').expect(200)).body);
     expect(page.matching).toBe(0); // a literal "%" matches no name
     const system = adminSystem.parse((await as('/api/admin/system').expect(200)).body);
-    expect(system.health.ok).toBe(true);
+    expect(system.health.status).toBe('normal');
     expect(system.database.bytes).toBeGreaterThan(0);
     expect(system.visits).toEqual([{ name: 'Kabir', at: expect.any(String) }]);
   });

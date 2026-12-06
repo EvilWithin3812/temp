@@ -50,6 +50,15 @@ export type AdminService = ReturnType<typeof createAdminService>;
  * Postgres. Privacy: it never reads author links, author ids or content, and no content number is
  * ever split by kind, course or batch (tests check both).
  */
+/**
+ * The System tab's one status line. Down only when the database doesn't answer (the page itself
+ * loaded, so the API is up); errors when the API logged any in the last 24 h (unknown counts as none).
+ */
+export function healthStatus(databaseOk: boolean, errors24h: number | null): AdminSystem['health']['status'] {
+  if (!databaseOk) return 'down';
+  return (errors24h ?? 0) > 0 ? 'errors' : 'normal';
+}
+
 export function createAdminService(deps: {
   people: PeopleReport;
   stats: StatsReader;
@@ -59,8 +68,6 @@ export function createAdminService(deps: {
   now: Clock;
 }) {
   const { people, stats, repo, system, accounts, now } = deps;
-  /** Admin account id → when this server last recorded their visit. */
-  const lastVisit = new Map<string, number>();
 
   async function plan(range: AdminRange): Promise<RangePlan> {
     if (range !== 'all') return planRange(range, now(), null);
@@ -84,13 +91,9 @@ export function createAdminService(deps: {
   }
 
   return {
-    /** Records a visit to the admin page (at most one per admin per VISIT_GAP_MS per server). */
+    /** Records a visit to the admin page (at most one per admin per VISIT_GAP_MS, across all servers). */
     async recordVisit(viewer: Viewer): Promise<void> {
-      const at = now();
-      const last = lastVisit.get(viewer.accountId);
-      if (last !== undefined && at.getTime() - last < VISIT_GAP_MS) return;
-      await repo.recordVisit(viewer.accountId, at);
-      lastVisit.set(viewer.accountId, at.getTime());
+      await repo.recordVisit(viewer.accountId, now(), VISIT_GAP_MS);
     },
 
     async overview(range: AdminRange): Promise<AdminOverview> {
@@ -180,12 +183,9 @@ export function createAdminService(deps: {
       ]);
       const names = new Map<string, string>();
       for (const id of new Set(visits.map((v) => v.accountId))) names.set(id, firstName((await accounts.getById(id))?.fullName ?? null));
-      const { errors24h, requests24h } = aws.lambda;
-      // Healthy: the database answers, and (when AWS can be read) at most 1% of requests failed.
-      const errorsOk = errors24h === null || requests24h === null || errors24h <= requests24h * 0.01;
       return {
         fetchedAt: now().toISOString(),
-        health: { ok: database.ok && errorsOk, ...aws.lambda, coldStarts24h: null },
+        health: { status: healthStatus(database.ok, aws.lambda.errors24h), ...aws.lambda, coldStarts24h: null },
         traffic: aws.traffic,
         database: { bytes: database.bytes, limitBytes: DATABASE_LIMIT_BYTES },
         media: aws.media,
