@@ -9,7 +9,7 @@ import { LeaveRideSheet } from '../rides/LeaveRideSheet';
 import { RemoveRiderSheet, type RemoveRiderTarget } from '../rides/RemoveRiderSheet';
 import { dmPath } from '../sports/hooks';
 import {
-  canLeaveRide, longDate, nextHostName, ownerName, rideAction, rideChatPath, rideHeading, rideTimeLine, seatCount, seatStatusLabel, splitClock,
+  canLeaveRide, longDate, nextHostName, ownerName, rideAction, rideChatPath, rideHeading, rideNotice, rideTimeLine, seatCount, seatStatusLabel, splitClock,
 } from './rideView';
 import { SeatDots } from './SeatDots';
 import s from './RideDetail.module.css';
@@ -28,10 +28,12 @@ export function RideDetail({ ride }: { ride: Ride }) {
   const [removing, setRemoving] = useState<RemoveRiderTarget | null>(null);
   // `requestId` only reaches the host; removing needs the ride to still be on and not departed.
   const canRemove = ride.isMine && canLeaveRide({ status: ride.status, departAt: ride.departAt, inRide: true });
+  const notice = rideNotice(ride);
 
   return (
     <>
       <div className={s.body}>
+        {notice && <p className={s.notice} role="status">{notice}</p>}
         <div className={s.eyebrow}>Ride · {longDate(ride.departAt)}</div>
         <div className={s.time}>
           {time}

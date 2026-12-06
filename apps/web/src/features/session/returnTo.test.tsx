@@ -35,6 +35,15 @@ describe('return to a shared link after sign-in', () => {
     expect(takeReturnTo()).toBeNull();
   });
 
+  it('a shared ride opened after sign-in sits on top of the feed: Back goes to the feed, not to sign-in', async () => {
+    saveReturnTo('/rides/ride1');
+    const { user, router } = renderApp({ path: '/' });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/rides/ride1'));
+    await user.click(await screen.findByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(await screen.findByRole('heading', { name: 'Campus' })).toBeInTheDocument();
+  });
+
   it('signing out does not remember the page: the next sign-in on this tab lands on the feed', async () => {
     const { user, router } = renderApp({ path: '/you' });
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));

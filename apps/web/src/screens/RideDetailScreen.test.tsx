@@ -51,10 +51,10 @@ describe('Ride detail', () => {
     expect(await screen.findByText('This ride is gone.')).toBeInTheDocument();
   });
 
-  it('goes back to Explore when opened directly', async () => {
+  it('goes back home when opened directly (a shared link)', async () => {
     const { user, router } = renderApp({ path: '/rides/ride1' });
     await user.click(await screen.findByRole('button', { name: 'Back' }));
-    expect(router.state.location.pathname).toBe('/explore/rides');
+    expect(router.state.location.pathname).toBe('/');
   });
 });
 

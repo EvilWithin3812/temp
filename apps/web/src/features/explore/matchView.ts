@@ -14,14 +14,18 @@ import { clock, dayLabel } from '../../lib/format';
  * - `removed`: the organizer removed me. Final: no way to ask again.
  * - `ask_again`: declined, but the match is still recruiting.
  * - `message`: the match is full and I'm not in it: I can still message the organizer.
- * - `played` / `cancelled`: muted labels.
+ * - `played` / `cancelled`: muted labels. `played` also once the start time has passed (the server
+ *   never stores it), unless I'm in the game or asked to join.
  */
 export type MatchAction = 'yours' | 'join' | 'requested' | 'accepted' | 'removed' | 'ask_again' | 'message' | 'played' | 'cancelled';
 
-export function matchAction(m: Pick<Match, 'status' | 'isMine' | 'myRequest'>): MatchAction {
+export function matchAction(m: Pick<Match, 'status' | 'isMine' | 'myRequest' | 'startsAt'>, now: Date = new Date()): MatchAction {
   if (m.status === 'cancelled') return 'cancelled';
   if (m.status === 'played') return 'played';
   if (m.isMine) return 'yours';
+  // Opened late (an old shared link): it has started, so no joining or asking again.
+  const started = new Date(m.startsAt).getTime() <= now.getTime();
+  if (started && m.myRequest !== 'accepted' && m.myRequest !== 'requested' && m.myRequest !== 'removed') return 'played';
   switch (m.myRequest) {
     case 'accepted':
       return 'accepted';
@@ -33,6 +37,23 @@ export function matchAction(m: Pick<Match, 'status' | 'isMine' | 'myRequest'>): 
       return 'removed';
     case 'none':
       return m.status === 'recruiting' ? 'join' : 'message';
+  }
+}
+
+/**
+ * The line at the top of a game's page when it takes no new players (started, cancelled, full), so
+ * someone arriving from a shared link sees it at once; null otherwise.
+ */
+export function matchNotice(m: Pick<Match, 'status' | 'isMine' | 'myRequest' | 'startsAt'>, now: Date = new Date()): string | null {
+  switch (matchAction(m, now)) {
+    case 'played':
+      return 'This game has already started.';
+    case 'cancelled':
+      return 'This game was cancelled.';
+    case 'message':
+      return 'This game is full. Every spot is taken.';
+    default:
+      return null;
   }
 }
 

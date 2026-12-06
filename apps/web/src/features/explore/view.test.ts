@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Ride, RideMember } from '@circle/shared';
 import { matchesDestination, matchesWhen } from './filters';
-import { canLeaveMatch, gameChatPath, gamePath, guestsLabel, matchAction, needLabel, nextOrganizerName } from './matchView';
+import { canLeaveMatch, gameChatPath, gamePath, guestsLabel, matchAction, matchNotice, needLabel, nextOrganizerName } from './matchView';
 import {
-  canLeaveRide, isRideFull, longDate, nextHostName, ownerName, rideAction, rideChatPath, rideHeading, rideTimeLine, seatCount, seatsLeftLabel, seatStatusLabel, shortDay, splitClock,
+  canLeaveRide, isRideFull, longDate, nextHostName, ownerName, rideAction, rideChatPath, rideHeading, rideNotice, rideTimeLine, seatCount, seatsLeftLabel, seatStatusLabel, shortDay, splitClock,
 } from './rideView';
 import { parseSection } from './sections';
 
@@ -52,7 +52,22 @@ describe('ride view', () => {
     isMine: false, myRequest: 'none', conversationId: null, inGroupChat: false, ...over,
   });
   type A = Parameters<typeof rideAction>[0];
-  const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => rideAction({ status, myRequest, isMine });
+  const LATER = '2099-01-01T00:00:00.000Z';
+  const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => rideAction({ status, myRequest, isMine, departAt: LATER });
+
+  it('a ride whose time has passed has left for anyone not in it: no Ask for a seat, and the page says so', () => {
+    const now = new Date('2026-12-06T12:00:00.000Z');
+    const past = { departAt: '2026-12-06T11:59:00.000Z' };
+    expect(rideAction({ ...past, status: 'open', myRequest: 'none', isMine: false }, now)).toBe('completed');
+    expect(rideAction({ ...past, status: 'full', myRequest: 'declined', isMine: false }, now)).toBe('completed');
+    expect(rideAction({ ...past, status: 'open', myRequest: 'accepted', isMine: false }, now)).toBe('accepted');
+    expect(rideAction({ ...past, status: 'open', myRequest: 'none', isMine: true }, now)).toBe('yours');
+    expect(rideNotice({ ...past, status: 'open', myRequest: 'none', isMine: false }, now)).toBe('This ride has already left.');
+    expect(rideNotice({ departAt: LATER, status: 'full', myRequest: 'none', isMine: false }, now)).toBe('This ride is full. Every seat is taken.');
+    expect(rideNotice({ departAt: LATER, status: 'cancelled', myRequest: 'none', isMine: false }, now)).toBe('This ride was cancelled.');
+    expect(rideNotice({ departAt: LATER, status: 'open', myRequest: 'none', isMine: false }, now)).toBeNull();
+    expect(rideNotice({ departAt: LATER, status: 'full', myRequest: 'accepted', isMine: false }, now)).toBeNull();
+  });
 
   it('my own ride is "yours" while it is on', () => {
     expect(act('open', 'none', true)).toBe('yours');
@@ -141,7 +156,19 @@ describe('ride view', () => {
 
 describe('match view', () => {
   type A = Parameters<typeof matchAction>[0];
-  const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => matchAction({ status, myRequest, isMine });
+  const LATER = '2099-01-01T00:00:00.000Z';
+  const act = (status: A['status'], myRequest: A['myRequest'], isMine = false) => matchAction({ status, myRequest, isMine, startsAt: LATER });
+
+  it('a game whose time has passed has started for anyone not in it, and the page says so; a full one says full', () => {
+    const now = new Date('2026-12-06T12:00:00.000Z');
+    const past = { startsAt: '2026-12-06T11:59:00.000Z' };
+    expect(matchAction({ ...past, status: 'recruiting', myRequest: 'none', isMine: false }, now)).toBe('played');
+    expect(matchAction({ ...past, status: 'recruiting', myRequest: 'declined', isMine: false }, now)).toBe('played');
+    expect(matchAction({ ...past, status: 'recruiting', myRequest: 'accepted', isMine: false }, now)).toBe('accepted');
+    expect(matchNotice({ ...past, status: 'recruiting', myRequest: 'none', isMine: false }, now)).toBe('This game has already started.');
+    expect(matchNotice({ startsAt: LATER, status: 'full', myRequest: 'none', isMine: false }, now)).toBe('This game is full. Every spot is taken.');
+    expect(matchNotice({ startsAt: LATER, status: 'recruiting', myRequest: 'none', isMine: false }, now)).toBeNull();
+  });
 
   it('my own match is "yours" while it is on', () => {
     expect(act('recruiting', 'none', true)).toBe('yours');

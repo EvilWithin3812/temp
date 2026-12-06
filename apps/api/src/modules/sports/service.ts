@@ -458,9 +458,10 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
 
     async linkPreview(matchId) {
       const m = await repo.findMatch(matchId);
-      if (!m || m.status !== 'recruiting' || m.startsAt <= now()) return null;
+      // Gone once it has started or was cancelled; a full one still previews, saying full.
+      if (!m || (m.status !== 'recruiting' && m.status !== 'full') || m.startsAt <= now()) return null;
       const need = Math.max(0, m.playersTotal - playersIn(m));
-      const needs = `need ${need} ${need === 1 ? 'player' : 'players'}`;
+      const needs = m.status === 'full' || need === 0 ? 'full' : `need ${need} ${need === 1 ? 'player' : 'players'}`;
       const when = campusWhen(m.startsAt);
       return {
         title: m.sport,

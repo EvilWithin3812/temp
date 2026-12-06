@@ -19,8 +19,10 @@ export function AppLayout({ withNav }: { withNav: boolean }) {
     if (status === 'signed_in') {
       wasSignedIn.current = true;
       // Just signed in (Microsoft brings everyone back to `/`): open the link they came for, once.
+      // Pushed on top of the feed, not in its place: Back then goes to the feed, never back to
+      // the sign-in pages before it (which looked like being signed out).
       const to = takeReturnTo();
-      if (to && to !== here) navigate(to, { replace: true });
+      if (to && to !== here) navigate(to);
     } else if (status === 'signed_out' && !wasSignedIn.current) {
       // Arrived signed out: remember the shared link (a post, a ride…) so it opens after sign-in
       // instead of the feed. After a sign-out the page isn't kept, so the next person to sign in on
