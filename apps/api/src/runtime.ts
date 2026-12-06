@@ -7,7 +7,7 @@ import type { Config } from './config';
 import { createPgExpiringStores, createPgRepositories, createServices, type Services } from './container';
 import { createPool } from './db/pool';
 import { createLogger, type Logger } from './log';
-import { createAwsSystemMetrics, localSystemMetrics, type SystemMetrics } from './modules/admin';
+import { createAwsSystemMetrics, localSystemMetrics, type LiveSystemMetrics } from './modules/admin';
 import { createMicrosoftClient } from './modules/auth';
 import { createMediaStorage } from './modules/media';
 
@@ -29,7 +29,7 @@ export interface Runtime {
  * Cost Explorer; on localhost none (every AWS number null). CloudFront metrics and Cost Explorer
  * live in us-east-1 whatever the API's region.
  */
-function systemMetrics(config: Config, log: Logger): SystemMetrics {
+function systemMetrics(config: Config, log: Logger): LiveSystemMetrics {
   if (!config.STATS_FUNCTION_NAME) return localSystemMetrics;
   return createAwsSystemMetrics({
     cw: new CloudWatchClient({}),

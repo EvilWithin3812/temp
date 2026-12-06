@@ -12,7 +12,10 @@ import {
 } from '@circle/shared';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { createLogger } from '../../log';
 import { AARAV, createHarness, KABIR, listingInput, MEERA, RIYA, type Harness } from '../../testing/harness';
+import { requireAdmin } from './routes';
+import { healthStatus } from './service';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODULES = path.resolve(HERE, '..');
@@ -48,6 +51,18 @@ describe('admin access', () => {
     // Non-admins leave no visit.
     await h.get('/api/admin/system', AARAV);
     expect(await h.repos.admin.recentVisits(10)).toHaveLength(2);
+  });
+
+  it('logs an admin visit without the enrollment number (half of the sign-in email)', async () => {
+    const lines: string[] = [];
+    const log = createLogger('info', { write: (l: string) => void lines.push(l) });
+    const viewer = { accountId: 'a1', enrollment: KABIR } as never;
+    const mw = requireAdmin({ auth: { resolveViewer: async () => viewer }, adminIds: new Set(['a1']), admin: { recordVisit: async () => {} }, log });
+    let passed = false;
+    await mw({ headers: {}, cookies: {}, get: () => undefined, header: () => undefined } as never, {} as never, () => void (passed = true));
+    expect(passed).toBe(true);
+    expect(lines.join('')).toContain('admin.view');
+    expect(lines.join('')).not.toContain(KABIR);
   });
 
   it('validates the range for admins', async () => {
@@ -162,7 +177,7 @@ describe('admin endpoints', () => {
   it('system: database, budget, alerts and the admin visits by first name', async () => {
     const s = adminSystem.parse((await h.get('/api/admin/system', KABIR)).body);
     expect(s).toMatchObject({
-      health: { ok: true, errors24h: null, coldStarts24h: null },
+      health: { status: 'normal', errors24h: null, coldStarts24h: null },
       traffic: { requests24h: null },
       media: { bytes: null, files: null },
       cost: { monthUsd: null, forecastUsd: null, budgetUsd: 6 },
@@ -222,5 +237,14 @@ describe('admin and stats privacy (source)', () => {
     const table = sql.slice(sql.indexOf('CREATE TABLE stats.counts'), sql.indexOf(');', sql.indexOf('CREATE TABLE stats.counts')));
     const columns = [...table.matchAll(/^\s+([a-z_]+)\s+(?:text|timestamptz|bigint)/gm)].map((m) => m[1]);
     expect(columns).toEqual(['metric', 'hour', 'flair', 'n']);
+  });
+});
+
+describe('admin health status', () => {
+  it('is down only when the database does not answer; many errors is "errors", not "down"', () => {
+    expect(healthStatus(false, 0)).toBe('down');
+    expect(healthStatus(true, 50)).toBe('errors');
+    expect(healthStatus(true, 0)).toBe('normal');
+    expect(healthStatus(true, null)).toBe('normal');
   });
 });

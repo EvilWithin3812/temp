@@ -183,7 +183,7 @@ export function createMockAdmin(deps: MockAdminDeps): CircleApi['admin'] {
     const ago = (min: number) => new Date(n.getTime() - min * 60_000).toISOString();
     return {
       fetchedAt: ago(3),
-      health: { ok: true, errors24h: 0, requests24h: 18_420, medianMs: 84, p95Ms: 310, coldStarts24h: 37 },
+      health: { status: 'normal', errors24h: 0, requests24h: 18_420, medianMs: 84, p95Ms: 310, coldStarts24h: 37 },
       traffic: { requests24h: 52_300, bytes24h: 1.8 * 1024 * MB, cacheHitPct: 91.4, errorRatePct: 0.02 },
       database: { bytes: 38 * MB, limitBytes: 500 * MB },
       media: { bytes: 1.2 * 1024 * MB, files: 2_140 },

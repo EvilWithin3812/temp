@@ -3,7 +3,7 @@ import { GetCostAndUsageCommand, GetCostForecastCommand } from '@aws-sdk/client-
 import { describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../log';
 import { createAwsSystemMetrics, readCost, type CloudWatchSender, type CostExplorerSender } from './awsMetrics';
-import { AWS_CACHE_MS, cachedSystemMetrics, COST_CACHE_MS, localSystemMetrics } from './system';
+import { AWS_CACHE_MS, cachedSystemMetrics, COST_CACHE_MS, localSystemMetrics, RETRY_MS } from './system';
 
 const NOW = new Date('2026-12-15T10:00:00Z');
 
@@ -70,7 +70,8 @@ describe('admin AWS numbers', () => {
       regional: { errors: [2, 1], invocations: [100, 50], p50: [41.6], p95: [180.2], bytes: [5e8, 4e8], files: [1200] },
       global: { requests: [300, 200], bytes: [1e6], errors: [0.4], hits: [] },
     });
-    const aws = await metrics.aws();
+    const { value: aws, complete } = await metrics.aws();
+    expect(complete).toBe(true);
     expect(aws.lambda).toEqual({ errors24h: 3, requests24h: 150, medianMs: 42, p95Ms: 180 });
     expect(aws.traffic).toEqual({ requests24h: 500, bytes24h: 1e6, errorRatePct: 0.4, cacheHitPct: null });
     expect(aws.media).toEqual({ bytes: 5e8, files: 1200 });
@@ -103,7 +104,7 @@ describe('admin AWS numbers', () => {
     const { metrics, regional } = setup({
       alarms: [item('circle-site-down', 'ALARM'), item('circle-site-down', 'OK'), item('other-alarm', 'ALARM'), { AlarmName: 'circle-x', Timestamp: at, HistoryData: 'not json' }],
     });
-    expect((await metrics.aws()).alerts).toEqual([{ name: 'circle-site-down', state: 'ALARM', at: at.toISOString() }]);
+    expect((await metrics.aws()).value.alerts).toEqual([{ name: 'circle-site-down', state: 'ALARM', at: at.toISOString() }]);
     const history = regional.commands.find((c) => c instanceof DescribeAlarmHistoryCommand) as DescribeAlarmHistoryCommand;
     expect(history.input).toMatchObject({ HistoryItemType: 'StateUpdate', EndDate: NOW, StartDate: new Date('2026-12-08T10:00:00Z') });
   });
@@ -111,7 +112,8 @@ describe('admin AWS numbers', () => {
   it('a part that fails is null (logged without its message); the rest still shows', async () => {
     const { metrics, global, lines } = setup({ regional: { errors: [1], invocations: [10] } });
     global.send.mockRejectedValue(Object.assign(new Error('AccessDenied for arn:aws:iam::123456789012'), { name: 'AccessDeniedException' }));
-    const aws = await metrics.aws();
+    const { value: aws, complete } = await metrics.aws();
+    expect(complete).toBe(false);
     expect(aws.traffic).toEqual({ requests24h: null, bytes24h: null, cacheHitPct: null, errorRatePct: null });
     expect(aws.lambda.errors24h).toBe(1);
     expect(lines.join('')).toContain('AccessDeniedException');
@@ -119,7 +121,7 @@ describe('admin AWS numbers', () => {
   });
 
   it('no data at all means 0 for counts, null for percentiles and storage', async () => {
-    const aws = await setup().metrics.aws();
+    const { value: aws } = await setup().metrics.aws();
     expect(aws.lambda).toEqual({ errors24h: 0, requests24h: 0, medianMs: null, p95Ms: null });
     expect(aws.media).toEqual({ bytes: null, files: null });
   });
@@ -165,11 +167,27 @@ describe('admin AWS cache', () => {
     expect(inner.cost).toHaveBeenCalledTimes(2);
   });
 
-  it('does not keep a failed read', async () => {
+  it('does not keep a read that throws', async () => {
     const inner = { aws: vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(await localSystemMetrics.aws()), cost: localSystemMetrics.cost };
     const cached = cachedSystemMetrics(inner, () => NOW);
     await expect(cached.aws()).rejects.toThrow();
     await expect(cached.aws()).resolves.toBeDefined();
     expect(inner.aws).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a read where a part failed for a minute only (cost too, not 24 hours)', async () => {
+    let t = NOW.getTime();
+    const failed = { value: { monthUsd: null, forecastUsd: null }, complete: false };
+    const inner = { aws: localSystemMetrics.aws, cost: vi.fn().mockResolvedValueOnce(failed).mockResolvedValue({ value: { monthUsd: 2, forecastUsd: 3 }, complete: true }) };
+    const cached = cachedSystemMetrics(inner, () => new Date(t));
+    expect(await cached.cost()).toEqual({ monthUsd: null, forecastUsd: null });
+    t += RETRY_MS - 1;
+    await cached.cost();
+    expect(inner.cost).toHaveBeenCalledTimes(1);
+    t += 1;
+    expect(await cached.cost()).toEqual({ monthUsd: 2, forecastUsd: 3 });
+    t += RETRY_MS;
+    await cached.cost();
+    expect(inner.cost).toHaveBeenCalledTimes(2);
   });
 });
