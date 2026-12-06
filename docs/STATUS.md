@@ -309,6 +309,18 @@ Four fresh reviewers checked the 13 unpushed commits (list in `.claude/review-un
 
 ## Nitesh (`nitesh`)
 
+**2026-12-06 (Review fixes 16, 21, 24 from the PR #15 hand-over)**
+- Done (16): leaving a ride or game, being removed from it, or the host / organizer leaving now
+  deletes that person's bell items about its group chat (`NotificationSender.leftGroupChat`), so
+  none links to a chat they can no longer open. No migration.
+- Done (21): the share message for a ride or game says the time in campus time (IST), whatever
+  zone the sharer's phone is in.
+- Done (24): deleting a chat and a new message in it are ordered by the database, not by each
+  Lambda's clock. Both lock the conversation row; a hide is dated after every stored message, and
+  a message stored after a hide is dated after it. No migration.
+- Notes for Ansh: 16 touches notifications (new repo method `deleteGroupChatItemsFor`, grant
+  already covered by the existing DELETE); 24 touches chat's `hide` and `insertMessage`.
+
 **2026-12-02 (Deleted replies disappear)**
 - Done: a deleted reply (by its author or `admin:remove`) is now left out of the thread instead of
   showing a "deleted" placeholder. Replies under it stay in its place (the web already shows a
