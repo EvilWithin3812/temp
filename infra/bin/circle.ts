@@ -26,4 +26,10 @@ const webDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 new AppStack(app, 'CircleApp', {
   env,
   webDistDir: fs.existsSync(webDist) ? webDist : null,
+  // decision 46: registered at GoDaddy; Route 53 zone and us-east-1 certificate made once by hand.
+  domain: {
+    name: 'cirxle.in',
+    certificateArn: 'arn:aws:acm:us-east-1:282027772803:certificate/e06cd4f9-b32b-4006-89ae-8edc5a81e583',
+    hostedZoneId: 'Z03934001MFODMBR25BT6',
+  },
 });

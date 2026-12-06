@@ -8,6 +8,7 @@ import {
   RemovalPolicy,
   Stack,
   type StackProps,
+  aws_certificatemanager as acm,
   aws_cloudfront as cloudfront,
   aws_cloudfront_origins as origins,
   aws_cloudwatch as cloudwatch,
@@ -18,6 +19,8 @@ import {
   aws_lambda as lambda,
   aws_lambda_nodejs as nodejs,
   aws_logs as logs,
+  aws_route53 as route53,
+  aws_route53_targets as route53Targets,
   aws_s3 as s3,
   aws_s3_deployment as s3deploy,
   aws_sns as sns,
@@ -45,6 +48,22 @@ export interface AppStackProps extends StackProps {
   readonly healthCheckEntry?: string;
   /** Daily report job entry. Defaults to `apps/api/src/jobs/dailyReport.ts`. */
   readonly dailyReportEntry?: string;
+  /** The site's own domain. Without it the site is only on the `*.cloudfront.net` address (tests). */
+  readonly domain?: SiteDomain;
+}
+
+/**
+ * The site's domain (docs/TECH.md decision 46). Registered at GoDaddy; its DNS is a Route 53 zone and
+ * its certificate is in ACM us-east-1 (CloudFront only takes certificates from there). Both were made
+ * once by hand, so their ids are passed in rather than created here.
+ */
+export interface SiteDomain {
+  /** The bare domain the site answers on, e.g. `cirxle.in`; `www.` redirects to it. */
+  readonly name: string;
+  /** ACM certificate in us-east-1 covering `name` and `www.name`. */
+  readonly certificateArn: string;
+  /** Route 53 hosted zone of `name`. */
+  readonly hostedZoneId: string;
 }
 
 /** The API and its jobs are bundled the same way (ESM, Node 22, AWS SDK from the runtime). */
@@ -80,13 +99,37 @@ const API_BUNDLING: nodejs.BundlingOptions = {
   },
 };
 
-/** Rewrites SPA routes (last path segment without a `.`) to /index.html. */
-const SPA_REWRITE = `function handler(event) {
-  var request = event.request;
+/**
+ * A CloudFront viewer-request function. With `domain`, any other host (`www.`, the old
+ * `*.cloudfront.net` address) gets a permanent redirect to the same path on `https://<domain>`, so
+ * there is one address (sign-in cookies and the API's origin check use it). With `spa`, app routes
+ * (last path segment without a `.`) are rewritten to /index.html.
+ */
+export function viewerRequestCode({ domain, spa }: { domain?: string; spa: boolean }): string {
+  const redirect = domain
+    ? `
+  var host = request.headers.host ? request.headers.host.value : '';
+  if (host !== ${JSON.stringify(domain)}) {
+    var parts = [];
+    for (var key in request.querystring) {
+      var q = request.querystring[key];
+      var values = q.multiValue ? q.multiValue : [q];
+      for (var i = 0; i < values.length; i++) parts.push(values[i].value === '' ? key : key + '=' + values[i].value);
+    }
+    var location = 'https://' + ${JSON.stringify(domain)} + request.uri + (parts.length ? '?' + parts.join('&') : '');
+    return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: location } } };
+  }`
+    : '';
+  const rewrite = spa
+    ? `
   var last = request.uri.split('/').pop();
-  if (last.indexOf('.') === -1) request.uri = '/index.html';
+  if (last.indexOf('.') === -1) request.uri = '/index.html';`
+    : '';
+  return `function handler(event) {
+  var request = event.request;${redirect}${rewrite}
   return request;
 }`;
+}
 
 /** CircleApp: S3 website + API Lambda + photo bucket behind one CloudFront address. */
 export class AppStack extends Stack {
@@ -240,7 +283,29 @@ export class AppStack extends Stack {
       enableAcceptEncodingBrotli: true,
     });
 
+    const domain = props.domain;
+    // `/p/*` and `/s/*` share links already sent with the old address redirect too.
+    const shareLinkFunctions: { functionAssociations?: cloudfront.FunctionAssociation[] } = domain
+      ? {
+          functionAssociations: [
+            {
+              eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+              function: new cloudfront.Function(this, 'CanonicalHost', {
+                code: cloudfront.FunctionCode.fromInline(viewerRequestCode({ domain: domain.name, spa: false })),
+                runtime: cloudfront.FunctionRuntime.JS_2_0,
+              }),
+            },
+          ],
+        }
+      : {};
+
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
+      ...(domain
+        ? {
+            domainNames: [domain.name, `www.${domain.name}`],
+            certificate: acm.Certificate.fromCertificateArn(this, 'SiteCertificate', domain.certificateArn),
+          }
+        : {}),
       defaultRootObject: 'index.html',
       priceClass: cloudfront.PriceClass.PRICE_CLASS_200,
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
@@ -254,7 +319,7 @@ export class AppStack extends Stack {
           {
             eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
             function: new cloudfront.Function(this, 'SpaRewrite', {
-              code: cloudfront.FunctionCode.fromInline(SPA_REWRITE),
+              code: cloudfront.FunctionCode.fromInline(viewerRequestCode({ domain: domain?.name, spa: true })),
               runtime: cloudfront.FunctionRuntime.JS_2_0,
             }),
           },
@@ -275,6 +340,7 @@ export class AppStack extends Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: sharePreviewCache,
           originRequestPolicy: apiOriginRequest,
+          ...shareLinkFunctions,
         },
         // Shared rides, games, listings and Lost & Found (`/s/<kind>/<id>`, decision 43): same as /p/*.
         '/s/*': {
@@ -283,6 +349,7 @@ export class AppStack extends Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: sharePreviewCache,
           originRequestPolicy: apiOriginRequest,
+          ...shareLinkFunctions,
         },
         // Checked copies only (`media/<id>.jpg`, `media/<id>.mp4`); raw `uploads/` are never served.
         // CloudFront answers byte-range requests from S3 itself (and caches the parts), so a
@@ -305,7 +372,20 @@ export class AppStack extends Stack {
       });
     }
 
-    const siteUrl = `https://${distribution.distributionDomainName}`;
+    const siteUrl = `https://${domain ? domain.name : distribution.distributionDomainName}`;
+
+    if (domain) {
+      // DNS (decision 46): the domain and www point at CloudFront, IPv4 and IPv6 (alias lookups are free).
+      const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'SiteZone', {
+        hostedZoneId: domain.hostedZoneId,
+        zoneName: domain.name,
+      });
+      const target = route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(distribution));
+      for (const [id, recordName] of [['Apex', undefined], ['Www', 'www']] as const) {
+        new route53.ARecord(this, `Site${id}A`, { zone, recordName, target });
+        new route53.AaaaRecord(this, `Site${id}Aaaa`, { zone, recordName, target });
+      }
+    }
 
     // Read by the Lambda at cold start; an env var would make Lambda and Distribution depend on each other.
     new ssm.StringParameter(this, 'PublicOrigin', {
