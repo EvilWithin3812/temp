@@ -13,8 +13,9 @@ const budgetUsd: unknown = app.node.tryGetContext('budgetUsd');
 
 new SetupStack(app, 'CircleSetup', {
   env,
-  // GitHub's immutable OIDC subject for EvilWithin3812/temp (see SetupStackProps.githubRepo).
-  githubRepo: 'EvilWithin3812@96299811/temp@1476559458',
+  // GitHub's immutable OIDC subject for circle-college/Cirxle (see SetupStackProps.githubRepo). It
+  // changed when the repo moved into the org (the owner id is part of it); renames alone keep it.
+  githubRepo: 'circle-college@363984525/Cirxle@1476559458',
   budgetEmail: typeof budgetEmail === 'string' && budgetEmail ? budgetEmail : undefined,
   // Context from the CLI (-c budgetUsd=10) arrives as a string.
   budgetUsd: budgetUsd === undefined ? 6 : Number(budgetUsd),

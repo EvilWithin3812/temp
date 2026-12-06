@@ -17,7 +17,7 @@ export interface SetupStackProps extends StackProps {
   /**
    * The repo exactly as GitHub writes it in the OIDC `sub` claim; its `main` branch may deploy.
    * Our repo uses GitHub's immutable subject (`owner@ownerId/repo@repoId`, original case), so this
-   * keeps matching even if the owner or repo is renamed. Check it with
+   * keeps matching if the owner or repo is renamed (moving the repo to another owner changes it). Check it with
    * `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` (`sub_claim_prefix`).
    */
   readonly githubRepo: string;

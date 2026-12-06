@@ -433,7 +433,7 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 | 5 | Anonymous by default; identity separated from content |
 | 6 | Buy & Sell is never anonymous (shows enrollment number) |
 | 7 | Hangouts removed; Explore = Rides, Buy & Sell, Sports, Lost & Found |
-| 8 | One repo (`evilwithin3812/temp`), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
+| 8 | One repo (`circle-college/Cirxle`, moved from `evilwithin3812/temp` on 2026-12-06; both owners), no forks; branches `ansh` / `nitesh` (picked by `DEV_NAME`); owners merge to `main` |
 | 9 | Opus orchestrator, max 2 Opus builders + 1 Sonnet helper |
 | 10 | No hosted preview for now: both developers check changes on localhost (`npm run dev`, mock data) |
 | 11 | Server-side PKCE sign-in; fixed 30-day sessions (in Postgres since decision 25) |
