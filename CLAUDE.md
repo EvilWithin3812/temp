@@ -28,7 +28,7 @@ Only three docs. Read the one that matches your task before you start:
 
 ## 2. Who am I working for?
 
-There is **one repo**: `evilwithin3812/temp`. No forks. Each developer's cloud environment sets
+There is **one repo**: `circle-college/Cirxle` (a GitHub org; Ansh and Nitesh are both owners). No forks. Each developer's cloud environment sets
 `DEV_NAME`. At the start of every session, run `echo $DEV_NAME`:
 
 | `DEV_NAME` | Developer | Branch | Commit as (`user.name` / `user.email`) | PR |

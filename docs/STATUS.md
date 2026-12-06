@@ -4,6 +4,13 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-06 (the repo moved to circle-college/Cirxle; the site moves to cirxle.in)**
+
+- Repo moved to the `circle-college` org and renamed `Cirxle`; both of us are owners. The deploy role now trusts `circle-college@363984525/Cirxle@1476559458` (`infra/bin/circle.ts`; `CircleSetup` redeployed by hand by Ansh). CLAUDE.md, infra README and TECH decision 8 use the new name.
+- Domain `cirxle.in` (decision 46): DNS in Route 53 (`Z03934001MFODMBR25BT6`, nameservers set in GoDaddy by Nitesh), certificate in ACM us-east-1, Microsoft redirect URI added. CloudFront answers on `cirxle.in` and `www`; other hosts redirect to `https://cirxle.in`; `PUBLIC_ORIGIN` and the health check use it.
+- After the deploy: check sign-in, posting and a shared link preview on `cirxle.in`; remove the old `cloudfront.net` redirect URI in Azure after a few days.
+- **Notes for Nitesh:** run `git remote set-url origin https://github.com/circle-college/Cirxle.git`. Everyone signs in again once after the switch. Renew `cirxle.in` at GoDaddy; don't add DNS records there (Route 53 holds them).
+
 **2026-12-05 (fixes from a fresh review of the unpushed commits; committed locally, not pushed)**
 
 Four fresh reviewers checked the 13 unpushed commits (list in `.claude/review-unpushed.md`). Fixed the 8 bugs in its group A:
