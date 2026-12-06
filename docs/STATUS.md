@@ -309,6 +309,18 @@ Four fresh reviewers checked the 13 unpushed commits (list in `.claude/review-un
 
 ## Nitesh (`nitesh`)
 
+**2026-12-06 (Shared rides and games: left, full, and Back)**
+- Done: a ride whose time has passed reads as left (and a game as started) for anyone not in it:
+  no "Ask for a seat" / "I'm in", and the page opens with "This ride has already left." The
+  server never marks rides `completed` or games `played`, so the web derives it from the time.
+- Done: a full ride or game says so at the top of its page; its shared link preview now says
+  "· full" instead of "no longer available" (cancelled, closed, departed or started still are).
+- Done: a shared link opened after sign-in is pushed on top of the feed instead of replacing it,
+  so Back goes to the feed, not to the sign-in page (which looked like a sign-out). Opened
+  straight from a link, the ride, game and Lost & Found pages' Back goes home.
+- Notes for Ansh: touches your share code (rides / sports `linkPreview`, `shareLinks.test.ts`) and
+  `AppLayout`'s return-to (decision 40 still holds; only push instead of replace). No migration.
+
 **2026-12-06 (Review fixes 16, 21, 24 from the PR #15 hand-over)**
 - Done (16): leaving a ride or game, being removed from it, or the host / organizer leaving now
   deletes that person's bell items about its group chat (`NotificationSender.leftGroupChat`), so
