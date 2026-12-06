@@ -10,7 +10,7 @@ import { dmPath, useMessageOrganizer, useRequestToJoin } from '../sports/hooks';
 import { LeaveGameSheet } from '../sports/LeaveGameSheet';
 import { RemovePlayerSheet } from '../sports/RemovePlayerSheet';
 import {
-  canLeaveMatch, gameChatPath, guestsLabel, matchAction, needLabel, nextOrganizerName, playersLabel,
+  canLeaveMatch, gameChatPath, guestsLabel, matchAction, matchNotice, needLabel, nextOrganizerName, playersLabel,
 } from './matchView';
 import { longDate, splitClock } from './rideView';
 import s from './RideDetail.module.css';
@@ -29,10 +29,12 @@ export function MatchDetail({ match }: { match: Match }) {
   const canRemove = match.isMine && canLeaveMatch({ status: match.status, startsAt: match.startsAt, inGame: true });
   const organizer = match.organizer.name;
   const upcoming = match.status === 'recruiting' || match.status === 'full';
+  const notice = matchNotice(match);
 
   return (
     <>
       <div className={s.body}>
+        {notice && <p className={s.notice} role="status">{notice}</p>}
         <div className={s.eyebrow}>Game · {longDate(match.startsAt)}</div>
         <div className={s.time}>
           {time}
@@ -204,8 +206,8 @@ function MatchActions({ match }: { match: Match }) {
         </>
       );
     case 'cancelled':
-      return closedFor('Game cancelled', 'This game was cancelled.');
+      return closedFor('Game cancelled');
     case 'played':
-      return closedFor('This game was played');
+      return closedFor(match.status === 'played' ? 'This game was played' : 'This game has started');
   }
 }

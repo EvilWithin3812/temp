@@ -13,7 +13,8 @@ export function LostItemScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   // Opened from a shared link there's nothing to go back to, so fall back to Explore → Lost & Found.
-  const back = () => (location.key === 'default' ? navigate('/explore/lost') : navigate(-1));
+  // Opened straight from a shared link there's nothing to go back to, so Back goes home.
+  const back = () => (location.key === 'default' ? navigate('/', { replace: true }) : navigate(-1));
 
   return (
     <Screen nav={false}>

@@ -56,11 +56,11 @@ describe('Game page', () => {
     expect(screen.queryByRole('button', { name: "I'm in" })).not.toBeInTheDocument();
   });
 
-  it('says when a game is gone, and goes back to Sports when opened directly', async () => {
+  it('says when a game is gone, and goes back home when opened directly (a shared link)', async () => {
     const { user, router } = renderApp({ path: '/games/nope' });
     expect(await screen.findByText('This game is gone.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(router.state.location.pathname).toBe('/explore/sports');
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('a Sports card opens the game page', async () => {
