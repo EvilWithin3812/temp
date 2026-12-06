@@ -41,7 +41,7 @@ describe('Explore', () => {
       const ride = await card(/IGI Airport, T3/);
       expect(within(ride).getByRole('img', { name: '2 of 4 seats taken' })).toBeInTheDocument();
       expect(within(ride).getByText('2 seats left')).toBeInTheDocument();
-      await user.click(within(ride).getByRole('button', { name: 'Join ride to IGI Airport, T3' }));
+      await user.click(within(ride).getByRole('button', { name: 'Ask for a seat to IGI Airport, T3' }));
       await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/messages\/dm_/));
       const dm = router.state.location.pathname;
       expect(await screen.findByRole('region', { name: 'Seat request' })).toHaveTextContent('Request sent · waiting for Aarav');
@@ -49,7 +49,7 @@ describe('Explore', () => {
       await act(() => router.navigate('/explore/rides'));
       const after = await card(/IGI Airport, T3/);
       expect(await within(after).findByRole('link', { name: 'Requested' })).toHaveAttribute('href', dm);
-      expect(within(after).queryByRole('button', { name: /^Join ride to/ })).not.toBeInTheDocument();
+      expect(within(after).queryByRole('button', { name: /^Ask for a seat to/ })).not.toBeInTheDocument();
     });
 
     it('a full ride says All seats full and offers no way to contact the owner', async () => {
@@ -68,7 +68,7 @@ describe('Explore', () => {
       const mine = await card(/DLF Mall of India/);
       expect(within(mine).getByText('3 seats left')).toBeInTheDocument();
       expect(within(mine).getByRole('link', { name: /^Yours/ })).toHaveAttribute('href', '/plans?tab=messages');
-      expect(within(mine).queryByRole('button', { name: /^Join ride to/ })).not.toBeInTheDocument();
+      expect(within(mine).queryByRole('button', { name: /^Ask for a seat to/ })).not.toBeInTheDocument();
     });
 
     it('never shows an enrollment number or email on a ride card', async () => {
@@ -98,7 +98,7 @@ describe('Explore', () => {
 
     it('notes that students handle the fare', async () => {
       renderApp({ path: '/explore/rides' });
-      expect(await screen.findByText('You book the cab and split the fare. We never handle payments.')).toBeInTheDocument();
+      expect(await screen.findByText('You book the cab and split the fare. Cirxle never handles payments.')).toBeInTheDocument();
     });
   });
 
@@ -195,7 +195,7 @@ describe('Explore', () => {
   });
 
   describe('Sports', () => {
-    const cards = async () => within(await screen.findByRole('list', { name: 'Matches' })).getAllByRole('listitem');
+    const cards = async () => within(await screen.findByRole('list', { name: 'Games' })).getAllByRole('listitem');
 
     it("I'm in files a request, opens the DM with the organizer, and the card then shows Requested", async () => {
       const { user, router } = renderApp({ path: '/explore/sports' });
@@ -244,7 +244,7 @@ describe('Explore', () => {
 
     it('never shows an enrollment number or email on a match card', async () => {
       renderApp({ path: '/explore/sports' });
-      const list = await screen.findByRole('list', { name: 'Matches' });
+      const list = await screen.findByRole('list', { name: 'Games' });
       expect(list.textContent).not.toMatch(/E\d{2}[A-Z]{4}\d{4}/);
       expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     });
@@ -258,7 +258,8 @@ describe('Explore', () => {
       expect(earbuds).toHaveTextContent('FOUND');
       expect(earbuds).toHaveTextContent('Anonymous');
       const id = within(list).getByRole('button', { name: /Student ID/ });
-      expect(within(id).getByText('E21ECEU0213')).toBeInTheDocument();
+      expect(within(id).getByText('Meera · BBA · 2nd year')).toBeInTheDocument();
+      expect(id.textContent).not.toMatch(/E21ECEU0213/);
       await user.click(earbuds);
       expect(router.state.location.pathname).toBe('/lost/l1');
       expect(await screen.findByRole('heading', { name: 'Black earbuds case' })).toBeInTheDocument();

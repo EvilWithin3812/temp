@@ -96,7 +96,7 @@ describe('7-day expiry', () => {
     kind: 'post_upvoted',
     postId,
     replyId: null,
-    conversationId: null,
+    conversationId: null, rideId: null, matchId: null,
     title: null,
     body: null,
     createdAt,

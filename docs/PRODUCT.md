@@ -14,8 +14,8 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     own toolbar). Scrolling down shrinks it to icons only; scrolling up or reaching the top brings
     the labels back. It never hides (Apple's tab bar guidance). No animation with Reduce Motion.
   - **+** opens a Create menu: Post (includes polls), Ride, Sell, Lost / Found, Find players.
-  - Notifications drop down from the Feed bell.
-  - Chats are private one-to-one DMs, plus one group chat per ride and per game for the people in it, under Plans → Messages.
+  - Notifications drop down from the Feed bell. The bell and the Plans counts refresh on their own every 30 s while Circle is open, and at once when you come back to it.
+  - Chats are private one-to-one DMs, under Plans → Messages, plus one group chat per ride and per game for the people in it, opened from that ride or game in Plans.
 - **Sign in:** "Where campus actually talks." **Continue with Microsoft** is the only way in.
   - Welcome copy: "Currently for Bennett accounts only", and three promises: Anonymous by
     default · Not even we can see who posted · Every student is verified.
@@ -34,7 +34,7 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   - **Save** is a bookmark icon on every post (filled when saved). The ••• menu is only on your own
     posts and holds Delete. No Show less, Block or Report for now.
 - **Compose:** Threads style. An avatar and a small **Anonymous ⌄** chip beside the text; the chip
-  opens Post as (Anonymous or your enrollment number, and what stays private), text (500 characters), a flair, and up
+  opens Post as (Anonymous or your first name, and what stays private), text (500 characters), a flair, and up
   to 5 photos **or** 1 video **or** a poll (2–4 options).
 - **Thread:**
   - Replies always Top first (most upvoted; no sort switch; a reply you just sent shows first
@@ -78,7 +78,14 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
     Table tennis, Lawn tennis, Padel, Squash, Pickleball, Swimming, Pool), when, total players,
     players already in, and "Need N".
 - **Plans:** a dark Next-up card with a countdown, and a Later list: the rides and matches I own
-  or was accepted into. A Messages tab lists every DM and ride or game group chat with unread badges.
+  or was accepted into, each with a car or ball icon and my part in it ("You host", "You're in").
+  A row opens the ride or game page; its round chat button opens its group chat, with an unread count.
+  Group chats live here, with their plan.
+- **Messages:** people only, one-to-one DMs. Swipe a chat left → **Delete** → confirm: it's removed
+  for you only (the other person keeps it, and it comes back if they write again), with Undo. A
+  request waiting for your answer can't be deleted; answer it first. **Requests** waiting for my answer ("Wants a seat",
+  "Wants to join") come first, then **Chats** (Buy & Sell, Lost & Found, chats with a host). The
+  Plans | Messages switch shows each tab's own unread count.
 - **Ride detail:** time, destination, seats, who's going (first names), the note, and **Ask for a seat** (or "All seats full").
   Members see **Open group chat** and **Leave ride**.
   - Host: **Remove** next to each rider; leaving says who becomes host (or that the ride will be cancelled).
@@ -86,9 +93,10 @@ Live canvas: https://claude.ai/artifact/Q34ebYsyN5j38X5YTv7D3h (page B, private)
   **I'm in** (or full). Players see **Open group chat**, **Message organizer** and **Leave game**.
   - Organizer: **Remove** next to each player; leaving says who becomes organizer (or that the game will be cancelled).
 - **You:** no profile photo (initials only, decision 27).
-  - **Plan members see:** switches for course, year and interests, saved to your account at once,
-    with a live preview line.
-  - **Never shown:** your Bennett email; your enrollment number, with where it does show.
+  - **Shown with your name:** switches for course and year, saved to your account at once, with a
+    live preview line. They show next to your first name on posts, replies and Lost & Found you sign.
+    Staff and faculty see a note that their posts are always anonymous instead.
+  - **Kept private:** your Bennett email (never shown) and your enrollment number (only on Buy & Sell).
   - **Your posts** and **Saved:** a row each with a count; tapping opens a full page
     (`/you/posts`, `/you/saved`) with back. Only you can see which anonymous posts are yours.
   - **Notifications:** one switch per kind (Replies, Upvotes, Polls, Messages, Rides & sports,
@@ -127,9 +135,12 @@ Decided 2026-12-01 (Ansh). Build order and design: `docs/TECH.md` → Community 
   - **Replies:** a reply to your post, a reply to your reply.
   - **Upvotes:** every upvote on your post or reply (each time one is turned on).
   - **Polls:** your poll ended.
-  - **Messages:** a new DM message.
+  - **Messages:** new messages in a DM or in a ride or game group chat you're in: **one item per
+    chat** that counts ("3 new messages") and moves to the top; after you open the bell, the next
+    message starts a new one.
   - **Rides & sports:** someone asks for a seat or a spot in your game; your request is accepted,
-    declined, or the host removed you from a ride or the organizer from a game.
+    declined, or the host removed you from a ride or the organizer from a game; the ride or game
+    you're in has a new host or organizer (or you are it now).
   - **Lost & Found:** someone says your found item is theirs, or says they found your lost item.
   - **Never says who** (no name, enrollment or "Anonymous" label): only what happened, the start
     of your post or reply, or the subject (listing, ride, game, item), and a link.
@@ -167,19 +178,24 @@ Private page at `/admin`, only for Ansh and Nitesh (others see the normal "page 
 
 ## Privacy
 
-- **Shared links (decision 28):** a shared post's link preview shows its flair, first ~100 characters and first photo or video cover to anyone who has the link, never who wrote it. Everything else (the full post, replies, votes, people) needs a Bennett sign-in.
+- **Shared links (decision 28):** a shared post's link preview shows its flair, first ~100 characters and first photo or video cover to anyone who has the link, never who wrote it. Everything else (the full post, replies, votes, people) needs a Bennett sign-in. Someone who opens the link signed out signs in and then lands on that post, not the feed. Sharing sends a short line with the link: `On Cirxle: "…"` (the start of the post). A post without a photo previews as a card of the post itself (flair, text, "cirxle."), never the author. Rides, games, Buy & Sell listings and Lost & Found items can be shared too: the preview says what it is (destination and seats left; sport and players needed; title, price and photo; lost or found, what and where), never who. A Lost & Found preview never shows the item's photo or the check question.
 
 | Where | Default | Can change? | Others see |
 |---|---|---|---|
-| Feed posts and polls | Anonymous | Per post | "Anonymous", or the enrollment number ✓ |
+| Feed posts and polls | Anonymous | Per post | "Anonymous", or first name ✓ (+ course and year if you show them) |
 | Poll votes | Private | No | Totals only, after voting |
-| Thread replies | Anonymous | Per reply | Anonymous, OP, or the enrollment number ✓ |
-| Lost & Found | Anonymous | Yes (staff: no) | "Anonymous", or the enrollment number ✓. In the reply chat: "Anonymous", or first name + enrollment number; the poster sees the replier's first name |
+| Thread replies | Anonymous | Per reply | Anonymous, OP, or first name ✓ (+ course and year if you show them) |
+| Lost & Found | Anonymous | Yes (staff: no) | "Anonymous", or first name ✓ (+ course and year if you show them). In the reply chat: "Anonymous", or the first name; the poster sees the replier's first name |
 | **Buy & Sell** | **Enrollment number** | **No** | The enrollment number ✓ |
 | Rides, matches, plans, chat | First name | Choose the profile fields shown | First name and allowed fields |
 
+- **Chats don't stay forever:** a chat is erased for both people 24 hours after its ride leaves or
+  game starts (or it's cancelled), and 3 days after its Buy & Sell listing is sold or its Lost &
+  Found item is resolved or expires. Until then you can screenshot or report anything you need.
 - **The email is never shown, to anyone.**
 - **Staff and faculty always post anonymously** (they have no enrollment number).
+- **The enrollment number shows only on Buy & Sell.** It is the first half of the sign-in email, so
+  posts, replies and Lost & Found show a first name instead (decision 39).
 - **Nobody can look up who wrote a post**: not faculty, not moderators, not Ansh or Nitesh.
   We build no tool for it.
 - **Sessions last 30 days**, then sign in with Microsoft again. **You** has "Sign out" and

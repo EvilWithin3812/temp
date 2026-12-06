@@ -1,50 +1,35 @@
 import { useCallback } from 'react';
-import { useToast } from '../../ui';
+import { shareMessage } from '@circle/shared';
+import { shareLink, useShareLink, type ShareOutcome } from '../share/shareLink';
 
 /**
- * Sharing a feed post: the phone's share sheet with the post's link (`/p/<id>`), whose page gives
- * chat apps a preview (flair, text, image; never the author) and sends people to `/post/<id>`.
- * Without a share sheet (most desktops), the link is copied instead.
+ * Sharing a feed post: the phone's share sheet with a short line (`On Cirxle: "…"`, decision 41) and
+ * the post's link (`/p/<id>`), whose page gives chat apps a preview (flair, text, image; never the
+ * author) and sends people to `/post/<id>`. Without a share sheet (most desktops), the line and the
+ * link are copied instead (`features/share/shareLink.ts`).
  */
 
-/** What happened, for the toast: nothing to say after sharing or cancelling. */
-export type ShareOutcome = 'shared' | 'cancelled' | 'copied' | 'failed';
+export type { ShareOutcome };
 
 /** The link that gets shared. */
 export function sharePostUrl(postId: string, origin = window.location.origin): string {
   return `${origin}/p/${encodeURIComponent(postId)}`;
 }
 
-const isAbort = (err: unknown) => err instanceof DOMException && err.name === 'AbortError';
-
-export async function sharePost(postId: string): Promise<ShareOutcome> {
-  const url = sharePostUrl(postId);
-  if (typeof navigator.share === 'function') {
-    try {
-      await navigator.share({ url });
-      return 'shared';
-    } catch (err) {
-      // Cancelled by the person: say nothing. Any other refusal falls back to copying.
-      if (isAbort(err)) return 'cancelled';
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(url);
-    return 'copied';
-  } catch {
-    return 'failed';
-  }
+/** What a share needs from a post: its id and text (never the author). */
+export interface SharedPost {
+  id: string;
+  text: string;
 }
 
-/** `share(postId)`: shares or copies the link, and toasts when it was copied or couldn't be. */
-export function useSharePost(): (postId: string) => Promise<void> {
-  const toast = useToast();
-  return useCallback(
-    async (postId: string) => {
-      const outcome = await sharePost(postId);
-      if (outcome === 'copied') toast('Link copied');
-      else if (outcome === 'failed') toast("Couldn't copy the link");
-    },
-    [toast],
-  );
+const postTarget = (post: SharedPost) => ({ text: shareMessage(post.text), url: sharePostUrl(post.id) });
+
+export function sharePost(post: SharedPost): Promise<ShareOutcome> {
+  return shareLink(postTarget(post));
+}
+
+/** `share(post)`: shares or copies the line and link, and toasts when it was copied or couldn't be. */
+export function useSharePost(): (post: SharedPost) => Promise<void> {
+  const share = useShareLink();
+  return useCallback((post: SharedPost) => share(postTarget(post)), [share]);
 }

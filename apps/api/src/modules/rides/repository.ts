@@ -13,8 +13,11 @@ import type {
 export interface LockedRideTx {
   /** Guarded like `RidesRepository.updateRequestStatus`. */
   updateRequestStatus(id: string, from: JoinRequestStatus, to: JoinRequestStatus, decidedAt: Date | null): Promise<SeatRequestRecord | null>;
-  /** Sets the locked ride's status if it is still `from`. Returns whether it changed. */
-  updateRideStatus(from: RideStatus, to: RideStatus): Promise<boolean>;
+  /**
+   * Sets the locked ride's status if it is still `from`. Returns whether it changed. `at` stamps
+   * when it was cancelled (for the chat clean-up).
+   */
+  updateRideStatus(from: RideStatus, to: RideStatus, at?: Date): Promise<boolean>;
   /** Hands the locked ride to a new owner (host) if `from` still owns it. Returns whether it changed. */
   setOwner(from: string, to: string): Promise<boolean>;
   /** The locked ride's accepted requests, in the order they were accepted (current as of the lock). */
@@ -77,4 +80,13 @@ export interface RidesRepository {
    * both take the last seat. Returns null (without running `work`) for an unknown ride.
    */
   withLockedRide<T>(rideId: string, work: (ride: RideRecord, tx: LockedRideTx) => Promise<T>): Promise<T | null>;
+
+  // Chat clean-up (docs/TECH.md decision 45): only the group chat, never the ride row.
+  /** Of `ids`, the rides over before `cutoff`: departed, or cancelled before it. */
+  endedAmong(ids: readonly string[], cutoff: Date): Promise<string[]>;
+  /** Rides over before `cutoff` that still have group chat lines. */
+  endedWithChat(cutoff: Date): Promise<string[]>;
+  /** Deletes the group chat lines and read cursors of `ids`. */
+  eraseChats(ids: readonly string[]): Promise<void>;
+
 }

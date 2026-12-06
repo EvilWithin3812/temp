@@ -49,7 +49,7 @@ export function MatchSheet({ submitting, error, onClose }: CreateSheetProps) {
         <SheetFooter
           summary={matchSummary(draft, now)}
           check={check}
-          cta="Post match"
+          cta="Post game"
           submitting={submitting}
           error={error}
           onSubmit={onSubmit}

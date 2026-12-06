@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Conversation, DmMessage } from '@circle/shared';
 import { ApiError, useApi } from '../../api';
+import { useToast } from '../../ui';
+import { LIVE_QUERY } from '../../lib/live';
 import { qk } from '../queryKeys';
 import { useSessionStatus } from '../session/hooks';
 
@@ -15,7 +17,7 @@ const retryUnlessNotFound = (failures: number, err: unknown) => !isNotFound(err)
 export function useConversations() {
   const api = useApi();
   const signedIn = useSessionStatus() === 'signed_in';
-  return useQuery({ queryKey: qk.conversations, queryFn: () => api.messages.list(), enabled: signedIn });
+  return useQuery({ queryKey: qk.conversations, queryFn: () => api.messages.list(), enabled: signedIn, ...LIVE_QUERY });
 }
 
 /**
@@ -86,5 +88,34 @@ export function useSendDm(conversationId: string) {
       qc.setQueryData<DmMessage[]>(qk.dmMessages(conversationId), (list) => [...(list ?? []), msg]);
       void qc.invalidateQueries({ queryKey: qk.conversations });
     },
+  });
+}
+
+/**
+ * Delete a chat for me (decision 44): it leaves my list at once, then a toast offers Undo. The other
+ * person keeps everything; the chat comes back if they write again.
+ */
+export function useHideConversation() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const restore = useMutation({
+    mutationFn: (conversationId: string) => api.messages.restore(conversationId),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.conversations }),
+  });
+  return useMutation({
+    mutationFn: (conversationId: string) => api.messages.hide(conversationId),
+    onMutate: async (conversationId) => {
+      await qc.cancelQueries({ queryKey: qk.conversations });
+      const before = qc.getQueryData<Conversation[]>(qk.conversations);
+      qc.setQueryData<Conversation[]>(qk.conversations, (list) => list?.filter((c) => c.id !== conversationId));
+      return { before };
+    },
+    onError: (err, _id, ctx) => {
+      if (ctx?.before) qc.setQueryData(qk.conversations, ctx.before);
+      toast(err instanceof ApiError && err.code === 'conflict' ? err.message : "Couldn't delete the chat. Try again.");
+    },
+    onSuccess: (_data, conversationId) => toast('Chat deleted', { label: 'Undo', onClick: () => restore.mutate(conversationId) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.conversations }),
   });
 }

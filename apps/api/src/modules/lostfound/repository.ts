@@ -13,4 +13,9 @@ export interface LostFoundRepository {
   listByPoster(posterAuthorId: string): Promise<LostItemRecord[]>;
   /** `open → resolved` only if still open (no lost updates); null when missing or not open. */
   resolve(id: string, at: Date): Promise<LostItemRecord | null>;
+  /**
+   * Of `ids`, items over before `cutoff` (chat clean-up, decision 45): resolved before it, or
+   * posted before `postedBefore` (expired by then).
+   */
+  endedAmong(ids: readonly string[], cutoff: Date, postedBefore: Date): Promise<string[]>;
 }

@@ -15,6 +15,7 @@ import { feedErrorText } from '../features/feed/feedErrors';
 import { useCreatePost } from '../features/feed/hooks';
 import { useMe } from '../features/session/hooks';
 import s from '../features/feed/Compose.module.css';
+import { signedName } from '../features/me/visibility';
 
 const FLAIR_OPTIONS = FLAIRS.map((t) => ({ value: t.id, label: t.label }));
 /** Chip values are strings: "1", "3", "7". */
@@ -22,7 +23,7 @@ const POLL_LENGTH_OPTIONS = POLL_DAYS.map((d) => ({ value: String(d), label: plu
 
 /**
  * New post, Threads style: an avatar and a small "Anonymous ⌄" chip beside the text (the chip opens
- * Post as: Anonymous or enrollment number, and what stays private), flair, and up to 5 photos, one
+ * Post as: Anonymous or my first name, and what stays private), flair, and up to 5 photos, one
  * video or a poll. Photos upload as soon as they're picked; a video is first made into a 720p copy
  * on the phone, then uploads with its cover. Post waits until all of it is ready.
  */
@@ -40,8 +41,9 @@ export function ComposeScreen() {
   const video = useVideoUpload();
   const videoInput = useRef<HTMLInputElement>(null);
 
-  // Staff and faculty have no enrollment number, so they always post anonymously.
-  const enrollment = me.data?.enrollment ?? null;
+  // Only students can sign a post (staff and faculty always post anonymously); it shows the first name, never the enrollment number.
+  const signed = me.data?.enrollment ? signedName(me.data) : null;
+  const firstName = me.data?.firstName ?? null;
   const check = checkDraft(draft, photos.gate, video.gate);
   const length = draft.text.length;
   const leave = () => (location.key !== 'default' ? navigate(-1) : navigate('/'));
@@ -79,13 +81,13 @@ export function ComposeScreen() {
 
   const facts = draft.anonymous
     ? [
-        { shown: false, text: 'Hidden: name and enrollment number' },
+        { shown: false, text: 'Hidden: your name, course and year' },
         { shown: false, text: "Nobody can look up who wrote it" },
         { shown: false, text: 'Removing a harmful post never shows who wrote it' },
       ]
     : [
-        { shown: true, text: `Shown: ${enrollment} and a verified check` },
-        { shown: false, text: 'Hidden: your name' },
+        { shown: true, text: `Shown: ${signed} and a verified check` },
+        { shown: false, text: 'Hidden: your enrollment number and surname' },
       ];
 
   return (
@@ -117,10 +119,10 @@ export function ComposeScreen() {
                 type="button"
                 className={s.who}
                 aria-haspopup="dialog"
-                aria-label={`Posting as ${draft.anonymous ? 'Anonymous' : enrollment}`}
+                aria-label={`Posting as ${draft.anonymous ? 'Anonymous' : firstName}`}
                 onClick={() => setWhoOpen(true)}
               >
-                {draft.anonymous ? 'Anonymous' : enrollment}
+                {draft.anonymous ? 'Anonymous' : firstName}
                 <Icon name="chevronDown" size={14} strokeWidth={2} />
               </button>
               <label htmlFor={textId} className="visually-hidden">Post text</label>
@@ -222,19 +224,20 @@ export function ComposeScreen() {
       </form>
 
       <Sheet open={whoOpen} title="Post as" showTitle onClose={() => setWhoOpen(false)}>
-        {enrollment && (
+        {signed && firstName && (
           <Segmented
             label="Post as"
             options={[
               { value: 'anon', label: 'Anonymous' },
-              { value: 'named', label: enrollment },
+              { value: 'named', label: firstName },
             ]}
             value={draft.anonymous ? 'anon' : 'named'}
             onChange={(v) => update({ anonymous: v === 'anon' })}
           />
         )}
+        {!signed && <p className={s.reader}>Your posts are always anonymous.</p>}
         <p className={s.reader}>
-          {draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your enrollment number with a check.'}
+          {draft.anonymous ? 'Readers see “Anonymous”. Nothing else.' : 'Readers see your first name with a check (and your course and year, if you show them on You).'}
         </p>
         <ul className={s.facts}>
           {[...facts, { shown: false, text: 'Your sign-in email is never shown, to anyone' }].map((f) => (

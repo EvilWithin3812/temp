@@ -57,7 +57,7 @@ describe('Ride group chat', () => {
   it("isn't available to anyone outside the ride", async () => {
     renderApp({ path: '/rides/ride1/chat' });
     expect(await screen.findByText(/This group chat isn't available/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Messages' })).toHaveAttribute('href', '/plans?tab=messages');
+    expect(screen.getByRole('link', { name: 'Back to Plans' })).toHaveAttribute('href', '/plans');
   });
 
   it('the host removes a rider after confirming: an event line, and they leave the members', async () => {
@@ -87,11 +87,11 @@ describe('Ride group chat', () => {
     expect((await api.rides.get('ride5')).members).toHaveLength(3);
   });
 
-  it('back goes to Messages when opened directly', async () => {
+  it('back goes to Plans when opened directly', async () => {
     const { user, router } = renderApp({ path: '/rides/ride6/chat' });
     await user.click(await screen.findByRole('button', { name: 'Back' }));
     expect(router.state.location.pathname).toBe('/plans');
-    expect(router.state.location.search).toBe('?tab=messages');
+    expect(router.state.location.search).toBe('');
   });
 
   it('the members sheet links the ride, and back returns to the chat', async () => {

@@ -31,6 +31,10 @@
 .compact { display: inline-grid; padding: 3px; }
 .compact .segment { height: 32px; padding: 0 16px; font-size: 13px; }
 .segment[aria-checked='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(18, 18, 18, 0.1); }
+.segmentCount {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 6px;
+  padding: 0 5px; border-radius: 9px; background: var(--cobalt); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px;
+}
 
 .switchRow { display: flex; align-items: center; gap: 12px; min-height: var(--touch); width: 100%; text-align: left; }
 .switchText { flex: 1; display: flex; flex-direction: column; min-width: 0; }

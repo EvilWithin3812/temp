@@ -48,7 +48,7 @@ export function RidesSection() {
           ))}
         </ul>
       </ListState>
-      <p className={s.footNote}>You book the cab and split the fare. We never handle payments.</p>
+      <p className={s.footNote}>You book the cab and split the fare. Cirxle never handles payments.</p>
     </>
   );
 }
@@ -108,10 +108,10 @@ function RideCardAction({ ride, busy, onRequest }: Omit<RideCardProps, 'now'>) {
           type="button"
           className={cx(s.pill, s.pillPrimary)}
           disabled={busy}
-          aria-label={`Join ride to ${ride.destination}`}
+          aria-label={`Ask for a seat to ${ride.destination}`}
           onClick={onRequest}
         >
-          {busy ? 'Joining…' : 'Join'}
+          {busy ? 'Asking…' : 'Ask'}
         </button>
       );
     case 'requested':

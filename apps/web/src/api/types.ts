@@ -147,6 +147,10 @@ export interface CircleApi {
     /** Oldest first. Reading marks the conversation read for me. */
     messages(conversationId: string): Promise<DmMessage[]>;
     send(conversationId: string, text: string): Promise<DmMessage>;
+    /** Delete a chat for me (the other person keeps it). `conflict` for a request still waiting for my answer. */
+    hide(conversationId: string): Promise<void>;
+    /** Undo `hide`. */
+    restore(conversationId: string): Promise<void>;
   };
   /**
    * Sports: an organizer posts a match (a "game"); others ask to join in a private DM with the

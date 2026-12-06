@@ -13,6 +13,13 @@ export function createMemoryLostFoundRepository(): LostFoundRepository {
       rows.set(row.id, row);
       return view(row);
     },
+    async endedAmong(ids, cutoff, postedBefore) {
+      return ids.filter((id) => {
+        const r = rows.get(id);
+        if (!r) return false;
+        return (r.status === 'resolved' && r.resolvedAt !== null && r.resolvedAt < cutoff) || r.createdAt < postedBefore;
+      });
+    },
     async findById(id) {
       const r = rows.get(id);
       return r ? view(r) : null;

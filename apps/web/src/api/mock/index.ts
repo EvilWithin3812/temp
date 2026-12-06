@@ -84,6 +84,9 @@ const NOTIFICATION_TITLES: Record<NotificationKind, string> = {
   match_declined: 'Your request to join was declined',
   match_removed: 'You were removed from a game',
   lost_claim: 'Someone replied to your Lost & Found post',
+  group_message: 'New message in a group chat',
+  ride_new_host: "The ride you're in has a new host",
+  match_new_host: "The game you're in has a new organizer",
 };
 /** Which You → Notifications switch covers each kind. */
 const GROUP_OF_KIND = Object.fromEntries(
@@ -172,7 +175,24 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return db.me;
   };
   const id = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
-  const enrollmentOf = (authorId: string) => IDENTITIES.find((i) => i.authorId === authorId)!.enrollment;
+  /** Chats I deleted (for me only): conversation id → when. */
+  const hiddenAt = new Map<string, string>();
+  const readBeforeHide = new Map<string, number>(); // Undo puts the unread count back as it was
+
+  /**
+   * A named author as others see them (same rule as the backend's `namedAuthor`): first name, plus
+   * course and year when shown (my own switches on You; the seeded people show both).
+   */
+  const namedOf = (authorId: string): PublicAuthor => {
+    const who = IDENTITIES.find((i) => i.authorId === authorId)!;
+    const shows = authorId === ME_AUTHOR_ID ? db.me?.visibility : undefined;
+    return {
+      kind: 'named',
+      name: who.firstName,
+      ...(shows?.course === false ? {} : { course: who.course }),
+      ...(shows?.year === false ? {} : { year: who.year }),
+    };
+  };
 
   // ---- projections (identity → what others may see) ----
   const toPost = (row: PostRow): Post => ({
@@ -180,7 +200,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     flair: row.flair,
     text: row.text,
     createdAt: row.createdAt,
-    author: row.anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(row.authorId) },
+    author: row.anonymous ? { kind: 'anonymous' } : namedOf(row.authorId),
     imageLabel: row.imageLabel,
     media: row.media,
     poll: row.poll && toPollView(row.poll),
@@ -205,11 +225,11 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
   // ---- Replies (same rules as the backend's threads module) ----
   const postOf = (postId: string) => db.posts.find((p) => p.id === postId)!;
   const authorOfPost = (postId: string) => postOf(postId).authorId;
-  /** What everyone in the thread sees: `anonymous` for every anonymous reply (+ isOp for the OP), or the enrollment number. */
+  /** What everyone in the thread sees: `anonymous` for every anonymous reply (+ isOp for the OP), or the first name. */
   const replyAuthor = (r: ReplyRow): { author: PublicAuthor; isOp: boolean } => {
     // On an anonymous post, a reply with the author's name is never marked OP (it would unmask the post).
     const isOp = r.authorId === authorOfPost(r.postId) && (r.anonymous || !postOf(r.postId).anonymous);
-    if (!r.anonymous) return { author: { kind: 'enrollment', enrollment: enrollmentOf(r.authorId) }, isOp };
+    if (!r.anonymous) return { author: namedOf(r.authorId), isOp };
     return { author: { kind: 'anonymous' }, isOp };
   };
   const toReply = (r: ReplyRow): Reply => {
@@ -300,7 +320,7 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     return {
       ...rest,
       status: lostItemStatusAt({ status, createdAt: row.createdAt }, now()),
-      author: anonymous ? { kind: 'anonymous' } : { kind: 'enrollment', enrollment: enrollmentOf(authorId) },
+      author: anonymous ? { kind: 'anonymous' } : namedOf(authorId),
       isMine,
       conversationId: isMine ? null : lostConversationOf(row.id, ME_AUTHOR_ID)?.id ?? null,
     };
@@ -390,8 +410,8 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
       const item = toLost(findLost(row.subject.itemId));
       const poster = findLost(row.subject.itemId);
       let shown: Conversation['other'] = { name: other.firstName };
-      // The replier sees "Anonymous" for an anonymous post, else first name + enrollment number.
-      if (!iOwn) shown = poster.anonymous ? { name: 'Anonymous', anonymous: true } : { name: other.firstName, enrollment: other.enrollment };
+      // The replier sees "Anonymous" for an anonymous post, else the first name.
+      if (!iOwn) shown = poster.anonymous ? { name: 'Anonymous', anonymous: true } : { name: other.firstName };
       return {
         subject: { kind: 'lost', id: item.id, itemKind: item.kind, what: item.what, photoUrl: item.photoUrls[0] ?? null, status: item.status },
         role: iOwn ? 'poster' : 'replier',
@@ -1062,8 +1082,32 @@ export function createMockApi(options: MockOptions = {}): CircleApi {
     messages: {
       list: async () => {
         requireMe();
-        const mine = db.conversations.filter((c) => c.starterId === ME_AUTHOR_ID || c.ownerId === ME_AUTHOR_ID).map(toConversation);
+        // Same rule as the backend: a chat I deleted stays out until the other person writes after that.
+        const shown = (c: (typeof db.conversations)[number]) => {
+          const at = hiddenAt.get(c.id);
+          return !at || dmsOf(c.id).some((m) => m.senderId !== ME_AUTHOR_ID && m.sentAt > at);
+        };
+        const mine = db.conversations.filter((c) => (c.starterId === ME_AUTHOR_ID || c.ownerId === ME_AUTHOR_ID) && shown(c)).map(toConversation);
         return wait(mine.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+      },
+      hide: async (conversationId) => {
+        requireMe();
+        const row = findConversation(conversationId);
+        const c = toConversation(row);
+        const waiting = (c.subject.kind === 'ride' || c.subject.kind === 'match') && c.role === 'organizer' && c.subject.request?.status === 'requested';
+        if (waiting) return fail('conflict', 'Accept or decline the request first.');
+        hiddenAt.set(row.id, now().toISOString());
+        readBeforeHide.set(row.id, row.readCount[ME_AUTHOR_ID] ?? 0);
+        row.readCount[ME_AUTHOR_ID] = dmsOf(row.id).length;
+        return wait(undefined);
+      },
+      restore: async (conversationId) => {
+        requireMe();
+        const row = findConversation(conversationId);
+        const before = readBeforeHide.get(row.id);
+        if (hiddenAt.delete(row.id) && before !== undefined) row.readCount[ME_AUTHOR_ID] = before;
+        readBeforeHide.delete(row.id);
+        return wait(undefined);
       },
       get: async (conversationId) => wait(toConversation(findConversation(conversationId))),
       messages: async (conversationId) => {

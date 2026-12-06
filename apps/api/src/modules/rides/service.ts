@@ -1,5 +1,7 @@
-import type { CreateRideInput, JoinRequest, MyJoinRequest, Ride, RideStatus } from '@circle/shared';
+import { CHAT_KEEP_AFTER_PLAN_MS, type CreateRideInput, type JoinRequest, type MyJoinRequest, type Ride, type RideStatus } from '@circle/shared';
+import { campusWhen } from '../../campusTime';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
@@ -52,7 +54,8 @@ export { RIDE_LIST_GRACE_MS };
  * - The bell (through `NotificationSender`, after the change commits, never failing it): a new
  *   seat request rings the host; accepting, declining (auto-declines too) or removing rings the
  *   rider. Each links to the rider's DM with the host who decided and names the ride (destination
- *   and time), never a person. Group chat messages don't ring it (v1).
+ *   and time), never a person. Group chat messages ring every other member (one item per chat), and
+ *   a host hand-over tells the members.
  * - Staff and faculty: unlike Buy & Sell, nothing in Rides shows an enrollment number, so staff
  *   (who have none) may offer and ask for seats like students. No `viewer.enrollment` check.
  */
@@ -94,6 +97,17 @@ export interface RidesService extends RideGroupChat {
    * written in: they are still the host, and the ride is `open` or the rider accepted.
    */
   canReply(rideId: string, riderAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+
+  // Chat clean-up (decision 45): chats erase themselves 24 h after the ride leaves or is cancelled.
+  /** Of `rideIds`, those whose chats are due to be erased at `at` (for chat's DMs). */
+  chatsDueAmong(rideIds: readonly string[], at: Date): Promise<string[]>;
+  /** Rides whose group chat is due to be erased at `at`. */
+  groupChatsDue(at: Date): Promise<string[]>;
+  /** Erases those rides' group chats (lines and read cursors); the rides stay. */
+  eraseGroupChats(rideIds: readonly string[]): Promise<void>;
+
+  /** What a shared link may show (decision 43): an open ride that hasn't left, or null when it's no longer available. Never a person. */
+  linkPreview(rideId: string): Promise<LinkPreview | null>;
 }
 
 export interface RidesServiceDeps {
@@ -155,7 +169,7 @@ function assertBeforeDeparture(r: RideRecord, at: Date): void {
 export function createRidesService({ repo, accounts, dms, stats, notifications, now }: RidesServiceDeps): RidesService {
   const listSince = () => new Date(now().getTime() - RIDE_LIST_GRACE_MS);
   const subjectOf = (rideId: string) => ({ kind: 'ride', id: rideId }) as const;
-  const groupChat = createRideGroupChat({ repo, accounts, now });
+  const groupChat = createRideGroupChat({ repo, accounts, notifications, now });
 
   async function toRides(viewer: Viewer, rows: RideRecord[]): Promise<Ride[]> {
     const ids = rows.map((r) => r.id);
@@ -216,8 +230,9 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
     return { request, ride };
   }
 
-  const openDm = (viewer: Viewer, ride: RideRecord) =>
-    dms.openFor({ subject: subjectOf(ride.id), starterAuthorId: viewer.authorId, ownerAuthorId: ride.ownerAuthorId });
+  /** `asked`: a new seat request, so the DM comes back for a host who had deleted it. */
+  const openDm = (viewer: Viewer, ride: RideRecord, asked = false) =>
+    dms.openFor({ subject: subjectOf(ride.id), starterAuthorId: viewer.authorId, ownerAuthorId: ride.ownerAuthorId, awaitsOwner: asked });
 
   const changed = () => new AppError('conflict', 'This request changed meanwhile; refresh and try again');
 
@@ -278,16 +293,17 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
    * nobody else is in it. Every waiting request is declined (`declinedBecauseHostLeft`).
    */
   async function hostLeaves(viewer: Viewer, ride: RideRecord): Promise<void> {
-    const declined = await repo.withLockedRide(ride.id, async (locked, tx) => {
+    const outcome = await repo.withLockedRide(ride.id, async (locked, tx) => {
       if (locked.ownerAuthorId !== viewer.authorId) throw changed(); // handed over meanwhile
       const at = now();
       assertBeforeDeparture(locked, at);
       const waiting = await tx.declineWaitingBecauseHostLeft(at);
-      const [next] = await tx.listAccepted();
+      const accepted = await tx.listAccepted();
+      const [next] = accepted;
       if (!next) {
         const cancelled = transitionRide(locked.status, 'cancelled');
-        if (!(await tx.updateRideStatus(locked.status, cancelled))) throw changed();
-        return waiting;
+        if (!(await tx.updateRideStatus(locked.status, cancelled, at))) throw changed();
+        return { waiting, handOver: null };
       }
       const promoted = transitionSeatRequest(next.status, 'promoted');
       if (!(await tx.updateRequestStatus(next.id, 'accepted', promoted, at))) throw changed();
@@ -296,10 +312,21 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
       await event(tx, 'left', viewer.authorId, at);
       // 1 ms later, so "left" always reads before "host" (lines are ordered by time).
       await event(tx, 'host', next.riderAuthorId, new Date(at.getTime() + 1));
-      return waiting;
+      // The members now: the new host and the other accepted riders.
+      return { waiting, handOver: { newHost: next.riderAuthorId, members: accepted.map((q) => q.riderAuthorId) } };
     });
-    // After the commit: each waiting rider hears from their DM with the host who left.
-    for (const riderAuthorId of declined ?? []) await tellRider('ride_declined', ride, viewer.authorId, riderAuthorId);
+    if (!outcome) return;
+    // After the commit: each waiting rider hears from their DM with the host who left, and the
+    // members hear there's a new host (the new host in their own words).
+    for (const riderAuthorId of outcome.waiting) await tellRider('ride_declined', ride, viewer.authorId, riderAuthorId);
+    if (outcome.handOver) {
+      await notifications.newHost({
+        group: { kind: 'ride', rideId: ride.id, subject: rideSubject(ride) },
+        memberAuthorIds: outcome.handOver.members,
+        newHostAuthorId: outcome.handOver.newHost,
+        formerHostAuthorId: viewer.authorId,
+      });
+    }
   }
 
   return {
@@ -365,7 +392,7 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
         if (raced?.status !== 'requested') throw changed();
         return openDm(viewer, ride);
       }
-      const dm = await openDm(viewer, ride);
+      const dm = await openDm(viewer, ride, true);
       await notifications.conversationEvent({
         kind: 'ride_request',
         recipientAuthorId: ride.ownerAuthorId,
@@ -460,6 +487,34 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
     async getRequestOf(rideId, riderAuthorId) {
       const r = await repo.findRequestFor(rideId, riderAuthorId);
       return r ? toJoinRequest(r) : null;
+    },
+
+    async chatsDueAmong(rideIds, at) {
+      return repo.endedAmong(rideIds, new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async groupChatsDue(at) {
+      return repo.endedWithChat(new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async eraseGroupChats(rideIds) {
+      await repo.eraseChats(rideIds);
+    },
+
+    async linkPreview(rideId) {
+      const r = await repo.findRide(rideId);
+      if (!r || r.status !== 'open' || r.departAt <= now()) return null;
+      const left = r.seatsTotal - seatsTaken(r);
+      const title = r.direction === 'returning' ? `Cab from ${r.destination} to campus` : `Cab to ${r.destination}`;
+      const seats = `${left} ${left === 1 ? 'seat' : 'seats'} left`;
+      const when = campusWhen(r.departAt);
+      return {
+        title,
+        // Never the meeting point: this page is public (docs/PRODUCT.md → Privacy).
+        description: `${when} · ${seats}`,
+        imageUrl: null,
+        card: { chip: 'Ride', text: `${title} · ${when} · ${seats}`, colours: { fill: '#B5D4F4', text: '#0C447C' } },
+      };
     },
 
     async canReply(rideId, riderAuthorId, ownerAuthorId) {

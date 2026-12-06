@@ -26,6 +26,17 @@ export function chatRouter(chat: ChatService, requireUser: RequestHandler): Rout
     res.json(await chat.messages(viewerOf(req), idOf(req)));
   });
 
+  // Delete a chat for me (the other person keeps it), and Undo.
+  router.delete('/messages/:id', requireUser, validate({ params: idParams }), async (req, res) => {
+    await chat.hide(viewerOf(req), idOf(req));
+    res.status(204).end();
+  });
+
+  router.post('/messages/:id/restore', requireUser, validate({ params: idParams }), async (req, res) => {
+    await chat.restore(viewerOf(req), idOf(req));
+    res.status(204).end();
+  });
+
   router.post('/messages/:id/messages', requireUser, validate({ params: idParams, body: sendDmInput }), async (req, res) => {
     const { text } = req.body as SendDmInput;
     res.status(201).json(await chat.send(viewerOf(req), idOf(req), text));

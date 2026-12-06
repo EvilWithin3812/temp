@@ -4,6 +4,86 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-05 (fixes from a fresh review of the unpushed commits; committed locally, not pushed)**
+
+Four fresh reviewers checked the 13 unpushed commits (list in `.claude/review-unpushed.md`). Fixed the 8 bugs in its group A:
+- A new seat / join request brings a chat back for a host who had deleted it (`DmDirectory.openFor({ awaitsOwner })`), so a request is never hidden.
+- Ride and game link previews no longer show the meeting point or venue (public).
+- Share cards draw ₹ and accented letters (Inter + "Inter Ext" latin-ext; infra copies two more font files).
+- CloudFront caches `/p/*` and `/s/*` by path plus `?v=`, so an updated card shows at once.
+- Chat clean-up: a DM erase is one transaction; the DM and group-chat steps run independently.
+- A sign-out no longer saves the page as the "return to" path (only a visitor who arrived signed out does).
+- Deleting a chat no longer moves the read cursor (Undo restores the unread count) and marks its bell item read (new `NotificationSender.conversationSeen`).
+- The Plans tab count only counts group chats whose ride / game is still a Plans row.
+
+**Notes for Nitesh:** touches chat (`directory.ts`, hide, erase), rides and sports (`openDm` on a new request, `linkPreview`) and notifications (`conversationSeen`). Groups B–G of the review are still open.
+
+**2026-12-05 (chats erase themselves; chat clean-up phase 2 of 2; committed locally, not pushed)**
+- Done: an hourly clean-up erases chats (DMs, group chats, their bell items) 24 h after a ride / game
+  and 3 days after a sold listing / resolved or expired Lost & Found item. Runs in the API Lambda on an
+  EventBridge schedule (needs a deploy); locally `npm run chats:cleanup`. Migration `022`. Decision 45.
+- Notes for Nitesh: rides and sports services gained `chatsDueAmong`, `groupChatsDue`,
+  `eraseGroupChats`; market and lostfound `chatsDueAmong`; the repos `endedAmong` / `eraseChats`.
+  `updateRideStatus` / `updateMatchStatus` take an optional `at` (stamps `cancelled_at`). Group chats
+  now list for 24 h after the ride / game (was 7 days). The content role may now delete chat tables.
+
+**2026-12-05 (delete a chat for me; chat clean-up phase 1 of 2; committed locally, not pushed)**
+- Done: swipe a chat in Messages → Delete → confirm → Undo toast. Only for me (`dm_hidden`,
+  migration `021`); comes back if the other person writes. Not for waiting requests. Decision 44.
+  Toasts can now carry a button (`toast(message, { label, onClick })`).
+- Next: phase 2, chats erased 24 h after rides / games and 3 days after listings / Lost & Found
+  (`.claude/plan-chat-cleanup.md`). Tell Nitesh: touches chat, rides, sports, market, lostfound.
+
+**2026-12-04 (sharing phase 4: rides, games, listings, Lost & Found; committed locally, not pushed)**
+- Done: Share on ride and game pages, listing cards and Lost & Found pages. Links `/s/<kind>/<id>`,
+  previews from each module's `linkPreview` (never a person; Lost & Found never shows its photo or
+  check question). One page renderer for all shared links (`http/sharePage.ts`). CloudFront `/s/*`
+  (needs a deploy). Decision 43.
+- Notes for Nitesh: rides, sports, market and lostfound services each gained `linkPreview(id)`; the
+  ride/game/item pages and listing cards have a Share button. `campusWhen` moved to `campusTime.ts`.
+
+**2026-12-04 (sharing phases 2 and 3: share message, post cards; committed locally, not pushed)**
+- Done: sharing sends `On Cirxle: "…"` with the link (decision 41); a text post's preview is a drawn
+  card of the post (decision 42, `/p/<id>/card.png`, satori + resvg-wasm, files copied into the API
+  bundle by infra). Check a real WhatsApp preview after the next deploy.
+- Next: sharing phase 4 (rides, games, listings, Lost & Found); tell Nitesh first.
+
+**2026-12-04 (sharing phase 1: shared links open after sign-in; text fixes; committed locally, not pushed)**
+- Done: a shared post link opened while signed out now lands on that post after sign-in (decision 40).
+  Also fixed outdated text across the app (You page, group chat back to Plans, "game", "Ask for a seat").
+- Next: sharing phases 2–4 (`.claude/plan-sharing.md`): share message, real post card image, sharing
+  rides / games / listings / Lost & Found (tell Nitesh before phase 4).
+
+**2026-12-04 (first name instead of enrollment on posts; Cirxle name in the UI; committed locally, not pushed)**
+- Done: signed posts, replies and Lost & Found show first name ✓ + course and year (each only if
+  the author shows it on You → "Shown with your name"). Buy & Sell keeps the enrollment number.
+  Decision 39. The app's visible name is now Cirxle (code, docs and repo still say Circle).
+- Notes for Nitesh: `PublicAuthor` lost `kind: 'enrollment'`; it is `kind: 'named'` with `name`,
+  `course?`, `year?`. Build it with accounts' `namedAuthor(profile)`. Lost & Found DMs no longer send
+  the poster's enrollment.
+
+**2026-12-04 (one bell item per chat, group chats ring the bell; notifications phase 2 of 3; committed locally, not pushed)**
+- Done: DM and group chat messages collapse into one unread bell item per chat ("3 new messages"),
+  group chat messages ring the other members, a host / organizer hand-over rings the members.
+  Migration `020` (run `npm run db:migrate`). Decision 37.
+- Notes for Nitesh: this touches your code. `rides/groupChat.ts` and `sports/groupChat.ts` now take
+  `notifications` and call `groupMessage` after a message commits; `hostLeaves` / `organizerLeaves`
+  call `notifications.newHost` after a hand-over. Three new kinds: `group_message` (Messages switch),
+  `ride_new_host`, `match_new_host` (Rides & sports switch).
+- Next: phase 3, phone push.
+
+**2026-12-04 (live bell, notifications phase 1 of 3; committed locally, not pushed)**
+- Done: the bell, DM list and group chat lists refresh every 30 s while open and on return (decision 36).
+- Next: phase 2 (one bell item per chat, group chats ring the bell; touches Nitesh's group chat code,
+  tell him first), phase 3 (phone push). Plan: `.claude/plan-notifications.md`.
+
+**2026-12-04 (Plans holds group chats, Messages holds people; committed locally, not pushed)**
+- Done: merged `main` (PR #14) into `ansh`. Plans rows open the ride or game page and have a chat
+  button for its group chat (unread count). Messages is one-to-one DMs only: Requests on top, then
+  Chats. Plans | Messages shows each tab's unread. Decision 35. Front end only, no API change.
+- Notes for Nitesh: your group chat and DM screens are unchanged; only where they're listed moved.
+  `rideChat/view.ts` and `matchChat/view.ts` `chatPreview` are now unused outside their tests.
+
 **2026-12-03 (notifications, profile pages, nav pill; built, not pushed)**
 - Done: the bell has 13 kinds (TECH.md decision 30, migration `016`): replies, every upvote, poll
   ended, DM messages, ride and game requests/answers, Lost & Found claims. Never says who, never for

@@ -70,6 +70,8 @@ export interface ListingSubjects {
     pricePaise: number;
     status: Listing['status'];
   } | null>;
+  /** Of `ids`, those whose chats are due to be erased at `at` (decision 45; each module's own rule). */
+  chatsDueAmong(ids: readonly string[], at: Date): Promise<string[]>;
 }
 
 /**
@@ -90,6 +92,8 @@ export interface MatchSubjects {
   getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
   /** The DM's owner (`ownerAuthorId`) still organizes the match. A DM with a former organizer is read-only (both sides). */
   canReply(matchId: string, playerAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+  /** Of `ids`, those whose chats are due to be erased at `at` (decision 45; each module's own rule). */
+  chatsDueAmong(ids: readonly string[], at: Date): Promise<string[]>;
 }
 
 /**
@@ -114,6 +118,8 @@ export interface RideSubjects {
    * rider's request `accepted`. Applies to both sides of the DM: a DM with a former host is read-only.
    */
   canReply(rideId: string, riderAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+  /** Of `ids`, those whose chats are due to be erased at `at` (decision 45; each module's own rule). */
+  chatsDueAmong(ids: readonly string[], at: Date): Promise<string[]>;
 }
 
 /**
@@ -130,4 +136,6 @@ export interface LostItemSubjects {
     status: LostItem['status'];
     anonymous: boolean;
   } | null>;
+  /** Of `ids`, those whose chats are due to be erased at `at` (decision 45; each module's own rule). */
+  chatsDueAmong(ids: readonly string[], at: Date): Promise<string[]>;
 }

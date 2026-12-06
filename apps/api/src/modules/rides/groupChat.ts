@@ -3,6 +3,7 @@ import type { Clock } from '../../clock';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
+import type { NotificationSender } from '../notifications';
 import { acceptedByRide, rideMembers } from './members';
 import type { RidesRepository } from './repository';
 import type { RideChatMessageRecord, RideRecord } from './types';
@@ -21,7 +22,8 @@ import { isUpcoming, RIDE_CHAT_HISTORY_MS } from './upcoming';
  * - `canSend` while the ride is upcoming (open, full or closed, until `RIDE_LIST_GRACE_MS` after
  *   departure); read-only after that (409 on send). Listed for `RIDE_CHAT_HISTORY_MS` after departure.
  * - Unread: lines by others after my read cursor (none yet: all of them); opening the messages
- *   moves the cursor to the newest line. Messages don't ring the bell (v1).
+ *   moves the cursor to the newest line. A message rings every other member's bell, one item per
+ *   chat ("3 new messages in a group chat"), never naming who wrote.
  * - Privacy: first names only (`from`, `members`), never an author id or enrollment number;
  *   `requestId` on members only for the host.
  */
@@ -39,6 +41,8 @@ export interface RideGroupChat {
 export interface RideGroupChatDeps {
   repo: RidesRepository;
   accounts: Pick<AccountsService, 'getPublicProfiles'>;
+  /** The bell: a message rings every other member (collapsed per chat). */
+  notifications: Pick<NotificationSender, 'groupMessage'>;
   now: Clock;
 }
 
@@ -47,7 +51,7 @@ const UNKNOWN_NAME = 'Someone';
 
 const notFound = () => new AppError('not_found', 'Chat not found');
 
-export function createRideGroupChat({ repo, accounts, now }: RideGroupChatDeps): RideGroupChat {
+export function createRideGroupChat({ repo, accounts, notifications, now }: RideGroupChatDeps): RideGroupChat {
   /** The ride, if the viewer is in its chat. 404 otherwise (existence not revealed). */
   async function memberRide(viewer: Viewer, rideId: string): Promise<RideRecord> {
     const ride = await repo.findRide(rideId);
@@ -136,16 +140,22 @@ export function createRideGroupChat({ repo, accounts, now }: RideGroupChatDeps):
       // Under the ride lock, so a rider removed (or a host who left) a moment ago can't post.
       const sent = await repo.withLockedRide(rideId, async (locked, tx) => {
         if (locked.status === 'cancelled') throw notFound();
-        const isMember =
-          locked.ownerAuthorId === viewer.authorId || (await tx.listAccepted()).some((q) => q.riderAuthorId === viewer.authorId);
-        if (!isMember) throw notFound();
+        const members = [locked.ownerAuthorId, ...(await tx.listAccepted()).map((q) => q.riderAuthorId)];
+        if (!members.includes(viewer.authorId)) throw notFound();
         const at = now();
         if (!isUpcoming(locked, at)) throw new AppError('conflict', 'This ride has left. The group chat is read-only now.');
-        return tx.insertChatMessage({ authorId: viewer.authorId, kind: 'text', text: body, sentAt: at });
+        const message = await tx.insertChatMessage({ authorId: viewer.authorId, kind: 'text', text: body, sentAt: at });
+        return { message, ride: locked, members };
       });
       if (!sent) throw notFound();
+      // After the commit: the other members' bells (one item per chat, never who wrote).
+      await notifications.groupMessage({
+        group: { kind: 'ride', rideId, subject: { kind: 'ride', destination: sent.ride.destination, departAt: sent.ride.departAt } },
+        memberAuthorIds: sent.members,
+        senderAuthorId: viewer.authorId,
+      });
       const names = await accounts.getPublicProfiles([viewer.authorId]);
-      return toMessage(viewer, sent, names);
+      return toMessage(viewer, sent.message, names);
     },
   };
 }

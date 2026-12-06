@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LockedMatchTx, SportsRepository } from './repository';
 import type { MatchChatMessageRecord, MatchChatOverview, MatchRecord, RequestRecord } from './types';
 
-type StoredMatch = Omit<MatchRecord, 'acceptedCount'>;
+type StoredMatch = Omit<MatchRecord, 'acceptedCount'> & { cancelledAt?: Date };
 
 export function createMemorySportsRepository(): SportsRepository {
   let matches = new Map<string, StoredMatch>();
@@ -15,7 +15,10 @@ export function createMemorySportsRepository(): SportsRepository {
 
   const acceptedCount = (matchId: string) =>
     [...requests.values()].filter((r) => r.matchId === matchId && r.status === 'accepted').length;
-  const withCount = (m: StoredMatch): MatchRecord => ({ ...m, acceptedCount: acceptedCount(m.id) });
+  const withCount = ({ cancelledAt: _cancelledAt, ...m }: StoredMatch): MatchRecord => ({ ...m, acceptedCount: acceptedCount(m.id) });
+  /** Over before `cutoff`: started, or cancelled before it (same rule as the Postgres repo). */
+  const ended = (m: StoredMatch, cutoff: Date) =>
+    m.startsAt < cutoff || (m.status === 'cancelled' && (m.cancelledAt ?? m.startsAt) < cutoff);
   const copyR = (r: RequestRecord): RequestRecord => ({ ...r });
   const copyC = (m: MatchChatMessageRecord): MatchChatMessageRecord => ({ ...m });
   const soonestFirst = (a: StoredMatch, b: StoredMatch) => a.startsAt.getTime() - b.startsAt.getTime();
@@ -94,6 +97,20 @@ export function createMemorySportsRepository(): SportsRepository {
         .filter((m) => m.status !== 'cancelled' && m.startsAt > since && (m.organizerAuthorId === authorId || accepted.has(m.id)))
         .map(withCount);
     },
+    async endedAmong(ids, cutoff) {
+      return ids.filter((id) => {
+        const m = matches.get(id);
+        return m !== undefined && ended(m, cutoff);
+      });
+    },
+    async endedWithChat(cutoff) {
+      return [...matches.values()].filter((m) => ended(m, cutoff) && chat.some((c) => c.matchId === m.id)).map((m) => m.id);
+    },
+    async eraseChats(ids) {
+      const gone = new Set(ids);
+      chat = chat.filter((c) => !gone.has(c.matchId));
+      for (const key of [...reads.keys()]) if (gone.has(key.split(':')[0]!)) reads.delete(key);
+    },
     async listChatMessages(matchId) {
       return chat.filter((m) => m.matchId === matchId).map(copyC);
     },
@@ -131,10 +148,11 @@ export function createMemorySportsRepository(): SportsRepository {
         };
         const tx: LockedMatchTx = {
           updateRequestStatus,
-          async updateMatchStatus(from, to) {
+          async updateMatchStatus(from, to, at) {
             const m = match();
             if (m.status !== from) return false;
             m.status = to;
+            if (to === 'cancelled' && at) m.cancelledAt = at;
             return true;
           },
           async setOrganizer(from, to) {

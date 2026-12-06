@@ -87,7 +87,7 @@ export function RideDetail({ ride }: { ride: Ride }) {
 
         {ride.note && <blockquote className={s.note}>“{ride.note}”</blockquote>}
         <p className={s.disclaimer}>
-          You arrange the cab and split the fare yourselves. Bennett Circle doesn't book rides or take payments.
+          You arrange the cab and split the fare yourselves. Bennett Cirxle doesn't book rides or take payments.
         </p>
       </div>
 
@@ -150,7 +150,7 @@ function RideActions({ ride }: { ride: Ride }) {
       return (
         <>
           <Button block disabled={busy} aria-busy={busy} onClick={() => void requesting.start(ride.id)}>
-            {busy ? 'Joining…' : 'Join ride'}
+            {busy ? 'Asking…' : 'Ask for a seat'}
           </Button>
           <span className={s.hint}>Opens a private chat with {owner}</span>
         </>

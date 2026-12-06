@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seedDevAccounts } from '../src/db/devSeed';
 import type { AccountRef } from '../src/modules/accounts';
 import { createHarness, NOW, PUBLIC_ORIGIN, type Harness } from './harness';
+import { namedAs } from '../src/testing/authors';
 
 /** The feed end to end on Postgres (content through circle_content): paging, search, upvotes, saves. */
 let h: Harness;
@@ -96,7 +97,7 @@ describe('feed on Postgres', () => {
       ['E21ECEU0213', 'E24BBAU0332', 'E23MECU0118'].map((e) => put(`/api/feed/posts/${id}/upvote`).set(as(e)).expect(200)),
     );
     const got = post.parse((await h.get(`/api/feed/posts/${id}`).set(as(AARAV))).body);
-    expect(got).toMatchObject({ upvotes: 4, upvotedByMe: true, author: { kind: 'enrollment', enrollment: KABIR } });
+    expect(got).toMatchObject({ upvotes: 4, upvotedByMe: true, author: namedAs(KABIR) });
     await del(`/api/feed/posts/${id}/upvote`).set(as(AARAV)).expect(200);
     await del(`/api/feed/posts/${id}/upvote`).set(as(AARAV)).expect(200);
     const { rows } = await h.ownerPool.query('SELECT upvotes FROM content.posts WHERE id = $1', [id]);

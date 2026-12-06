@@ -72,7 +72,14 @@ export function createAccountsService(deps: {
   }
 
   function toPublic(a: Account): PublicProfile | null {
-    return a.fullName === null ? null : { name: firstName(a.fullName), enrollment: a.enrollment };
+    if (a.fullName === null) return null;
+    const { course, year } = studentFields(a);
+    return {
+      name: firstName(a.fullName),
+      enrollment: a.enrollment,
+      course: a.visibility.course ? course : null,
+      year: a.visibility.year ? year : null,
+    };
   }
 
   return {

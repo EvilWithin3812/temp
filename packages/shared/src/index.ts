@@ -12,3 +12,4 @@ export * from './media';
 export * from './stats';
 export * from './rideChat';
 export * from './matchChat';
+export * from './share';

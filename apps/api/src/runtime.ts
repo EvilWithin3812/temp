@@ -4,7 +4,7 @@ import type { Express } from 'express';
 import { createApp } from './app';
 import { systemClock } from './clock';
 import type { Config } from './config';
-import { createPgExpiringStores, createPgRepositories, createServices } from './container';
+import { createPgExpiringStores, createPgRepositories, createServices, type Services } from './container';
 import { createPool } from './db/pool';
 import { createLogger, type Logger } from './log';
 import { createAwsSystemMetrics, localSystemMetrics, type SystemMetrics } from './modules/admin';
@@ -13,6 +13,8 @@ import { createMediaStorage } from './modules/media';
 
 export interface Runtime {
   app: Express;
+  /** The services, for jobs that run outside a request (the hourly chat clean-up). */
+  services: Services;
   log: Logger;
   /** Closes the database pools. */
   close(): Promise<void>;
@@ -73,6 +75,7 @@ export function createRuntime(config: Config): Runtime {
   const app = createApp({ config, services, rateLimits: stores.rateLimits, localMedia, log });
   return {
     app,
+    services,
     log,
     close: async () => {
       await Promise.allSettled([identityPool.end(), contentPool.end()]);

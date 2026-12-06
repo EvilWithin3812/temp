@@ -11,6 +11,7 @@ import { MatchDetailScreen } from '../screens/MatchDetailScreen';
 import { PlansScreen } from '../screens/PlansScreen';
 import { RideChatScreen } from '../screens/RideChatScreen';
 import { RideDetailScreen } from '../screens/RideDetailScreen';
+import { SharedLinkRedirect } from '../screens/SharedLinkRedirect';
 import { SharedPostRedirect } from '../screens/SharedPostRedirect';
 import { SignInScreen } from '../screens/SignInScreen';
 import { ThreadScreen } from '../screens/ThreadScreen';
@@ -21,6 +22,7 @@ import { YourPostsScreen } from '../screens/YourPostsScreen';
 export const routes: RouteObject[] = [
   { path: '/sign-in', element: <SignedOutOnly><SignInScreen /></SignedOutOnly> },
   { path: '/p/:postId', element: <SharedPostRedirect /> },
+  { path: '/s/:kind/:id', element: <SharedLinkRedirect /> },
   {
     element: <AppLayout withNav />,
     children: [

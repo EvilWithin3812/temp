@@ -65,7 +65,7 @@ describe('Game page', () => {
 
   it('a Sports card opens the game page', async () => {
     const { user, router } = renderApp({ path: '/explore/sports' });
-    const list = await screen.findByRole('list', { name: 'Matches' });
+    const list = await screen.findByRole('list', { name: 'Games' });
     await user.click(within(list).getByRole('link', { name: 'Football' }));
     expect(router.state.location.pathname).toBe('/games/m2');
     expect(await screen.findByRole('heading', { level: 1, name: 'Football' })).toBeInTheDocument();

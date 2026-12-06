@@ -9,4 +9,8 @@ beforeEach(() => {
   vi.stubEnv('VITE_USE_MOCKS', '');
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  // A link remembered for after sign-in (features/session/returnTo.ts) must not leak into the next test.
+  sessionStorage.removeItem('circle.returnTo');
+});

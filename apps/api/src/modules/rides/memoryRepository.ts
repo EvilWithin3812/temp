@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LockedRideTx, RidesRepository } from './repository';
 import type { RideChatMessageRecord, RideRecord, SeatRequestRecord } from './types';
 
-type StoredRide = Omit<RideRecord, 'acceptedCount'>;
+type StoredRide = Omit<RideRecord, 'acceptedCount'> & { cancelledAt?: Date };
 
 export function createMemoryRidesRepository(): RidesRepository {
   let rides = new Map<string, StoredRide>();
@@ -15,8 +15,11 @@ export function createMemoryRidesRepository(): RidesRepository {
 
   const acceptedCount = (rideId: string) =>
     [...requests.values()].filter((r) => r.rideId === rideId && r.status === 'accepted').length;
-  const withCount = (r: StoredRide): RideRecord => ({ ...r, acceptedCount: acceptedCount(r.id) });
+  const withCount = ({ cancelledAt: _cancelledAt, ...r }: StoredRide): RideRecord => ({ ...r, acceptedCount: acceptedCount(r.id) });
   const copyR = (r: SeatRequestRecord): SeatRequestRecord => ({ ...r });
+  /** Over before `cutoff`: departed, or cancelled before it (same rule as the Postgres repo). */
+  const ended = (r: StoredRide, cutoff: Date) =>
+    r.departAt < cutoff || (r.status === 'cancelled' && (r.cancelledAt ?? r.departAt) < cutoff);
   const copyM = (m: RideChatMessageRecord): RideChatMessageRecord => ({ ...m });
   const soonestFirst = (a: StoredRide, b: StoredRide) => a.departAt.getTime() - b.departAt.getTime();
   const isUpcoming = (r: StoredRide, since: Date) =>
@@ -102,6 +105,20 @@ export function createMemoryRidesRepository(): RidesRepository {
         .filter((r) => r.status !== 'cancelled' && r.departAt > since && (r.ownerAuthorId === authorId || accepted.has(r.id)))
         .map(withCount);
     },
+    async endedAmong(ids, cutoff) {
+      return ids.filter((id) => {
+        const r = rides.get(id);
+        return r !== undefined && ended(r, cutoff);
+      });
+    },
+    async endedWithChat(cutoff) {
+      return [...rides.values()].filter((r) => ended(r, cutoff) && chat.some((m) => m.rideId === r.id)).map((r) => r.id);
+    },
+    async eraseChats(ids) {
+      const gone = new Set(ids);
+      chat = chat.filter((m) => !gone.has(m.rideId));
+      for (const key of [...reads.keys()]) if (gone.has(key.split(':')[0]!)) reads.delete(key);
+    },
     async listChatMessages(rideId) {
       return chat.filter((m) => m.rideId === rideId).map(copyM);
     },
@@ -151,10 +168,11 @@ export function createMemoryRidesRepository(): RidesRepository {
         };
         const tx: LockedRideTx = {
           updateRequestStatus,
-          async updateRideStatus(from, to) {
+          async updateRideStatus(from, to, at) {
             const r = ride();
             if (r.status !== from) return false;
             r.status = to;
+            if (to === 'cancelled' && at) r.cancelledAt = at;
             return true;
           },
           async setOwner(from, to) {

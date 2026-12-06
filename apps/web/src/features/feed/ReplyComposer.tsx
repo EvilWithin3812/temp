@@ -6,6 +6,7 @@ import { feedErrorText } from './feedErrors';
 import { useCreateReply } from './hooks';
 import { whoLabel, type ReplyTarget } from './ReplyList';
 import s from './Thread.module.css';
+import { signedName } from '../me/visibility';
 
 interface ReplyComposerProps {
   postId: string;
@@ -16,7 +17,7 @@ interface ReplyComposerProps {
 
 /** "Replied as Anonymous. Only you know it's you." — taken from what the server says others see. */
 function sentMessage(reply: Reply): string {
-  if (reply.author.kind === 'enrollment') return `Replied as ${reply.author.enrollment}.`;
+  if (reply.author.kind === 'named') return `Replied as ${reply.author.name}.`;
   return `Replied as ${whoLabel(reply)}. Only you know it's you.`;
 }
 
@@ -60,7 +61,7 @@ export function ReplyComposer({ postId, target, onClearTarget, onSent }: ReplyCo
           <IconButton icon="close" label={`Cancel replying to ${target.label}`} iconSize={14} className={s.cancel} onClick={onClearTarget} />
         </div>
       )}
-      {/* Staff and faculty have no enrollment number, so their replies are always anonymous. */}
+      {/* Staff and faculty always reply anonymously (only students can sign with their name). */}
       {me.data?.enrollment && (
         <Switch
           size="sm"
@@ -72,7 +73,7 @@ export function ReplyComposer({ postId, target, onClearTarget, onSent }: ReplyCo
       )}
       {!anonymous && (
         <p className={s.warning} role="status">
-          Your enrollment number{me.data?.enrollment ? ` ${me.data.enrollment}` : ''} will show on this reply.
+          {me.data ? `Shown on this reply: ${signedName(me.data)}.` : 'Your first name will show on this reply.'}
         </p>
       )}
       <div className={s.box}>

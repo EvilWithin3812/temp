@@ -1,6 +1,6 @@
 import type { Db } from '../../db/transaction';
 import type { NotificationsRepository } from './repository';
-import type { NotificationRecord } from './types';
+import type { NewNotification, NotificationRecord } from './types';
 
 interface NotificationRow {
   id: string;
@@ -9,6 +9,9 @@ interface NotificationRow {
   post_id: string | null;
   reply_id: string | null;
   conversation_id: string | null;
+  ride_id: string | null;
+  match_id: string | null;
+  message_count: number;
   title: string | null;
   body: string | null;
   created_at: Date;
@@ -23,6 +26,9 @@ function toRecord(r: NotificationRow): NotificationRecord {
     postId: r.post_id,
     replyId: r.reply_id,
     conversationId: r.conversation_id,
+    rideId: r.ride_id,
+    matchId: r.match_id,
+    messageCount: r.message_count,
     title: r.title,
     body: r.body,
     createdAt: r.created_at,
@@ -30,14 +36,30 @@ function toRecord(r: NotificationRow): NotificationRecord {
   };
 }
 
+const COLUMNS = 'recipient_author_id, kind, post_id, reply_id, conversation_id, ride_id, match_id, title, body, created_at';
+const values = (n: NewNotification) => [
+  n.recipientAuthorId, n.kind, n.postId, n.replyId, n.conversationId, n.rideId, n.matchId, n.title, n.body, n.createdAt,
+];
+
 /** Connected as `circle_content`. */
 export function createPgNotificationsRepository(db: Db): NotificationsRepository {
   return {
     async insert(n) {
+      await db.query(`INSERT INTO content.notifications (${COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, values(n));
+    },
+    async upsertMessage(n) {
+      // The partial unique index of this chat's kind (migration 020): one unread message item per chat.
+      const target =
+        n.conversationId !== null
+          ? `(recipient_author_id, conversation_id) WHERE kind = 'dm_message' AND read_at IS NULL`
+          : n.rideId !== null
+            ? `(recipient_author_id, ride_id) WHERE kind = 'group_message' AND read_at IS NULL AND ride_id IS NOT NULL`
+            : `(recipient_author_id, match_id) WHERE kind = 'group_message' AND read_at IS NULL AND match_id IS NOT NULL`;
       await db.query(
-        `INSERT INTO content.notifications (recipient_author_id, kind, post_id, reply_id, conversation_id, title, body, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [n.recipientAuthorId, n.kind, n.postId, n.replyId, n.conversationId, n.title, n.body, n.createdAt],
+        `INSERT INTO content.notifications AS n (${COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT ${target}
+         DO UPDATE SET message_count = n.message_count + 1, created_at = GREATEST(n.created_at, EXCLUDED.created_at)`,
+        values(n),
       );
     },
     async insertPollEnded(recipientAuthorId, ended) {
@@ -52,7 +74,7 @@ export function createPgNotificationsRepository(db: Db): NotificationsRepository
     },
     async listFor(recipientAuthorId, since, limit) {
       const { rows } = await db.query<NotificationRow>(
-        `SELECT id, recipient_author_id, kind, post_id, reply_id, conversation_id, title, body, created_at, read_at
+        `SELECT id, recipient_author_id, kind, post_id, reply_id, conversation_id, ride_id, match_id, message_count, title, body, created_at, read_at
          FROM content.notifications
          WHERE recipient_author_id = $1 AND created_at > $2 ORDER BY created_at DESC, id DESC LIMIT $3`,
         [recipientAuthorId, since, limit],
@@ -65,11 +87,26 @@ export function createPgNotificationsRepository(db: Db): NotificationsRepository
         [recipientAuthorId, at],
       );
     },
+    async markConversationRead(recipientAuthorId, conversationId, at) {
+      await db.query(
+        `UPDATE content.notifications SET read_at = $3
+         WHERE recipient_author_id = $1 AND conversation_id = $2 AND read_at IS NULL`,
+        [recipientAuthorId, conversationId, at],
+      );
+    },
     async deleteExpiredFor(recipientAuthorId, cutoff) {
       await db.query('DELETE FROM content.notifications WHERE recipient_author_id = $1 AND created_at <= $2', [
         recipientAuthorId,
         cutoff,
       ]);
+    },
+    async deleteAboutConversations(conversationIds) {
+      if (conversationIds.length === 0) return;
+      await db.query('DELETE FROM content.notifications WHERE conversation_id = ANY($1::uuid[])', [conversationIds]);
+    },
+    async deleteAboutGroupChats(rideIds, matchIds) {
+      if (rideIds.length === 0 && matchIds.length === 0) return;
+      await db.query('DELETE FROM content.notifications WHERE ride_id = ANY($1::uuid[]) OR match_id = ANY($2::uuid[])', [rideIds, matchIds]);
     },
     async deleteExpired(cutoff) {
       await db.query('DELETE FROM content.notifications WHERE created_at <= $1', [cutoff]);

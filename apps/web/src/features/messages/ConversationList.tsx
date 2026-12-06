@@ -1,42 +1,85 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Conversation, MatchChat, RideChat } from '@circle/shared';
-import { Avatar, CountBadge, EmptyState, Icon, VerifiedCheck } from '../../ui';
+import type { Conversation } from '@circle/shared';
+import { Avatar, CountBadge, EmptyState, VerifiedCheck } from '../../ui';
 import { cx } from '../../lib/cx';
 import { timeAgo } from '../../lib/format';
-import { gameChatPath, matchTime, needLabel } from '../explore/matchView';
-import { isRideFull, rideChatPath } from '../explore/rideView';
+import { needLabel } from '../explore/matchView';
+import { isRideFull } from '../explore/rideView';
 import { closedTag } from '../lostfound/view';
-import { chatPreview as gameChatPreview } from '../matchChat/view';
-import { chatPreview } from '../rideChat/view';
+import { ConfirmSheet } from '../groupChat/ConfirmSheet';
+import { useHideConversation } from './hooks';
 import { useInbox } from './inbox';
 import { previewOf, subjectLine } from './view';
 import s from './Messages.module.css';
 
 /**
- * Plans → Messages: my one-to-one DMs (Buy & Sell listings, Sports matches, Rides, Lost & Found)
- * and the group chats of rides and games I'm in, most recent first. Buy & Sell shows the other side's name +
- * enrollment ✓; Sports, Rides and group chats show first names only.
+ * Plans → Messages: people only, one-to-one DMs (Buy & Sell, Sports, Rides, Lost & Found). Requests
+ * waiting for my answer come first; group chats live with their ride or game on Plans. Buy & Sell
+ * shows the other side's name + enrollment ✓; Sports and Rides show first names only.
  */
 export function ConversationList() {
   const { data, isPending, isError } = useInbox();
   if (isPending) return <EmptyState>Loading messages…</EmptyState>;
   if (isError || !data) return <EmptyState>Couldn't load your messages. Try again in a bit.</EmptyState>;
-  if (data.length === 0) {
-    return <EmptyState>No messages yet. Ask for a seat in Rides, message a seller in Buy &amp; Sell, or join a match in Sports.</EmptyState>;
+  if (data.requests.length === 0 && data.chats.length === 0) {
+    return <EmptyState>No messages yet. Chats with sellers, hosts, organizers and Lost &amp; Found posters show up here.</EmptyState>;
   }
 
   return (
-    <ul className={s.list} aria-label="Conversations">
-      {data.map((item) => (
-        <li key={item.key} className={cx(s.row, item.unread > 0 && s.unread)}>
-          {item.kind === 'dm' ? <DmRow c={item.conversation} /> : item.kind === 'group' ? <GroupRow chat={item.chat} /> : <GameGroupRow chat={item.chat} />}
-        </li>
-      ))}
-    </ul>
+    <>
+      {data.requests.length > 0 && <Section title={`Requests · ${data.requests.length}`} listLabel="Requests" items={data.requests} request />}
+      {data.chats.length > 0 && <Section title="Chats" listLabel="Conversations" items={data.chats} />}
+    </>
   );
 }
 
-function DmRow({ c }: { c: Conversation }) {
+function Section({ title, listLabel, items, request = false }: { title: string; listLabel: string; items: Conversation[]; request?: boolean }) {
+  const hide = useHideConversation();
+  const [confirming, setConfirming] = useState<Conversation | null>(null);
+  return (
+    <section>
+      <h2 className={s.sectionLabel}>{title}</h2>
+      <ul className={s.list} aria-label={listLabel}>
+        {items.map((c) => (
+          <li key={c.id} className={cx(s.row, c.unread > 0 && s.unread)}>
+            {request ? (
+              // A request waiting for my answer: accept or decline it first (no Delete).
+              <DmRow c={c} request />
+            ) : (
+              // Swipe left for Delete (also reachable with Tab: focusing it scrolls it into view).
+              <div className={s.swipe}>
+                <DmRow c={c} request={false} />
+                <button type="button" className={s.deleteAction} aria-label={`Delete chat with ${c.other.name}`} onClick={() => setConfirming(c)}>
+                  Delete
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {confirming && (
+        <ConfirmSheet
+          title="Delete this chat?"
+          text={`It's removed for you only. ${confirming.other.anonymous ? 'The poster' : confirming.other.name} still has it, and it comes back if they write again.`}
+          confirmLabel="Delete chat"
+          cancelLabel="Keep"
+          pending={false}
+          onConfirm={() => {
+            hide.mutate(confirming.id);
+            setConfirming(null);
+          }}
+          onClose={() => setConfirming(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+/** "Wants a seat" / "Wants to join" on a request to me. */
+const askLabel = (c: Conversation) => (c.subject.kind === 'ride' ? 'Wants a seat' : 'Wants to join');
+
+function DmRow({ c, request }: { c: Conversation; request: boolean }) {
   return (
     <Link to={`/messages/${c.id}`} className={s.link}>
       <Avatar name={c.other.name} anonymous={c.other.anonymous} />
@@ -52,60 +95,13 @@ function DmRow({ c }: { c: Conversation }) {
           <span className={s.time}>{timeAgo(c.lastMessage?.sentAt ?? c.updatedAt)}</span>
         </span>
         <span className={s.listing}>
+          {request && <span className={s.askTag}>{askLabel(c)}</span>}
           <span className={s.listingTitle}>{subjectLine(c.subject)}</span>
           <SubjectTag subject={c.subject} />
         </span>
         <span className={s.preview}>{previewOf(c)}</span>
       </span>
       <CountBadge count={c.unread} />
-    </Link>
-  );
-}
-
-/** A ride's group chat: destination + "Group", the ride's time and size, and the last line ("Asha: on my way"). */
-function GroupRow({ chat }: { chat: RideChat }) {
-  const people = chat.members.length;
-  return (
-    <Link to={rideChatPath(chat.rideId)} className={s.link}>
-      <span className={s.groupIcon} aria-hidden="true">
-        <Icon name="car" size={20} />
-      </span>
-      <span className={s.text}>
-        <span className={s.top}>
-          <span className={s.name}>{chat.ride.destination}</span>
-          <span className={s.groupTag}>Group</span>
-          <span className={s.time}>{timeAgo(chat.updatedAt)}</span>
-        </span>
-        <span className={s.listing}>
-          <span className={s.listingTitle}>{matchTime(chat.ride.departAt)} · {people} {people === 1 ? 'person' : 'people'}</span>
-        </span>
-        <span className={s.preview}>{chatPreview(chat)}</span>
-      </span>
-      <CountBadge count={chat.unread} />
-    </Link>
-  );
-}
-
-/** A game's group chat: sport + "Group", the game's time and size, and the last line ("Dev: bring a bat"). */
-function GameGroupRow({ chat }: { chat: MatchChat }) {
-  const people = chat.members.length;
-  return (
-    <Link to={gameChatPath(chat.matchId)} className={s.link}>
-      <span className={s.groupIcon} aria-hidden="true">
-        <Icon name="ball" size={20} />
-      </span>
-      <span className={s.text}>
-        <span className={s.top}>
-          <span className={s.name}>{chat.match.sport}</span>
-          <span className={s.groupTag}>Group</span>
-          <span className={s.time}>{timeAgo(chat.updatedAt)}</span>
-        </span>
-        <span className={s.listing}>
-          <span className={s.listingTitle}>{matchTime(chat.match.startsAt)} · {people} {people === 1 ? 'person' : 'people'}</span>
-        </span>
-        <span className={s.preview}>{gameChatPreview(chat)}</span>
-      </span>
-      <CountBadge count={chat.unread} />
     </Link>
   );
 }

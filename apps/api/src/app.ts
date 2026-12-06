@@ -14,6 +14,7 @@ import { adminRouter, requireAdmin } from './modules/admin';
 import { AUTH_BASE_PATH, authRouter, devRouter, requireUser } from './modules/auth';
 import { chatRouter } from './modules/chat';
 import { feedRouter, SHARE_BASE_PATH, shareRouter } from './modules/feed';
+import { SHARE_LINKS_BASE_PATH, shareLinksRouter } from './http/shareLinks';
 import { lostFoundRouter } from './modules/lostfound';
 import { marketRouter } from './modules/market';
 import { localMediaFiles, localUploadRouter, mediaRouter, type DevObjectStore } from './modules/media';
@@ -84,6 +85,19 @@ export function createApp({ config, services, rateLimits, localMedia, log }: App
   app.use('/api', api);
   // Shared post links: the public link-preview page (CloudFront sends `/p/*` here; Vite proxies it in dev).
   app.use(SHARE_BASE_PATH, shareRouter(services.feed, rateLimits, config.PUBLIC_ORIGIN));
+  app.use(
+    SHARE_LINKS_BASE_PATH,
+    shareLinksRouter(
+      {
+        ride: (id) => services.rides.linkPreview(id),
+        game: (id) => services.sports.linkPreview(id),
+        sell: (id) => services.market.linkPreview(id),
+        lost: (id) => services.lostFound.linkPreview(id),
+      },
+      rateLimits,
+      config.PUBLIC_ORIGIN,
+    ),
+  );
   // On AWS, CloudFront serves `/media/*` from S3; locally the API does (the Vite server proxies it).
   if (localMedia) app.use('/media', localMediaFiles(localMedia));
 

@@ -13,6 +13,12 @@ export function createMemoryMarketRepository(): MarketRepository {
       rows.set(row.id, row);
       return copy(row);
     },
+    async soldBefore(ids, cutoff) {
+      return ids.filter((id) => {
+        const r = rows.get(id);
+        return r !== undefined && r.status === 'sold' && r.soldAt !== null && r.soldAt < cutoff;
+      });
+    },
     async findById(id) {
       const r = rows.get(id);
       return r ? copy(r) : null;

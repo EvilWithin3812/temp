@@ -69,6 +69,8 @@
 /* Visual 34px per design B; hit area expanded to the 44px minimum. */
 .saveButton::before { content: ''; position: absolute; inset: -5px; }
 .saveButton[aria-pressed='true'] { color: var(--cobalt); }
+/* Share sits left of the heart, far enough that the two 44px hit areas don't overlap. */
+.shareButton { right: 50px; }
 .listingBody { padding: 0 6px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .price { font-family: var(--font-display); font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -0.02em; }
 .listingSold .price { color: var(--muted); }

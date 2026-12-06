@@ -80,7 +80,7 @@ describe('Ride DM: owner', () => {
     expect(document.body.textContent).not.toMatch(ENROLLMENT);
     expect(document.body.textContent).not.toMatch(/@bennett\.edu\.in/);
     expect(screen.queryByRole('img', { name: 'Verified student' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Circle never handles payments/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cirxle never handles payments/)).not.toBeInTheDocument();
   });
 });
 
@@ -208,8 +208,10 @@ describe('Ride DM: rider', () => {
 describe('Messages list with a ride DM', () => {
   it('shows destination and time with the first name only', async () => {
     renderApp({ path: '/plans?tab=messages' });
-    const list = await screen.findByRole('list', { name: 'Conversations' });
+    // Riya is waiting for my answer: a request, on top.
+    const list = await screen.findByRole('list', { name: 'Requests' });
     const ride = within(list).getByRole('link', { name: /Riya.*DLF Mall of India/ });
+    expect(ride).toHaveTextContent('Wants a seat');
     expect(ride).toHaveTextContent('Riya');
     expect(ride).toHaveTextContent(/DLF Mall of India · .* 6:00 PM/);
     expect(ride).toHaveTextContent("Hi! Can I take a seat? I'll split the fare.");
@@ -222,7 +224,7 @@ describe('Messages list with a ride DM', () => {
   it('tags a full ride with Full', async () => {
     const api = createMockApi({ signedIn: true, rides: withRide('ride3', { status: 'full', seatsTotal: 1 }) });
     renderApp({ path: '/plans?tab=messages', api });
-    const ride = within(await screen.findByRole('list', { name: 'Conversations' })).getByRole('link', { name: /Riya.*DLF Mall of India/ });
+    const ride = within(await screen.findByRole('list', { name: 'Requests' })).getByRole('link', { name: /Riya.*DLF Mall of India/ });
     expect(within(ride).getByText('Full')).toBeInTheDocument();
   });
 });

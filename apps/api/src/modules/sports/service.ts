@@ -1,3 +1,4 @@
+import { CHAT_KEEP_AFTER_PLAN_MS } from '@circle/shared';
 import {
   compareMatches,
   MATCH_LIST_GRACE_MS,
@@ -6,7 +7,9 @@ import {
   type Match,
   type MyJoinRequest,
 } from '@circle/shared';
+import { campusWhen } from '../../campusTime';
 import type { Clock } from '../../clock';
+import type { LinkPreview } from '../../http/sharePage';
 import { AppError } from '../../http/errors';
 import type { AccountsService } from '../accounts';
 import type { Viewer } from '../auth';
@@ -77,6 +80,17 @@ export interface SportsService extends MatchGroupChat {
   getRequestOf(matchId: string, playerAuthorId: string): Promise<JoinRequest | null>;
   /** The DM's owner (`ownerAuthorId`) still organizes the match. A DM with a former organizer is read-only. */
   canReply(matchId: string, playerAuthorId: string, ownerAuthorId: string): Promise<boolean>;
+
+  // Chat clean-up (decision 45): chats erase themselves 24 h after the game starts or is cancelled.
+  /** Of `matchIds`, those whose chats are due to be erased at `at` (for chat's DMs). */
+  chatsDueAmong(matchIds: readonly string[], at: Date): Promise<string[]>;
+  /** Games whose group chat is due to be erased at `at`. */
+  groupChatsDue(at: Date): Promise<string[]>;
+  /** Erases those games' group chats (lines and read cursors); the games stay. */
+  eraseGroupChats(matchIds: readonly string[]): Promise<void>;
+
+  /** What a shared link may show (decision 43): a game still recruiting that hasn't started, or null when it's no longer available. Never a person. */
+  linkPreview(matchId: string): Promise<LinkPreview | null>;
 }
 
 export interface SportsServiceDeps {
@@ -114,7 +128,7 @@ const matchSubject = (m: MatchRecord): MatchSubject => ({ kind: 'match', sport: 
 export function createSportsService({ repo, accounts, dms, stats, notifications, now }: SportsServiceDeps): SportsService {
   const listSince = () => new Date(now().getTime() - MATCH_LIST_GRACE_MS);
   const subjectOf = (matchId: string) => ({ kind: 'match', id: matchId }) as const;
-  const groupChat = createMatchGroupChat({ repo, accounts, now });
+  const groupChat = createMatchGroupChat({ repo, accounts, notifications, now });
 
   async function toMatches(viewer: Viewer, rows: MatchRecord[]): Promise<Match[]> {
     const ids = rows.map((m) => m.id);
@@ -175,8 +189,9 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
     return match;
   }
 
-  const openDm = (viewer: Viewer, match: MatchRecord) =>
-    dms.openFor({ subject: subjectOf(match.id), starterAuthorId: viewer.authorId, ownerAuthorId: match.organizerAuthorId });
+  /** `asked`: a new join request, so the DM comes back for an organizer who had deleted it. */
+  const openDm = (viewer: Viewer, match: MatchRecord, asked = false) =>
+    dms.openFor({ subject: subjectOf(match.id), starterAuthorId: viewer.authorId, ownerAuthorId: match.organizerAuthorId, awaitsOwner: asked });
 
   const notFoundRequest = () => new AppError('not_found', 'Request not found');
 
@@ -254,16 +269,17 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
    * cancelled when nobody else is in it. Every waiting request is declined (`declinedBecauseHostLeft`).
    */
   async function organizerLeaves(viewer: Viewer, match: MatchRecord): Promise<void> {
-    const declined = await repo.withLockedMatch(match.id, async (locked, tx) => {
+    const outcome = await repo.withLockedMatch(match.id, async (locked, tx) => {
       if (locked.organizerAuthorId !== viewer.authorId) throw changed(); // handed over meanwhile
       const at = now();
       assertBeforeStart(locked, at);
       const waiting = await tx.declineWaitingBecauseHostLeft(at);
-      const [next] = await tx.listAccepted();
+      const accepted = await tx.listAccepted();
+      const [next] = accepted;
       if (!next) {
         const cancelled = transitionMatch(locked.status, 'cancelled');
-        if (!(await tx.updateMatchStatus(locked.status, cancelled))) throw changed();
-        return waiting;
+        if (!(await tx.updateMatchStatus(locked.status, cancelled, at))) throw changed();
+        return { waiting, handOver: null };
       }
       const promoted = transitionRequest(next.status, 'promoted');
       if (!(await tx.updateRequestStatus(next.id, 'accepted', promoted, at))) throw changed();
@@ -274,11 +290,22 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       await event(tx, 'left', viewer.authorId, at);
       // 1 ms later, so "left" always reads before "host" (lines are ordered by time).
       await event(tx, 'host', next.playerAuthorId, new Date(at.getTime() + 1));
-      return waiting;
+      // The members now: the new organizer and the other accepted players.
+      return { waiting, handOver: { newHost: next.playerAuthorId, members: accepted.map((q) => q.playerAuthorId) } };
     });
-    // After the commit: each waiting player hears from their DM with the organizer who left.
+    if (!outcome) return;
+    // After the commit: each waiting player hears from their DM with the organizer who left, and
+    // the members hear the game has a new organizer (the new one in their own words).
     // The organizer leaving isn't counted as a player leaving (`match.left`), like Rides.
-    for (const playerAuthorId of declined ?? []) await tellPlayer('match_declined', match, viewer.authorId, playerAuthorId);
+    for (const playerAuthorId of outcome.waiting) await tellPlayer('match_declined', match, viewer.authorId, playerAuthorId);
+    if (outcome.handOver) {
+      await notifications.newHost({
+        group: { kind: 'match', matchId: match.id, subject: matchSubject(match) },
+        memberAuthorIds: outcome.handOver.members,
+        newHostAuthorId: outcome.handOver.newHost,
+        formerHostAuthorId: viewer.authorId,
+      });
+    }
   }
 
   return {
@@ -335,7 +362,7 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
         if (raced?.status !== 'requested') throw changed();
         return openDm(viewer, match);
       }
-      const dm = await openDm(viewer, match);
+      const dm = await openDm(viewer, match, true);
       await notifications.conversationEvent({
         kind: 'match_request',
         recipientAuthorId: match.organizerAuthorId,
@@ -410,6 +437,33 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       if (!request || request.playerAuthorId !== viewer.authorId) throw notFoundRequest();
       const next = transitionRequest(request.status, 'withdrawn');
       if (!(await repo.updateRequestStatus(request.id, request.status, next, now()))) throw changed();
+    },
+
+    async chatsDueAmong(matchIds, at) {
+      return repo.endedAmong(matchIds, new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async groupChatsDue(at) {
+      return repo.endedWithChat(new Date(at.getTime() - CHAT_KEEP_AFTER_PLAN_MS));
+    },
+
+    async eraseGroupChats(matchIds) {
+      await repo.eraseChats(matchIds);
+    },
+
+    async linkPreview(matchId) {
+      const m = await repo.findMatch(matchId);
+      if (!m || m.status !== 'recruiting' || m.startsAt <= now()) return null;
+      const need = Math.max(0, m.playersTotal - playersIn(m));
+      const needs = `need ${need} ${need === 1 ? 'player' : 'players'}`;
+      const when = campusWhen(m.startsAt);
+      return {
+        title: m.sport,
+        // Never the venue: this page is public (docs/PRODUCT.md → Privacy).
+        description: `${when} · ${needs}`,
+        imageUrl: null,
+        card: { chip: 'Game', text: `${m.sport} · ${when} · ${needs}`, colours: { fill: '#C0DD97', text: '#27500A' } },
+      };
     },
 
     async leave(viewer, matchId) {

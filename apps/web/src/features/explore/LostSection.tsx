@@ -10,6 +10,7 @@ import { LOST_FILTERS, type LostFilter } from './filters';
 import { useLostItems } from './hooks';
 import { ListState } from './ListState';
 import s from './Explore.module.css';
+import { authorDetail } from '../feed/AuthorTag';
 
 /** Lost & Found: items people reply to privately (a DM with the poster). Anonymous by default. */
 export function LostSection() {
@@ -65,14 +66,14 @@ function LostCard({ item, onOpen }: { item: LostItem; onOpen: () => void }) {
   );
 }
 
-/** "Anonymous", or the enrollment number with the verified check. Never anything else. */
+/** "Anonymous", or the first name (+ course and year if shown) with the verified check. Never anything else. */
 function AuthorLine({ author }: { author: PublicAuthor }) {
   switch (author.kind) {
-    case 'enrollment':
+    case 'named':
       return (
         <span className={s.seller}>
           <VerifiedCheck size={12} />
-          {author.enrollment}
+          {[author.name, authorDetail(author)].filter(Boolean).join(' · ')}
         </span>
       );
     case 'anonymous':

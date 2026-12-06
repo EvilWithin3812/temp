@@ -3,17 +3,32 @@
 .countdown { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #a9b4ff; }
 .nextTitle { margin: 10px 0 0; font-family: var(--font-display); font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; }
 .nextMeta { margin-top: 6px; font-size: 15px; color: var(--on-ink-muted); }
-.nextActions { display: flex; gap: 8px; margin-top: 22px; }
+.nextActions { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
 .openChat {
   height: 44px; padding: 0 20px; border-radius: var(--radius-pill); background: #fff; color: var(--ink);
   font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px;
 }
 .label { margin: 32px 0 12px; padding: 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .list { background: var(--card); border-radius: var(--radius-card-lg); padding: 4px 0; list-style: none; margin: 0; }
-.row { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 20px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 16px; }
 .row + .row { border-top: 1px solid var(--hairline-soft); }
-.rowLink { flex: 1; min-width: 0; padding: 16px 0; display: flex; flex-direction: column; gap: 3px; }
-.rowTitle { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
-.yours { font-size: 11px; font-weight: 600; color: var(--cobalt-text); background: var(--cobalt-soft); padding: 2px 7px; border-radius: var(--radius-pill); }
-.rowMeta { font-size: 13px; color: var(--muted); }
-.yoursOnInk { margin-left: 8px; font-size: 11px; font-weight: 600; color: #fff; background: #2f2f2f; padding: 2px 7px; border-radius: var(--radius-pill); vertical-align: 1px; }
+.rowLink { flex: 1; min-width: 0; padding: 14px 0; display: flex; align-items: center; gap: 12px; }
+.rowText { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.kindIcon {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--chip); color: var(--ink-2);
+  display: grid; place-items: center;
+}
+.rowTitle { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rowMeta { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A plan's group chat: round button, cobalt unread count on its corner */
+.chatButton {
+  position: relative; flex: none; width: var(--touch); height: var(--touch); border-radius: 50%;
+  background: var(--chip); color: var(--ink); display: grid; place-items: center;
+}
+.chatOnInk { background: #2a2a2a; color: #fff; }
+.chatCount {
+  position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--cobalt); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.chatOnInk .chatCount { box-shadow: 0 0 0 2px var(--ink); }

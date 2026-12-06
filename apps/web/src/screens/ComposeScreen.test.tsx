@@ -82,20 +82,20 @@ describe('Compose', () => {
     expect(within(sheet).queryByRole('radiogroup', { name: 'Post as' })).not.toBeInTheDocument();
   });
 
-  it('shows the enrollment number only as the named option', async () => {
+  it('shows my first name only as the named option', async () => {
     const { user } = renderApp({ path: '/compose' });
     // Anonymous by default, shown on the small chip beside the text.
     await user.click(await screen.findByRole('button', { name: 'Posting as Anonymous' }));
     const sheet = screen.getByRole('dialog', { name: 'Post as' });
     const postAs = within(sheet).getByRole('radiogroup', { name: 'Post as' });
     expect(within(postAs).getByRole('radio', { name: 'Anonymous' })).toHaveAttribute('aria-checked', 'true');
-    expect(await within(postAs).findByRole('radio', { name: 'E23BBAU0107' })).toBeInTheDocument();
+    expect(await within(postAs).findByRole('radio', { name: 'Kabir' })).toBeInTheDocument();
     expect(within(sheet).getByText('Readers see “Anonymous”. Nothing else.')).toBeInTheDocument();
     expect(within(sheet).getByText('Your sign-in email is never shown, to anyone')).toBeInTheDocument();
-    await user.click(within(postAs).getByRole('radio', { name: 'E23BBAU0107' }));
-    expect(within(sheet).getByText('Readers see your enrollment number with a check.')).toBeInTheDocument();
+    await user.click(within(postAs).getByRole('radio', { name: 'Kabir' }));
+    expect(within(sheet).getByText('Readers see your first name with a check (and your course and year, if you show them on You).')).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('button', { name: 'Posting as E23BBAU0107' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Posting as Kabir' })).toBeInTheDocument();
   });
 
   it('uploads picked photos right away and posts them in order', async () => {
@@ -146,7 +146,7 @@ describe('Compose', () => {
     api.media.upload = vi.fn()
       .mockImplementationOnce((...args: Parameters<typeof realUpload>) =>
         new Promise((resolve) => { release = () => resolve(realUpload(...args)); }))
-      .mockRejectedValueOnce(new ApiError('unavailable', "Couldn't reach Circle."))
+      .mockRejectedValueOnce(new ApiError('unavailable', "Couldn't reach Cirxle."))
       .mockImplementation(realUpload);
     const { user } = renderApp({ path: '/compose', api });
     await user.type(await screen.findByLabelText('Post text'), 'Library at night');
@@ -161,7 +161,7 @@ describe('Compose', () => {
 
     await user.upload(screen.getByTestId('photo-input'), png('offline'));
     expect(await screen.findByRole('group', { name: 'Photo 2, failed' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't reach Circle.");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't reach Cirxle.");
     expect(screen.getByRole('button', { name: 'Retry or remove photo' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Retry photo 2' }));
     expect(await screen.findByRole('group', { name: 'Photo 2, ready' })).toBeInTheDocument();
@@ -248,7 +248,7 @@ describe('Compose', () => {
     const api = createMockApi({ signedIn: true });
     const realUpload = api.media.upload;
     api.media.upload = vi.fn(async (...args: Parameters<typeof realUpload>) => {
-      if (args[0].type === 'video/mp4' && vi.mocked(api.media.upload).mock.calls.length <= 2) throw new ApiError('unavailable', "Couldn't reach Circle.");
+      if (args[0].type === 'video/mp4' && vi.mocked(api.media.upload).mock.calls.length <= 2) throw new ApiError('unavailable', "Couldn't reach Cirxle.");
       return realUpload(...args);
     });
     const { user } = renderApp({ path: '/compose', api });
@@ -257,7 +257,7 @@ describe('Compose', () => {
     await user.upload(screen.getByTestId('video-input'), mov());
 
     expect(await screen.findByRole('group', { name: 'Video, failed' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't reach Circle.");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't reach Cirxle.");
     expect(screen.getByRole('button', { name: 'Retry or remove video' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Retry video' }));
     expect(await screen.findByRole('group', { name: 'Video, ready' })).toBeInTheDocument();

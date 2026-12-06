@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seedDevAccounts } from '../src/db/devSeed';
 import type { AccountRef } from '../src/modules/accounts';
 import { createHarness, PUBLIC_ORIGIN, type Harness } from './harness';
+import { namedAs } from '../src/testing/authors';
 
 /** Replies end to end on Postgres (circle_content): always Anonymous under concurrency, flat threads, upvotes, delete. */
 let h: Harness;
@@ -65,7 +66,7 @@ describe('threads on Postgres', () => {
     const grandchild = (await request(h.app).post(replies).set(as(KABIR)).send(answer(child.id)).expect(201)).body as Reply;
     expect(grandchild).toMatchObject({
       parentId: top.id,
-      replyingTo: { author: { kind: 'enrollment', enrollment: OTHERS[1] }, isOp: false },
+      replyingTo: { author: namedAs(OTHERS[1]!), isOp: false },
     });
 
     await Promise.all([1, 2, 3].map(() => request(h.app).put(`${replies}/${top.id}/upvote`).set(as(OTHERS[2]!)).expect(200)));

@@ -47,10 +47,10 @@ export function SportsSection() {
         isPending={matches.isPending}
         isError={matches.isError}
         isEmpty={visible.length === 0}
-        noun="matches"
-        emptyText="No matches here yet. Find players for one?"
+        noun="games"
+        emptyText="No games here yet. Find players for one?"
       >
-        <ul className={s.list} aria-label="Matches">
+        <ul className={s.list} aria-label="Games">
           {visible.map((m) => (
             <MatchCard
               key={m.id}

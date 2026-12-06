@@ -18,4 +18,7 @@ export const NOTIFICATION_ICON: Record<NotificationKind, IconName> = {
   match_declined: 'ball',
   match_removed: 'ball',
   lost_claim: 'pin',
+  group_message: 'chat',
+  ride_new_host: 'car',
+  match_new_host: 'ball',
 };

@@ -109,7 +109,7 @@ export function DmScreen() {
 
       <footer className={s.composer}>
         {c?.subject.kind === 'listing' && (
-          <p className={s.note}>Meet on campus and pay in person. Circle never handles payments.</p>
+          <p className={s.note}>Meet on campus and pay in person. Cirxle never handles payments.</p>
         )}
         {readOnly ? (
           <p className={s.readOnly}>{readOnly}</p>
@@ -120,7 +120,7 @@ export function DmScreen() {
               id="dm-draft"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={c ? `Message ${c.other.name}` : 'Message'}
+              placeholder={c ? (c.other.anonymous ? 'Message the poster' : `Message ${c.other.name}`) : 'Message'}
               maxLength={DM_MAX_LENGTH}
               autoComplete="off"
             />

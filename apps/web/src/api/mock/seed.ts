@@ -456,6 +456,9 @@ export function seedNotificationSamples(): Array<Omit<NotificationRow, 'id' | 'r
     { kind: 'ride_declined', subject: other('Knowledge Park II Metro', '/rides/ride2'), createdAt: hoursAgo(50), read: true },
     { kind: 'ride_removed', subject: other('New Delhi Railway Stn', '/rides/ride4'), createdAt: hoursAgo(54), read: true },
     { kind: 'match_removed', subject: other('Table tennis', '/games/m4'), createdAt: hoursAgo(60), read: true },
+    { kind: 'group_message', subject: other('Cyber Hub, Gurugram', '/rides/ride6/chat'), createdAt: hoursAgo(62), read: true },
+    { kind: 'ride_new_host', subject: other('Noida Sector 18', '/rides/ride5/chat'), createdAt: hoursAgo(64), read: true },
+    { kind: 'match_new_host', subject: other('Cricket', '/games/m3/chat'), createdAt: hoursAgo(66), read: true },
     { kind: 'dm_message', subject: other('Old message', '/messages/dm1'), createdAt: hoursAgo(8 * 24), read: true },
   ];
 }
