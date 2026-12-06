@@ -275,7 +275,7 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
     const request = await repo.findRequestFor(ride.id, viewer.authorId);
     if (request?.status !== 'accepted') throw new AppError('conflict', "You don't have a seat in this ride");
     // Re-checked under the lock: the ride (or my request) may change meanwhile.
-    await repo.withLockedRide(ride.id, async (locked, tx) => {
+    const left = await repo.withLockedRide(ride.id, async (locked, tx) => {
       const at = now();
       if (locked.status !== 'open' && locked.status !== 'full') {
         throw new AppError('conflict', "This ride isn't taking riders any more");
@@ -285,7 +285,9 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
       if (!(await tx.updateRequestStatus(request.id, 'accepted', next, at))) throw changed();
       await reopenIfFull(locked, tx);
       await event(tx, 'left', viewer.authorId, at);
+      return true;
     });
+    if (left) await notifications.leftGroupChat(viewer.authorId, { kind: 'ride', rideId: ride.id });
   }
 
   /**
@@ -316,6 +318,8 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
       return { waiting, handOver: { newHost: next.riderAuthorId, members: accepted.map((q) => q.riderAuthorId) } };
     });
     if (!outcome) return;
+    // The host who left is out of the group chat: their bell items about it go.
+    await notifications.leftGroupChat(viewer.authorId, { kind: 'ride', rideId: ride.id });
     // After the commit: each waiting rider hears from their DM with the host who left, and the
     // members hear there's a new host (the new host in their own words).
     for (const riderAuthorId of outcome.waiting) await tellRider('ride_declined', ride, viewer.authorId, riderAuthorId);
@@ -447,7 +451,9 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
         await event(tx, 'removed', request.riderAuthorId, at);
         return true;
       });
-      if (removed) await tellRider('ride_removed', ride, viewer.authorId, request.riderAuthorId);
+      if (!removed) return;
+      await notifications.leftGroupChat(request.riderAuthorId, { kind: 'ride', rideId: ride.id });
+      await tellRider('ride_removed', ride, viewer.authorId, request.riderAuthorId);
     },
 
     async withdraw(viewer, requestId) {

@@ -72,9 +72,12 @@ export function createMemoryChatRepository(): ChatRepository {
     async insertMessage(n) {
       const c = conversations.get(n.conversationId);
       if (!c) throw new Error('Conversation not found');
-      const m: MessageRecord = { ...n, id: randomUUID() };
+      // Dated after any hide already stored, like the Postgres repository (see its insertMessage).
+      const hides = [...hidden].filter(([key]) => key.startsWith(`${n.conversationId}:`)).map(([, at]) => at.getTime() + 1);
+      const sentAt = new Date(Math.max(n.sentAt.getTime(), ...hides));
+      const m: MessageRecord = { ...n, sentAt, id: randomUUID() };
       messages.push(m);
-      c.lastMessageAt = n.sentAt;
+      c.lastMessageAt = !c.lastMessageAt || sentAt > c.lastMessageAt ? sentAt : c.lastMessageAt;
       return copyM(m);
     },
     async subjectIdsWithDms(kind) {
@@ -91,7 +94,9 @@ export function createMemoryChatRepository(): ChatRepository {
       for (const map of [reads, hidden]) for (const key of [...map.keys()]) if (gone.has(key.split(':')[0]!)) map.delete(key);
     },
     async hide(conversationId, authorId, at) {
-      hidden.set(`${conversationId}:${authorId}`, at);
+      // After every message already stored, like the Postgres repository (see its hide).
+      const last = conversations.get(conversationId)?.lastMessageAt;
+      hidden.set(`${conversationId}:${authorId}`, last && last > at ? last : at);
     },
     async unhide(conversationId, authorId) {
       hidden.delete(`${conversationId}:${authorId}`);

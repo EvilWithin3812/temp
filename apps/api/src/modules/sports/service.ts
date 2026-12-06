@@ -261,7 +261,9 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       await event(tx, 'left', viewer.authorId, at);
       return true;
     });
-    if (left) await stats.count('match.left');
+    if (!left) return;
+    await stats.count('match.left');
+    await notifications.leftGroupChat(viewer.authorId, { kind: 'match', matchId: match.id });
   }
 
   /**
@@ -294,6 +296,8 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       return { waiting, handOver: { newHost: next.playerAuthorId, members: accepted.map((q) => q.playerAuthorId) } };
     });
     if (!outcome) return;
+    // The organizer who left is out of the group chat: their bell items about it go.
+    await notifications.leftGroupChat(viewer.authorId, { kind: 'match', matchId: match.id });
     // After the commit: each waiting player hears from their DM with the organizer who left, and
     // the members hear the game has a new organizer (the new one in their own words).
     // The organizer leaving isn't counted as a player leaving (`match.left`), like Rides.
@@ -429,6 +433,7 @@ export function createSportsService({ repo, accounts, dms, stats, notifications,
       });
       if (!removed) return;
       await stats.count('match.removed');
+      await notifications.leftGroupChat(request.playerAuthorId, { kind: 'match', matchId: match.id });
       await tellPlayer('match_removed', match, viewer.authorId, request.playerAuthorId);
     },
 

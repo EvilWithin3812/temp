@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Ride } from '@circle/shared';
 import { gameMessage, listingMessage, lostMessage, rideMessage } from './messages';
 import { sharedPath, shareUrl } from './shareUrl';
 
-/** Local time, so the expected text doesn't depend on the machine's zone. */
-const local = (month: number, day: number, h: number, m: number) => new Date(2025, month - 1, day, h, m).toISOString();
+/** Campus time (IST): the message always says when it happens at Bennett. */
+const local = (month: number, day: number, h: number, m: number) =>
+  new Date(Date.UTC(2025, month - 1, day, h, m) - 330 * 60_000).toISOString();
 const member = (name: string, isOrganizer = false) => ({ name, isOrganizer, isMe: false });
 
 const ride = (patch: Partial<Ride> = {}) => ({
@@ -18,6 +19,21 @@ const ride = (patch: Partial<Ride> = {}) => ({
 });
 
 describe('share messages', () => {
+  const phoneZone = process.env.TZ;
+  afterEach(() => {
+    if (phoneZone === undefined) delete process.env.TZ;
+    else process.env.TZ = phoneZone;
+  });
+
+  it('says campus time, whatever zone the phone is in', () => {
+    // 11:30 PM on Sat 6 Dec at Bennett is still Sat 6 Dec 1:00 PM in New York, Sun 7 Dec 3:00 AM in Tokyo.
+    const late = ride({ departAt: local(12, 6, 23, 30) });
+    for (const zone of ['America/New_York', 'Asia/Tokyo', 'UTC']) {
+      process.env.TZ = zone;
+      expect(rideMessage(late)).toBe('Cab to IGI Airport, T3 · Sat 6 Dec 11:30 PM · 2 seats left on Cirxle');
+    }
+  });
+
   it('a ride: where, when and seats left, never who', () => {
     expect(rideMessage(ride())).toBe('Cab to IGI Airport, T3 · Sat 6 Dec 5:30 PM · 2 seats left on Cirxle');
     expect(rideMessage(ride({ members: [member('Aarav', true), member('Meera'), member('Dev')] }))).toBe(

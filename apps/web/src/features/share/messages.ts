@@ -1,5 +1,5 @@
-import { playersNeeded, type Listing, type LostItem, type Match, type Ride } from '@circle/shared';
-import { clock, plural, rupees } from '../../lib/format';
+import { playersNeeded, STATS_TIME_ZONE, type Listing, type LostItem, type Match, type Ride } from '@circle/shared';
+import { plural, rupees } from '../../lib/format';
 import { lostSubjectLine } from '../lostfound/view';
 import { isRideFull, seatCount, seatsLeftLabel } from '../explore/rideView';
 
@@ -8,12 +8,15 @@ import { isRideFull, seatCount, seatsLeftLabel } from '../explore/rideView';
  * never a person's name, enrollment number or email.
  */
 
+/** Campus time: the message says when it happens at Bennett, whatever the sharer's phone is set to. */
+const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: STATS_TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' });
+const TIME = new Intl.DateTimeFormat('en-US', { timeZone: STATS_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
+
 /**
- * "Sat 6 Dec 5:30 PM". Always the date, never "Today" or "Tomorrow": the message may be read on
- * another day. Same day format as `dayLabel` in lib/format.ts.
+ * "Sat 6 Dec 5:30 PM", in campus time (IST). Always the date, never "Today" or "Tomorrow": the
+ * message may be read on another day. Same day format as `dayLabel` in lib/format.ts.
  */
-const when = (iso: string) =>
-  `${new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${clock(iso)}`;
+const when = (iso: string) => `${DAY.format(new Date(iso))} ${TIME.format(new Date(iso))}`;
 
 /** `Cab to IGI Airport, T3 · Sat 6 Dec 5:30 PM · 2 seats left on Cirxle`. */
 export function rideMessage(ride: Pick<Ride, 'direction' | 'destination' | 'departAt' | 'members' | 'seatsTotal' | 'status'>): string {

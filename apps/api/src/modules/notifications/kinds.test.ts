@@ -208,6 +208,45 @@ describe('group chats', () => {
     expect(await groupItems(RIYA)).toEqual([]);
   });
 
+  it('leaving, being removed or the host leaving takes my group chat bell items away (no link to a chat I left)', async () => {
+    const { ride } = await rideWithRiders();
+    const send = (as: string, text: string) => h.post(`/api/rides/${ride.id}/chat/messages`, as, { text });
+    await send(RIYA, 'Gate 2 at 5?');
+    await send(MEERA, 'Works');
+    expect(await groupItems(KABIR)).toHaveLength(1);
+    expect(await groupItems(RIYA)).toHaveLength(1);
+    expect(await groupItems(MEERA)).toHaveLength(1);
+
+    expect((await h.post(`/api/rides/${ride.id}/leave`, RIYA)).status).toBe(204);
+    expect(await groupItems(RIYA)).toEqual([]);
+    const meeraRequest = (await h.get(`/api/rides/${ride.id}`, KABIR)).body.members.find((m: { name: string }) => m.name === 'Meera').requestId as string;
+    expect((await h.post(`/api/rides/requests/${meeraRequest}/remove`, KABIR)).status).toBe(204);
+    expect(await groupItems(MEERA)).toEqual([]);
+    expect(await groupItems(KABIR)).toHaveLength(1); // the host is still in it
+    expect((await h.post(`/api/rides/${ride.id}/leave`, KABIR)).status).toBe(204);
+    expect(await groupItems(KABIR)).toEqual([]);
+  });
+
+  it('the same for a game: a player leaving, a player removed, the organizer handing over', async () => {
+    const match = (await h.post('/api/sports/matches', KABIR, { ...matchInput(h), playersTotal: 6 })).body as { id: string };
+    for (const who of [RIYA, MEERA, AARAV]) {
+      const dm = (await h.post(`/api/sports/matches/${match.id}/requests`, who)).body.conversationId as string;
+      await h.post(`/api/sports/requests/${await requestIdOf(KABIR, dm)}/accept`, KABIR);
+    }
+    await h.post(`/api/sports/matches/${match.id}/chat/messages`, AARAV, { text: 'Bringing shuttles' });
+    for (const who of [KABIR, RIYA, MEERA]) expect(await groupItems(who)).toHaveLength(1);
+
+    expect((await h.post(`/api/sports/matches/${match.id}/leave`, RIYA)).status).toBe(204);
+    expect(await groupItems(RIYA)).toEqual([]);
+    const meeraRequest = (await h.get(`/api/sports/matches/${match.id}`, KABIR)).body.members.find((m: { name: string }) => m.name === 'Meera').requestId as string;
+    expect((await h.post(`/api/sports/requests/${meeraRequest}/remove`, KABIR)).status).toBe(204);
+    expect(await groupItems(MEERA)).toEqual([]);
+    expect((await h.post(`/api/sports/matches/${match.id}/leave`, KABIR)).status).toBe(204);
+    expect(await groupItems(KABIR)).toEqual([]);
+    expect(await groupItems(AARAV)).toEqual([]); // the sender never had one; the new organizer keeps the hand-over item
+    expect((await bell(AARAV)).map((n) => n.kind)).toContain('match_new_host');
+  });
+
   it('a game message and an organizer hand-over ring the members the same way', async () => {
     const match = (await h.post('/api/sports/matches', KABIR, matchInput(h))).body as { id: string; startsAt: string };
     for (const who of [RIYA, MEERA]) {
