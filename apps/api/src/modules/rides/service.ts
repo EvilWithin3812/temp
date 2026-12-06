@@ -509,10 +509,11 @@ export function createRidesService({ repo, accounts, dms, stats, notifications, 
 
     async linkPreview(rideId) {
       const r = await repo.findRide(rideId);
-      if (!r || r.status !== 'open' || r.departAt <= now()) return null;
-      const left = r.seatsTotal - seatsTaken(r);
+      // Gone once it has left, was cancelled or closed; a full one still previews, saying full.
+      if (!r || (r.status !== 'open' && r.status !== 'full') || r.departAt <= now()) return null;
+      const left = Math.max(0, r.seatsTotal - seatsTaken(r));
       const title = r.direction === 'returning' ? `Cab from ${r.destination} to campus` : `Cab to ${r.destination}`;
-      const seats = `${left} ${left === 1 ? 'seat' : 'seats'} left`;
+      const seats = r.status === 'full' || left === 0 ? 'full' : `${left} ${left === 1 ? 'seat' : 'seats'} left`;
       const when = campusWhen(r.departAt);
       return {
         title,

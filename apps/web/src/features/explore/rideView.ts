@@ -13,17 +13,20 @@ import { clock } from '../../lib/format';
  * - `accepted`: I'm in: open the group chat (or the DM with the host).
  * - `removed`: the host removed me. Final: no way to ask again.
  * - `full`: every seat is taken and I'm not in it. No way to contact the host.
- * - `closed` / `cancelled` / `completed`: muted labels.
+ * - `closed` / `cancelled` / `completed`: muted labels. `completed` also once the departure time
+ *   has passed (the server never stores it), unless I'm in the ride or asked for a seat.
  */
 export type RideAction = 'yours' | 'request' | 'requested' | 'accepted' | 'removed' | 'full' | 'closed' | 'cancelled' | 'completed';
 
-export function rideAction(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest'>): RideAction {
+export function rideAction(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest' | 'departAt'>, now: Date = new Date()): RideAction {
   if (ride.status === 'cancelled') return 'cancelled';
   if (ride.status === 'completed') return 'completed';
   if (ride.isMine) return 'yours';
   if (ride.myRequest === 'accepted') return 'accepted';
   if (ride.myRequest === 'requested') return 'requested';
   if (ride.myRequest === 'removed') return 'removed';
+  // Opened late (an old shared link): it has left, so no asking for a seat.
+  if (new Date(ride.departAt).getTime() <= now.getTime()) return 'completed';
   switch (ride.status) {
     case 'open':
       return 'request';
@@ -31,6 +34,25 @@ export function rideAction(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest'>):
       return 'full';
     case 'closed':
       return 'closed';
+  }
+}
+
+/**
+ * The line at the top of a ride's page when it takes no new riders (left, cancelled, full,
+ * closed), so someone arriving from a shared link sees it at once; null otherwise.
+ */
+export function rideNotice(ride: Pick<Ride, 'status' | 'isMine' | 'myRequest' | 'departAt'>, now: Date = new Date()): string | null {
+  switch (rideAction(ride, now)) {
+    case 'completed':
+      return 'This ride has already left.';
+    case 'cancelled':
+      return 'This ride was cancelled.';
+    case 'full':
+      return 'This ride is full. Every seat is taken.';
+    case 'closed':
+      return 'This ride is closed to new riders.';
+    default:
+      return null;
   }
 }
 

@@ -1,5 +1,10 @@
 /* Ride detail (design B: PTrip). */
 .body { padding: 20px 8px 24px; }
+/* A ride or game that takes nobody new (left, started, cancelled, full): said first, plainly. */
+.notice {
+  margin: 0 0 18px; padding: 12px 14px; border-radius: var(--radius-card); background: var(--card);
+  border: 1px solid var(--hairline); font-size: 15px; font-weight: 600; color: var(--ink);
+}
 .eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .time {
   margin-top: 14px; font-family: var(--font-display); font-size: 64px; line-height: 64px;
