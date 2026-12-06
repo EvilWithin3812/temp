@@ -201,11 +201,26 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
       }
     },
     async hide(conversationId, authorId, at) {
-      await pool.query(
-        `INSERT INTO content.dm_hidden (conversation_id, author_id, hidden_at) VALUES ($1, $2, $3)
-         ON CONFLICT (conversation_id, author_id) DO UPDATE SET hidden_at = EXCLUDED.hidden_at`,
-        [conversationId, authorId, at],
-      );
+      // Ordered by the database, not by app clocks (each Lambda has its own): with the
+      // conversation locked, the hide comes after every message already stored, so none of those
+      // brings the chat back; a message sent after it waits for the lock (see insertMessage).
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO content.dm_hidden (conversation_id, author_id, hidden_at)
+           SELECT c.id, $2, GREATEST($3::timestamptz, COALESCE(c.last_message_at, $3::timestamptz))
+           FROM (SELECT id, last_message_at FROM content.dm_conversations WHERE id = $1 FOR UPDATE) c
+           ON CONFLICT (conversation_id, author_id) DO UPDATE SET hidden_at = EXCLUDED.hidden_at`,
+          [conversationId, authorId, at],
+        );
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
     },
     async unhide(conversationId, authorId) {
       await pool.query('DELETE FROM content.dm_hidden WHERE conversation_id = $1 AND author_id = $2', [conversationId, authorId]);
@@ -225,17 +240,25 @@ export function createPgChatRepository(pool: Pool): ChatRepository {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        // The conversation locked first (as in hide): a message stored after a hide is dated after
+        // it, whatever this Lambda's clock says, so it always brings the chat back.
         const { rows } = await client.query<MessageRow>(
-          `INSERT INTO content.dm_messages (conversation_id, sender_author_id, text, sent_at)
-           VALUES ($1, $2, $3, $4)
+          `WITH c AS (SELECT id FROM content.dm_conversations WHERE id = $1 FOR UPDATE)
+           INSERT INTO content.dm_messages (conversation_id, sender_author_id, text, sent_at)
+           SELECT c.id, $2, $3, GREATEST(
+             $4::timestamptz,
+             (SELECT MAX(h.hidden_at) FROM content.dm_hidden h WHERE h.conversation_id = $1) + interval '1 millisecond'
+           )
+           FROM c
            RETURNING ${M_COLUMNS}`,
           [n.conversationId, n.senderAuthorId, n.text, n.sentAt],
         );
+        const sentAt = rows[0]?.sent_at ?? n.sentAt;
         await client.query(
           `UPDATE content.dm_conversations
            SET last_message_at = GREATEST(COALESCE(last_message_at, $2), $2)
            WHERE id = $1`,
-          [n.conversationId, n.sentAt],
+          [n.conversationId, sentAt],
         );
         await client.query('COMMIT');
         const row = rows[0];

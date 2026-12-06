@@ -1,5 +1,5 @@
 import type { NotificationSettings } from '@circle/shared';
-import type { NewNotification, NotificationRecord } from './types';
+import type { GroupChatRef, NewNotification, NotificationRecord } from './types';
 
 export interface NotificationsRepository {
   insert(n: NewNotification): Promise<void>;
@@ -21,6 +21,8 @@ export interface NotificationsRepository {
   deleteExpiredFor(recipientAuthorId: string, cutoff: Date): Promise<void>;
   /** Deletes every item about these DMs (their chats are being erased, decision 45). */
   deleteAboutConversations(conversationIds: readonly string[]): Promise<void>;
+  /** Deletes one person's items about one ride or game group chat (they left it or were removed). */
+  deleteGroupChatItemsFor(recipientAuthorId: string, group: GroupChatRef): Promise<void>;
   /** Deletes every item about these ride and game group chats (being erased, decision 45). */
   deleteAboutGroupChats(rideIds: readonly string[], matchIds: readonly string[]): Promise<void>;
   /** Deletes everyone's notifications created at or before `cutoff` (the hourly sweep). */

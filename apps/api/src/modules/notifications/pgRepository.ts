@@ -104,6 +104,11 @@ export function createPgNotificationsRepository(db: Db): NotificationsRepository
       if (conversationIds.length === 0) return;
       await db.query('DELETE FROM content.notifications WHERE conversation_id = ANY($1::uuid[])', [conversationIds]);
     },
+    async deleteGroupChatItemsFor(recipientAuthorId, group) {
+      const column = group.kind === 'ride' ? 'ride_id' : 'match_id';
+      const id = group.kind === 'ride' ? group.rideId : group.matchId;
+      await db.query(`DELETE FROM content.notifications WHERE recipient_author_id = $1 AND ${column} = $2`, [recipientAuthorId, id]);
+    },
     async deleteAboutGroupChats(rideIds, matchIds) {
       if (rideIds.length === 0 && matchIds.length === 0) return;
       await db.query('DELETE FROM content.notifications WHERE ride_id = ANY($1::uuid[]) OR match_id = ANY($2::uuid[])', [rideIds, matchIds]);

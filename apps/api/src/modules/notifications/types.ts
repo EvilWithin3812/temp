@@ -117,6 +117,9 @@ export type GroupRef =
   | { kind: 'match'; matchId: string; subject: MatchSubject };
 
 /** A message in a group chat: every member but the sender hears about it (collapsed per chat). */
+/** Which ride or game group chat, without its subject. */
+export type GroupChatRef = { kind: 'ride'; rideId: string } | { kind: 'match'; matchId: string };
+
 export interface GroupMessageEvent {
   group: GroupRef;
   /** The chat's members when the message was sent (the sender is skipped). */
@@ -148,5 +151,10 @@ export interface NotificationSender {
   newHost(event: NewHostEvent): Promise<void>;
   /** The recipient dealt with this DM (deleted it for themself): its unread bell item counts as read. */
   conversationSeen(recipientAuthorId: string, conversationId: string): Promise<void>;
+  /**
+   * The person is no longer in this ride or game group chat (they left, were removed, or the host
+   * left): their bell items about it go, so none links to a chat they can't open.
+   */
+  leftGroupChat(authorId: string, group: GroupChatRef): Promise<void>;
 }
 

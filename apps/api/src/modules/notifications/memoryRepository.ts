@@ -77,6 +77,13 @@ export function createMemoryNotificationsRepository(): NotificationsRepository {
       const gone = new Set(conversationIds);
       rows = rows.filter((r) => r.conversationId === null || !gone.has(r.conversationId));
     },
+    async deleteGroupChatItemsFor(recipientAuthorId, group) {
+      rows = rows.filter(
+        (r) =>
+          r.recipientAuthorId !== recipientAuthorId ||
+          (group.kind === 'ride' ? r.rideId !== group.rideId : r.matchId !== group.matchId),
+      );
+    },
     async deleteAboutGroupChats(rideIds, matchIds) {
       const rides = new Set(rideIds);
       const matches = new Set(matchIds);

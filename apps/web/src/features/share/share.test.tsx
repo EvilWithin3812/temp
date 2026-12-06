@@ -29,7 +29,8 @@ describe('Share a ride, game, listing or Lost & Found item', () => {
     const { user } = renderApp({ path: '/rides/ride1' });
     await user.click(await screen.findByRole('button', { name: 'Share ride' }));
     expect(share).toHaveBeenCalledWith({
-      text: expect.stringMatching(/^Cab to IGI Airport, T3 · \w{3} \d{1,2} \w{3} 5:30 AM · 2 seats left on Cirxle$/),
+      // The time is campus time (exact zone checks are in messages.test.ts); the mock dates rides on the machine's clock.
+      text: expect.stringMatching(/^Cab to IGI Airport, T3 · \w{3} \d{1,2} \w{3} \d{1,2}:\d{2} [AP]M · 2 seats left on Cirxle$/),
       url: `${ORIGIN}/s/ride/ride1`,
     });
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
