@@ -200,6 +200,14 @@ export function createNotificationsService({ repo, posts, replies, polls, log, n
       }
     },
 
+    async leftGroupChat(authorId, group) {
+      try {
+        await repo.deleteGroupChatItemsFor(authorId, group);
+      } catch (err) {
+        failed('group_message', err, 'Notification delete failed');
+      }
+    },
+
     async list(viewer) {
       const since = cutoff();
       await repo.deleteExpiredFor(viewer.authorId, since);

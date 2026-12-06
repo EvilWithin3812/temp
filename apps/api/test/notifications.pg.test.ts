@@ -57,6 +57,23 @@ describe('notifications on Postgres', () => {
     ]);
   });
 
+  it("leaving a group chat deletes only that person's items about it, through circle_content", async () => {
+    const ride = await h.services.rides.create(viewer(KABIR), {
+      direction: 'leaving', destination: 'IGI Airport, T3', departAt: new Date(NOW.getTime() + 48 * HOUR_MS).toISOString(), seatsTotal: 4,
+    });
+    const other = await h.services.rides.create(viewer(KABIR), {
+      direction: 'leaving', destination: 'Noida Sector 18', departAt: new Date(NOW.getTime() + 48 * HOUR_MS).toISOString(), seatsTotal: 4,
+    });
+    const groupOf = (id: string) => ({ kind: 'ride', rideId: id, subject: { kind: 'ride', destination: 'IGI Airport, T3', departAt: new Date(ride.departAt) } }) as const;
+    const members = [viewer(AARAV).authorId, viewer(MEERA).authorId];
+    for (const id of [ride.id, other.id]) {
+      await h.services.notifications.groupMessage({ group: groupOf(id), memberAuthorIds: members, senderAuthorId: viewer(KABIR).authorId });
+    }
+    await h.services.notifications.leftGroupChat(viewer(AARAV).authorId, { kind: 'ride', rideId: ride.id });
+    expect((await bell(AARAV)).map((n) => n.href)).toEqual([`/rides/${other.id}/chat`]);
+    expect((await bell(MEERA)).map((n) => n.href).sort()).toEqual([`/rides/${other.id}/chat`, `/rides/${ride.id}/chat`].sort());
+  });
+
   it('replies ring the right bell; marking read; removed posts drop out', async () => {
     const postId = await newPost();
     const replies = `/api/feed/posts/${postId}/replies`;

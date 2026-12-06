@@ -226,7 +226,8 @@ describe('privacy', () => {
     await h.post(`/api/sports/requests/${m2spot}/accept`, AARAV);
     expect((await h.post(`/api/sports/requests/${m2spot}/remove`, AARAV)).status).toBe(204); // match_removed
     // Group chats: a message naming someone, then both hosts leave (their riders / players take over).
-    await h.post(`/api/rides/${ride.body.id}/chat/messages`, RIYA, { text: 'Group hello from Riya Kapoor' });
+    // The host writes it, so Riya (who stays) keeps the bell item: leaving takes your own away.
+    await h.post(`/api/rides/${ride.body.id}/chat/messages`, KABIR, { text: 'Group hello from Kabir Malhotra to Riya Kapoor' });
     expect((await h.post(`/api/rides/${ride.body.id}/leave`, KABIR)).status).toBe(204); // ride_new_host
     expect((await h.post(`/api/sports/matches/${match.body.id}/leave`, KABIR)).status).toBe(204); // match_new_host
     const when = h.clock.now().toISOString();
