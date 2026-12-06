@@ -45,13 +45,19 @@ describe('shared ride', () => {
     expectNoPeople(res.text);
   });
 
-  it('a full, cancelled or departed ride is no longer available', async () => {
+  it('a full ride still previews, saying full', async () => {
     const full = (await h.post('/api/rides', KABIR, rideInput(h, { seatsTotal: 1 }))).body as { id: string };
+    const res = await page(`/s/ride/${full.id}`);
+    expect(decode(meta(res.text, 'og:title'))).toBe('Cab to IGI Airport, T3 · Bennett Cirxle');
+    expect(meta(res.text, 'og:description')).toMatch(/, \d{1,2}:\d{2} (am|pm) · full$/);
+  });
+
+  it('a cancelled or departed ride is no longer available', async () => {
     const gone = (await h.post('/api/rides', KABIR, rideInput(h))).body as { id: string };
     await h.post(`/api/rides/${gone.id}/leave`, KABIR); // nobody in it: cancelled
     const soon = (await h.post('/api/rides', KABIR, rideInput(h, {}, 1))).body as { id: string };
     h.clock.advance(2 * 60 * 60 * 1000);
-    for (const id of [full.id, gone.id, soon.id]) {
+    for (const id of [gone.id, soon.id]) {
       const res = await page(`/s/ride/${id}`);
       expect(meta(res.text, 'og:description')).toBe('This is no longer available.');
       expect(meta(res.text, 'og:image')).toBe(`${PUBLIC_ORIGIN}${LOGO_CARD_PATH}`);
@@ -68,6 +74,17 @@ describe('shared game', () => {
     expect(res.text).toContain(`location.replace("/games/${m.id}")`);
     expect(res.text).not.toContain('Indoor court 2');
     expectNoPeople(res.text);
+  });
+
+  it('a full game says full; a started one is no longer available', async () => {
+    const full = (await h.post('/api/sports/matches', AARAV, matchInput(h, { playersTotal: 3, playersAlreadyIn: 2 }))).body as { id: string };
+    const dm = (await h.post(`/api/sports/matches/${full.id}/requests`, RIYA)).body.conversationId as string;
+    const requestId = (await h.get(`/api/messages/${dm}`, AARAV)).body.subject.request.id as string;
+    expect((await h.post(`/api/sports/requests/${requestId}/accept`, AARAV)).status).toBe(204); // the last spot: full
+    expect(meta((await page(`/s/game/${full.id}`)).text, 'og:description')).toMatch(/· full$/);
+    const soon = (await h.post('/api/sports/matches', AARAV, matchInput(h, {}, 1))).body as { id: string };
+    h.clock.advance(2 * 60 * 60 * 1000);
+    expect(meta((await page(`/s/game/${soon.id}`)).text, 'og:description')).toBe('This is no longer available.');
   });
 });
 
