@@ -4,6 +4,14 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-06 (admin page fixes from a fresh review; committed locally, not pushed)**
+- The `admin.view` log line no longer carries the admin's enrollment number (half of the sign-in email); `enrollment` added to the log redact list.
+- Admin visits are de-duplicated in Postgres (advisory lock + `NOT EXISTS`), not in each Lambda's memory, so one sitting is one row.
+- A failed AWS / Cost Explorer read is kept 1 minute, not 5 minutes / 24 h.
+- System tab status comes from the server (`normal | errors | down`); "Site down" now means the database doesn't answer, not "more than 1% errors".
+- **Still open (Ansh to decide):** the People tab shows and searches each account's enrollment number; PRODUCT.md says it is private outside Buy & Sell. Either allow it for admins in the docs or drop it from the People tab. Smaller ones: "Today" active users compares part of today with all of yesterday; cold starts always "—"; mock vs real API differences; no Postgres tests for the people / stats repositories.
+- **AWS:** `/circle/prod/api/ORIGIN_VERIFY_SECRET` is a plain SSM `String`; make it a `SecureString` and rotate it.
+
 **2026-12-06 (the repo moved to circle-college/Cirxle; the site moves to cirxle.in)**
 
 - Repo moved to the `circle-college` org and renamed `Cirxle`; both of us are owners. The deploy role now trusts `circle-college@363984525/Cirxle@1476559458` (`infra/bin/circle.ts`; `CircleSetup` redeployed by hand by Ansh). CLAUDE.md, infra README and TECH decision 8 use the new name.

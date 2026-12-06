@@ -199,13 +199,13 @@ describe('Admin · System', () => {
 
   it('amber with errors, red when the site is down, — for numbers AWS could not read', async () => {
     const base = await createMockApi({ signedIn: true }).admin.system();
-    const withErrors: AdminSystem = { ...base, health: { ...base.health, errors24h: 3, medianMs: null } };
+    const withErrors: AdminSystem = { ...base, health: { ...base.health, status: 'errors', errors24h: 3, medianMs: null } };
     const { unmount } = renderApp({ path: '/admin/system', api: apiWith({ system: async () => withErrors }) });
     expect(await screen.findByRole('region', { name: 'Status' })).toHaveTextContent('Some errors in the last 24 h');
     expect(within(screen.getByRole('region', { name: 'Speed' })).getByText('—')).toBeInTheDocument();
     unmount();
 
-    renderApp({ path: '/admin/system', api: apiWith({ system: async () => ({ ...base, health: { ...base.health, ok: false } }) }) });
+    renderApp({ path: '/admin/system', api: apiWith({ system: async () => ({ ...base, health: { ...base.health, status: 'down' } }) }) });
     expect(await screen.findByRole('region', { name: 'Status' })).toHaveTextContent('Site down');
   });
 });

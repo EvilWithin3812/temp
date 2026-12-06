@@ -8,7 +8,7 @@ import {
 import { GetCostAndUsageCommand, GetCostForecastCommand, type CostExplorerClient } from '@aws-sdk/client-cost-explorer';
 import type { Clock } from '../../clock';
 import type { Logger } from '../../log';
-import type { AwsSnapshot, CostSnapshot, LambdaHealth, SystemMetrics, Traffic } from './system';
+import type { AwsSnapshot, CostSnapshot, LambdaHealth, LiveSystemMetrics, Traffic } from './system';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -198,19 +198,26 @@ export function createAwsSystemMetrics(deps: {
   names: AwsNames;
   now: Clock;
   log: Logger;
-}): SystemMetrics {
+}): LiveSystemMetrics {
   const { cw, cwGlobal, ce, names, now, log } = deps;
-  async function attempt<T>(part: string, read: () => Promise<T>, fallback: T): Promise<T> {
-    try {
-      return await read();
-    } catch (err) {
-      log.warn({ part, errType: (err as Error)?.name }, 'admin: AWS read failed');
-      return fallback;
+  /** Reads one part; on failure logs it, marks the whole read incomplete and returns `fallback`. */
+  function reader() {
+    const failed = { any: false };
+    async function attempt<T>(part: string, read: () => Promise<T>, fallback: T): Promise<T> {
+      try {
+        return await read();
+      } catch (err) {
+        log.warn({ part, errType: (err as Error)?.name }, 'admin: AWS read failed');
+        failed.any = true;
+        return fallback;
+      }
     }
+    return { attempt, failed };
   }
 
   return {
     async aws() {
+      const { attempt, failed } = reader();
       const to = now();
       const from = new Date(to.getTime() - DAY_MS);
       const [lambda, traffic, media, alerts] = await Promise.all([
@@ -226,15 +233,18 @@ export function createAwsSystemMetrics(deps: {
         names.mediaBucket ? attempt('s3', () => readMedia(cw, names.mediaBucket!, to), null) : Promise.resolve(null),
         names.alarmPrefix ? attempt('alarms', () => readAlerts(cw, names.alarmPrefix!, to), []) : Promise.resolve([]),
       ]);
-      return {
+      const value = {
         lambda,
         traffic: traffic ?? { requests24h: null, bytes24h: null, cacheHitPct: null, errorRatePct: null },
         media: media ?? { bytes: null, files: null },
         alerts,
       };
+      return { value, complete: !failed.any };
     },
     async cost() {
-      return attempt('cost', () => readCost(ce, now()), { monthUsd: null, forecastUsd: null });
+      const { attempt, failed } = reader();
+      const value = await attempt('cost', () => readCost(ce, now()), { monthUsd: null, forecastUsd: null });
+      return { value, complete: !failed.any };
     },
   };
 }

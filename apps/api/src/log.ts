@@ -7,7 +7,7 @@ import { pino, type DestinationStream, type Logger } from 'pino';
 const REDACT = [
   'email', '*.email', 'name', '*.name', 'fullName', '*.fullName', 'oid', '*.oid',
   'token', '*.token', 'idToken', '*.idToken', 'code', '*.code', 'cookie', '*.cookie',
-  'authorization', '*.authorization', 'headers', '*.headers',
+  'authorization', '*.authorization', 'headers', '*.headers', 'enrollment', '*.enrollment',
 ];
 
 export function createLogger(level = 'info', destination?: DestinationStream): Logger {

@@ -24,7 +24,7 @@ import {
   localSystemMetrics,
   type AdminRepository,
   type AdminService,
-  type SystemMetrics,
+  type LiveSystemMetrics,
 } from './modules/admin';
 import {
   createAuthService,
@@ -272,7 +272,7 @@ export function createServices(deps: {
   /** Where photos are stored (`createMediaStorage`: S3, or a local folder in dev). */
   objects: ObjectStore;
   /** The admin page's AWS numbers (CloudWatch, Cost Explorer). Default: none (localhost and tests). */
-  system?: SystemMetrics;
+  system?: LiveSystemMetrics;
   /** See `createModuleServices`. Production passes false. */
   strictStats?: boolean;
   log: Logger;

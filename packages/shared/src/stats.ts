@@ -157,7 +157,11 @@ export type AdminActivity = z.infer<typeof adminActivity>;
 export const adminSystem = z.object({
   fetchedAt: z.string(),
   health: z.object({
-    ok: z.boolean(),
+    /**
+     * Decided on the server (the web only shows it): `down` when the database doesn't answer,
+     * `errors` when the API logged any error in the last 24 h, else `normal`.
+     */
+    status: z.enum(['normal', 'errors', 'down']),
     errors24h: z.number().nullable(),
     requests24h: z.number().nullable(),
     medianMs: z.number().nullable(),
