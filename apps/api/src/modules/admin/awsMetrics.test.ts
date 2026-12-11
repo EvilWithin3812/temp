@@ -3,7 +3,8 @@ import { GetCostAndUsageCommand, GetCostForecastCommand } from '@aws-sdk/client-
 import { describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../log';
 import { createAwsSystemMetrics, readCost, type CloudWatchSender, type CostExplorerSender } from './awsMetrics';
-import { AWS_CACHE_MS, cachedSystemMetrics, COST_CACHE_MS, localSystemMetrics, RETRY_MS } from './system';
+import { createMemoryAdminRepository } from './repository';
+import { AWS_CACHE_MS, cachedSystemMetrics, COST_CACHE_MS, localSystemMetrics, RETRY_MS, withStoredCost } from './system';
 
 const NOW = new Date('2026-12-15T10:00:00Z');
 
@@ -147,7 +148,7 @@ describe('admin AWS numbers', () => {
 });
 
 describe('admin AWS cache', () => {
-  it('reads AWS at most every 5 minutes and cost every 24 hours per server', async () => {
+  it('reads AWS and the (shared) cost at most every 5 minutes per server', async () => {
     let t = NOW.getTime();
     const inner = { aws: vi.fn(localSystemMetrics.aws), cost: vi.fn(localSystemMetrics.cost) };
     const cached = cachedSystemMetrics(inner, () => new Date(t));
@@ -159,10 +160,10 @@ describe('admin AWS cache', () => {
     t += 1;
     await cached.aws();
     expect(inner.aws).toHaveBeenCalledTimes(2);
-    t = NOW.getTime() + COST_CACHE_MS - 1;
+    t = NOW.getTime() + AWS_CACHE_MS - 1;
     await cached.cost();
     expect(inner.cost).toHaveBeenCalledTimes(1);
-    t += 1;
+    t = NOW.getTime() + AWS_CACHE_MS;
     await cached.cost();
     expect(inner.cost).toHaveBeenCalledTimes(2);
   });
@@ -189,5 +190,21 @@ describe('admin AWS cache', () => {
     t += RETRY_MS;
     await cached.cost();
     expect(inner.cost).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('admin AWS cost shared by every server', () => {
+  it('one Cost Explorer read for concurrent visits, then none until 24 h later', async () => {
+    let t = NOW.getTime();
+    const cost = vi.fn(async () => ({ value: { monthUsd: 1, forecastUsd: 2 }, complete: true }));
+    const shared = withStoredCost({ aws: localSystemMetrics.aws, cost }, createMemoryAdminRepository(), () => new Date(t));
+    await Promise.all([shared.cost(), shared.cost(), shared.cost()]);
+    expect(cost).toHaveBeenCalledTimes(1);
+    t += COST_CACHE_MS - 1;
+    await shared.cost();
+    expect(cost).toHaveBeenCalledTimes(1);
+    t += 1;
+    await shared.cost();
+    expect(cost).toHaveBeenCalledTimes(2);
   });
 });

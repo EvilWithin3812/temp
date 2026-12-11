@@ -62,8 +62,12 @@ export const localSystemMetrics: LiveSystemMetrics = {
   cost: async () => ({ value: { monthUsd: null, forecastUsd: null }, complete: true }),
 };
 
-/** AWS numbers are re-read at most every 5 minutes per Lambda; cost (it lags a day anyway) every 24 h. */
+/** AWS numbers are re-read at most every 5 minutes per Lambda. */
 export const AWS_CACHE_MS = 5 * 60 * 1000;
+/**
+ * Cost Explorer is read at most once per this, across all API instances (it bills $0.01 a call and
+ * lags a day anyway): the reading is shared through the database (`withStoredCost`).
+ */
 export const COST_CACHE_MS = 24 * 60 * 60 * 1000;
 /** A read where some part failed is tried again after a minute, not kept for the full time. */
 export const RETRY_MS = 60 * 1000;
@@ -92,7 +96,48 @@ function cached<T>(read: () => Promise<Read<T>>, ttlMs: number, now: Clock): () 
   };
 }
 
-/** Caches the live AWS reads per Lambda (module-level in the running process). */
+/**
+ * Caches the reads per Lambda (module-level in the running process) for 5 minutes. Cost should come
+ * through `withStoredCost`, so this only saves a database read.
+ */
 export function cachedSystemMetrics(inner: LiveSystemMetrics, now: Clock): SystemMetrics {
-  return { aws: cached(() => inner.aws(), AWS_CACHE_MS, now), cost: cached(() => inner.cost(), COST_CACHE_MS, now) };
+  return { aws: cached(() => inner.aws(), AWS_CACHE_MS, now), cost: cached(() => inner.cost(), AWS_CACHE_MS, now) };
+}
+
+/** The cost reading shared by every API instance (`stats.aws_cost`). */
+export interface CostStore {
+  /** The last complete reading and when it was taken, or null if there is none yet. */
+  storedCost(): Promise<{ value: CostSnapshot; at: Date } | null>;
+  saveCost(value: CostSnapshot, at: Date): Promise<void>;
+  /**
+   * Runs `work` holding the one cost-refresh lock (across all API instances). `work` reads and
+   * saves through the store it is given (the locked connection), never through this one.
+   */
+  refreshingCost<T>(work: (locked: CostReadings) => Promise<T>): Promise<T>;
+}
+
+export type CostReadings = Pick<CostStore, 'storedCost' | 'saveCost'>;
+
+/**
+ * Cost from the shared reading while it is younger than `COST_CACHE_MS`; otherwise one instance
+ * (under the lock) reads Cost Explorer and saves it, and any instance waiting finds it fresh.
+ * An incomplete reading is returned but not saved, so the next visit tries again.
+ */
+export function withStoredCost(live: LiveSystemMetrics, store: CostStore, now: Clock): LiveSystemMetrics {
+  const fresh = (s: { at: Date } | null): s is { value: CostSnapshot; at: Date } =>
+    s !== null && now().getTime() - s.at.getTime() < COST_CACHE_MS;
+  return {
+    aws: () => live.aws(),
+    async cost() {
+      const stored = await store.storedCost();
+      if (fresh(stored)) return { value: stored.value, complete: true };
+      return store.refreshingCost(async (locked) => {
+        const again = await locked.storedCost();
+        if (fresh(again)) return { value: again.value, complete: true };
+        const read = await live.cost();
+        if (read.complete) await locked.saveCost(read.value, now());
+        return read;
+      });
+    },
+  };
 }

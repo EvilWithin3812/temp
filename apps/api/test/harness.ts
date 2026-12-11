@@ -203,7 +203,7 @@ export async function createHarness(opts: { authMode?: AuthMode; microsoft?: boo
                   content.post_saves, content.post_upvotes, content.posts,
                   identity.sessions, identity.sign_in_flows, identity.rate_limits,
                   identity.account_days, identity.admin_visits,
-                  identity.author_links, identity.accounts, stats.counts`,
+                  identity.author_links, identity.accounts, stats.counts, stats.aws_cost`,
       );
       nowMs = NOW.getTime();
       logLines.length = 0;

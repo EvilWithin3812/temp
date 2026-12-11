@@ -18,6 +18,7 @@ import {
 } from './modules/accounts';
 import {
   cachedSystemMetrics,
+  withStoredCost,
   createAdminService,
   createMemoryAdminRepository,
   createPgAdminRepository,
@@ -298,8 +299,8 @@ export function createServices(deps: {
     people: createPeopleReport({ repo: deps.repos.people, now: deps.now }),
     stats: deps.repos.stats,
     repo: deps.repos.admin,
-    // Cached per process: AWS numbers 5 minutes, cost 24 hours.
-    system: cachedSystemMetrics(deps.system ?? localSystemMetrics, deps.now),
+    // AWS numbers cached 5 minutes per process; cost read once a day for all (`stats.aws_cost`).
+    system: cachedSystemMetrics(withStoredCost(deps.system ?? localSystemMetrics, deps.repos.admin, deps.now), deps.now),
     accounts: modules.accounts,
     now: deps.now,
   });
