@@ -141,8 +141,9 @@ hosting config is added in the hosting step of the build order, not before.
   `018_ride_group_chat.sql` (ride group chats, removing riders, host hand-over; decision 33),
   `019_match_group_chat.sql` (game group chats; decision 34) and
   `020_notification_chats.sql` (one bell item per chat, group chat and new-host bell items; decision 37),
-  `021_dm_hidden.sql` (delete a chat for me; decision 44) and
-  `022_chat_cleanup.sql` (cancel times, chat delete grants; decision 45).
+  `021_dm_hidden.sql` (delete a chat for me; decision 44),
+  `022_chat_cleanup.sql` (cancel times, chat delete grants; decision 45) and
+  `023_aws_cost.sql` (`stats.aws_cost`, the shared cost reading).
 - **Photos (feed, Buy & Sell, Lost & Found):** the `media` module (migration `012`). The phone shrinks each
   photo (canvas, ≤ 1600 px, JPEG: drops EXIF/GPS); `POST /api/media/uploads` gives a one-time
   upload link (presigned S3 PUT on AWS, a dev route locally); `POST /api/media/:id/complete`
@@ -419,7 +420,8 @@ background: raw video in S3 → video Lambda (ffmpeg) → 720p copy
 - **Counters:** `stats.counts (metric, hour, flair, n)`, hour = start of the IST hour; +1 after an action commits, through the `StatsCounter` port, which never throws. Only feed metrics registered with `byFlair` may carry a flair. Migration `015` backfilled history from existing rows (shares opened, feature opens and "ride became full" start on 2026-12-02).
 - **Active users:** `identity.account_days (account_id, day)`, marked by `requireUser` at most once a day; "last seen" is the latest day.
 - **Privacy rule:** the admin, stats and people code never reads `author_links` or `author_id` (a test greps for it). Content numbers are totals, by flair, hour or day, never by kind, course or batch. People details only in people counts and the accounts list. No export.
-- **System numbers:** CloudWatch (Lambda in ap-south-1, CloudFront in us-east-1, S3), `pg_database_size`, Cost Explorer (cached 24 h); everything else cached 5 minutes; read only when an admin opens the page. A read where any part failed is kept 1 minute only (`RETRY_MS`), so a passing AWS hiccup doesn't show "—" for a day.
+- **System numbers:** CloudWatch (Lambda in ap-south-1, CloudFront in us-east-1, S3), `pg_database_size`, Cost Explorer; everything cached 5 minutes per Lambda; read only when an admin opens the page. A read where any part failed is kept 1 minute only (`RETRY_MS`), so a passing AWS hiccup doesn't show "—" for a day.
+- **AWS cost:** Cost Explorer bills $0.01 a call, and each Lambda reading it for itself cost about $1 a day (2026-12-07). So the reading is shared: one row in `stats.aws_cost`, re-read from Cost Explorer only when older than 24 h, by one instance at a time (advisory lock; the others wait and find it fresh). A failed reading isn't saved. Owner: `withStoredCost` in the admin module. The 09:00 daily report still reads month-to-date itself (1 call a day).
 - **System status:** decided on the server (`healthStatus` in the admin service), the page only words it: `down` when the database doesn't answer, `errors` when the API logged any error in 24 h, else `normal`.
 - **Admin visits:** one `identity.admin_visits` row per admin per 10 minutes, checked and written in one step in Postgres (an advisory lock per admin), so it holds across Lambda instances. The `admin.view` log line carries no identity; `enrollment` is in the logger's redact list too.
 - **Alerts:** SNS topic `circle-alerts` (email subscriptions are set up once from the CLI, never in code); alarms `circle-api-errors` and `circle-site-down` (health-check Lambda every 5 minutes); daily-report Lambda at 09:00 IST (summary, milestones kept in SSM `/circle/prod/stats/LAST_MILESTONE`, database ≥ 80%).

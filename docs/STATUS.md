@@ -4,6 +4,11 @@ Each developer's Claude updates **only its own section** at the end of a session
 
 ## Ansh (`ansh`)
 
+**2026-12-11 (admin page: AWS cost read once a day; committed locally, not pushed)**
+- CloudTrail showed the API calling Cost Explorer ~70 times a day on Dec 7–8 ($0.01 a call, ~$1.40 a day): every new Lambda instance read the cost for itself, often two at once. Only `/admin` triggers it (admins only).
+- Now one shared reading in `stats.aws_cost` (migration `023`), refreshed at most once per 24 h under an advisory lock. Expected: ~3 calls a day in total.
+- **Notes for Nitesh:** new migration `023_aws_cost.sql` runs on deploy; nothing to do by hand.
+
 **2026-12-06 (admin page fixes from a fresh review; committed locally, not pushed)**
 - The `admin.view` log line no longer carries the admin's enrollment number (half of the sign-in email); `enrollment` added to the log redact list.
 - Admin visits are de-duplicated in Postgres (advisory lock + `NOT EXISTS`), not in each Lambda's memory, so one sitting is one row.

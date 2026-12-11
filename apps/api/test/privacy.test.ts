@@ -474,7 +474,8 @@ describe('logs', () => {
     await h.signIn({ ...STUDENT, preferred_username: 'e23cseu2281@gmail.com' }); // rejected path too
     await h.post('/api/auth/signout', token).expect(204);
 
-    const out = h.logLines.join('\n');
+    // pino adds the machine's name ("hostname"); a laptop called e.g. "Anshs-MacBook-Air" is not user data.
+    const out = h.logLines.map((l) => l.replace(/"hostname":"[^"]*"/, '')).join('\n');
     expect(h.logLines.length).toBeGreaterThan(5);
     expect(out).toContain('"reason":"not_bennett"');
     for (const secret of [
