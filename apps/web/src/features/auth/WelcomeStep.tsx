@@ -25,7 +25,7 @@ export function WelcomeStep({ notice, onMicrosoft, footer }: WelcomeStepProps) {
   return (
     <div className={s.step}>
       <h1 className={s.hero}>Where campus<br />actually talks.</h1>
-      <p className={s.lead}>Ask, rant, confess, share rides, sell stuff, find a game.</p>
+      <p className={s.lead}>Ask, rant, share rides, sell stuff, find a game.</p>
       <ul className={s.promises} aria-label="Your privacy">
         {PROMISES.map((p) => (
           <li key={p.text} className={s.promise}>
